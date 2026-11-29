@@ -9,7 +9,7 @@ WIP! (Work in progress)
 ## **IMPORTANT NOTE !**
 **Use this at your own risk!**
 I take no responsibility if you delete any files or folders you didn't want to, or otherwise mess up anything using this program!
-Back up your files! And also your folders!
+Back up your files! (And also your folders!)
 
 
 ### Compare Folders (Gloaming Grey theme)
@@ -163,21 +163,21 @@ Windows (PowerShell):
 python main.py
 ```
 
-## Instructions
+# INSTRUCTIONS
 (WIP - Not finished writing yet, sorry!  Atm these short instructions will have to do)
 
 In any case, I will suggest that you make 2 dummy test folders with unimportant files and folders in them, some of which are copies of each other's contents.
 Add each folder to it's own left / right pane, and just play with the software to see how it works.
 
 
-### **IMPORTANT NOTE ! (Again)**
+## **IMPORTANT NOTE ! (Again)**
 **Use this at your own risk!**
 I take no responsibility if you delete any files or folders you didn't want to, or otherwise mess up anything using this program!
-Back up your files! And also your folders!
+Back up your files!
 
 ### NOTE!
 Most file listings depend on:
-- Global File Filter filtering
+- Global File Filter filtering (it has its own "Clear" button, any selections are OR-ed, optionally everything inverted)
 - Recursive Folder Selections setting (whether or not to scan inside non-expanded folders in the upper view)
 
 
@@ -199,7 +199,44 @@ In this mode, the right pane's button groups is swapped for most of the **Compar
 
 
 
-## Buttons
+## GUI
+Each pane (left and right) shows files or folders in 2 different views
+
+- Treeview (File List View)
+  - Just your standard tree view of files and folders (also somewhat unfortunately called File List View in code, my bad)
+- Statistics View
+  - 2 modes: Files or Folders
+  - A bar chart with some different types of statistics (date timeline, file sizes, File Filter matches)
+
+### Tree view / File List View (FLV)
+#### Buttons above
+- Up - Go up one folder
+- Select Directory - just opens a folder (directory) as the pane's root folder. (Simples to just drag'n'drop a folder into a view)
+- "Save Snapshot" - Just saves a json with file metadata. Can load into a view for comparing with old content.
+- Refresh - Reloads and re-builds the file list with whatever Comparison Type is set (so a hash will re-hash everything - slow!)
+- Hash New - Hashes files that are currently not hashed (if some are hashed earlier, it will skip these - unless the cache is clesred)
+
+#### Buttons below FLV
+- "+" - Expands all folders
+- "-" - Contracts all folders
+- Clear view - removes the root folder, clears the view.
+
+### Statistics View (SV)
+#### Buttons above
+- Files / Folders - Selects statistics type
+- Zoom to - Zooms to a ranged selection
+- Reset view - resets view to show all entries
+
+#### Buttons below SV
+- Log height - Logarithmic count (Y axis)
+- Auto range - Automatic Y axis range
+- Set range - Click to manually auto range
+- Plus / Minus - Zoom in / out
+- Metric - Type of statistics
+- Log size - Logarithmic X axis (for size only).
+
+
+### Button panels
 The buttons at the bottom part is divided into a few groups
 - Select
 - File Op
@@ -207,7 +244,7 @@ The buttons at the bottom part is divided into a few groups
 - Both Panes (central group applying to both panes)
 
 
-### Select buttons
+#### Select buttons
 
 Most are **additive**, each select button adds to the current selection.
 If you want to select from a "blank slate" (nothing selected at first), then press Clear (in this group) first!
@@ -236,7 +273,7 @@ Your basic Select All, Clear, Invert (selection) and a couple of auxillaries:
 - Item Child - Select a folders content, but only one level down
 
 
-### Clipboard buttons
+#### Clipboard buttons
 There's the basic cut/copy/paste, except it's not as basic perhaps, as it will re-create any parent folders of any selected item that is pasted.
 So if you select a file or folder deeply nested, it will paste the item in the same deeply nested folder structure, re-creating it.
 Exception is if you paste in an ordinary file explorer instead of in DirComp.
@@ -246,15 +283,30 @@ Other buttons:
 - Move--> - Simply moves the selection to the other pane
 - Copy--> - As above but copies it
 
-### File Op
+#### File Op
 Self explanatory, rudimentary implemented for now.
 
-### Both Panes buttons
+#### Both Panes buttons
 Just two functions for now:
 - Sync - A powerful button, be very careful!! That is, be **SURE** that the left and right folders should be copies of each other! Newest file wins if the same file exists in both panes.
 - Swap - Just swaps left and right. If done in "Duplicate Finder", swaps the hidden right side with the visible left, for finding duplicate files.
 
+### Global File Filter
+#### This filters which files is shown in the tree view (File List View), and thus also in Statistics View
+- Multiple entries are OR'ed together
+- Optionally invert the whole filter
+- Clear button clears it.
 
+### Quick Options
+This is just an excerpt from the Settings tab
+- Recursive Folder Selections - Sets wither all folders are scanned (on), or only the already expanded ones (off)
+- Expand to Selection - If the above is on, selects if the folder is expanded in the tree view (FLV), if something inside it is selected (E.G via a Select button)
+- Synchronize Views - Scrolling and selections are synchonized between views, if possible.
+- Symmetrical (ish) GUI - Whether or not (most of) the buttons on the right pane have mirrored placements from the left pane.
+
+### Comparison Type
+#### Only shown in "Duplicate Finder" mode
+- Similar to Quick Options, it's just a set of handy options shown here as well as in Settings tab
 
 
 

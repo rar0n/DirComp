@@ -101,27 +101,19 @@ _TOPOLOGIES = (
 )
 _ALL_STACKED = 6
 
-# Duplicate Finder mode's Select group at 4 and 3 columns: fixed 3 x 4
-# grids (button index in _group_buttons' Duplicate Finder list -> (row,
-# column), left pane), with no empty cell for the parent/child buttons to
-# skip over:
-#   4 columns:  Select All / Duplicates / Sel. dups
-#               Invert / Extra copies / Sel. extras
-#               - / All Parents / Item Parent
-#               Clear / All Childs / Item Childs
-#   3 columns:  Select All / Invert / All Parents
-#               Duplicates / Sel. dups / Item Parent
-#               Extra copies / Sel. extras / All Childs
-#               Clear / - / Item Childs
+# Duplicate Finder mode's Select group at 3 or more columns: one fixed
+# 3 x 4 grid (button index in _group_buttons' Duplicate Finder list ->
+# (row, column), left pane), the parent/child buttons filling what would
+# otherwise be an empty 2 x 2 at the bottom centre:
+#   Select All / Duplicates / Sel. dups
+#   Invert / Extra copies / Sel. extras
+#   - / All Parents / Item Parent
+#   Clear / All Childs / Item Childs
 _DUP_SELECT_CELLS = {
-    4: {0: (0, 0), 1: (0, 1), 2: (0, 2),
-        4: (1, 0), 5: (1, 1), 6: (1, 2),
-        3: (2, 1), 7: (2, 2),
-        12: (3, 0), 11: (3, 1), 15: (3, 2)},
-    3: {0: (0, 0), 4: (0, 1), 3: (0, 2),
-        1: (1, 0), 2: (1, 1), 7: (1, 2),
-        5: (2, 0), 6: (2, 1), 11: (2, 2),
-        12: (3, 0), 15: (3, 2)},
+    0: (0, 0), 1: (0, 1), 2: (0, 2),
+    4: (1, 0), 5: (1, 1), 6: (1, 2),
+    3: (2, 1), 7: (2, 2),
+    12: (3, 0), 11: (3, 1), 15: (3, 2),
 }
 
 
@@ -219,11 +211,11 @@ class ResponsiveLayoutMixin:
         (`empty` = the indices of the empty cells), otherwise a row of its
         own below everything -- whatever the column count; mirrored, that
         becomes the lower right. `dup` (Duplicate Finder mode's Select
-        group): 4 and 3 columns use the fixed 3 x 4 grids in
+        group): 3 or more columns use the fixed 3 x 4 grid in
         _DUP_SELECT_CELLS instead (with fewer columns the general rules
         plus corner_index apply)."""
-        if key == "select" and dup and cols in _DUP_SELECT_CELLS:
-            table = _DUP_SELECT_CELLS[cols]
+        if key == "select" and dup and cols >= 3:
+            table = _DUP_SELECT_CELLS
             cells = [(i, *table[i]) for i in range(count) if i in table]
             if mirrored:
                 cells = [(i, row, 2 - col) for i, row, col in cells]
@@ -278,7 +270,7 @@ class ResponsiveLayoutMixin:
         dup = key == "select" and getattr(pane, "dup_layout", False)
         if dup:
             # Duplicate Finder mode: Clear in the lower left corner for
-            # every column count -- 4 and 3 columns via _DUP_SELECT_CELLS,
+            # every column count -- 3+ columns via _DUP_SELECT_CELLS,
             # fewer via corner_index (Compare folders mode: its own cell
             # in the semantic grid already is, for 4 and 3 columns).
             corner_index = buttons.index(pane.select_plain_buttons["clear"])

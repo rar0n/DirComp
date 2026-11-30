@@ -18,7 +18,7 @@ Back up your files! (And also your folders!)
 
 ### Duplicate Finder (My Dark based colorful theme)
 
-<img width="1628" height="1181" alt="image" src="https://github.com/user-attachments/assets/5ce64893-dfc6-4aba-8fde-6ca67c94ff42" />
+<img width="3564" height="2362" alt="image" src="https://github.com/user-attachments/assets/e421044d-d402-4f48-8bce-380751f019d7" />
 
 
 ## Features (WIP)

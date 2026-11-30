@@ -101,6 +101,29 @@ _TOPOLOGIES = (
 )
 _ALL_STACKED = 6
 
+# Duplicate Finder mode's Select group at 4 and 3 columns: fixed 3 x 4
+# grids (button index in _group_buttons' Duplicate Finder list -> (row,
+# column), left pane), with no empty cell for the parent/child buttons to
+# skip over:
+#   4 columns:  Select All / Duplicates / Sel. dups
+#               Invert / Extra copies / Sel. extras
+#               - / All Parents / Item Parent
+#               Clear / All Childs / Item Childs
+#   3 columns:  Select All / Invert / All Parents
+#               Duplicates / Sel. dups / Item Parent
+#               Extra copies / Sel. extras / All Childs
+#               Clear / - / Item Childs
+_DUP_SELECT_CELLS = {
+    4: {0: (0, 0), 1: (0, 1), 2: (0, 2),
+        4: (1, 0), 5: (1, 1), 6: (1, 2),
+        3: (2, 1), 7: (2, 2),
+        12: (3, 0), 11: (3, 1), 15: (3, 2)},
+    3: {0: (0, 0), 4: (0, 1), 3: (0, 2),
+        1: (1, 0), 2: (1, 1), 7: (1, 2),
+        5: (2, 0), 6: (2, 1), 11: (2, 2),
+        12: (3, 0), 15: (3, 2)},
+}
+
 
 class ResponsiveLayoutMixin:
 
@@ -183,7 +206,7 @@ class ResponsiveLayoutMixin:
 
     @staticmethod
     def _cell_positions(key: str, count: int, cols: int, mirrored: bool,
-                        corner_index=None, empty=()) -> list:
+                        corner_index=None, empty=(), dup=False) -> list:
         """[(button index, row, column)] for `count` buttons wrapped into
         `cols` columns. Select keeps its semantic columns (button i belongs
         to column i % 4) together: with 2 or 1 columns whole semantic
@@ -195,7 +218,16 @@ class ResponsiveLayoutMixin:
         left corner of the grid -- the last row's first cell if it's free
         (`empty` = the indices of the empty cells), otherwise a row of its
         own below everything -- whatever the column count; mirrored, that
-        becomes the lower right."""
+        becomes the lower right. `dup` (Duplicate Finder mode's Select
+        group): 4 and 3 columns use the fixed 3 x 4 grids in
+        _DUP_SELECT_CELLS instead (with fewer columns the general rules
+        plus corner_index apply)."""
+        if key == "select" and dup and cols in _DUP_SELECT_CELLS:
+            table = _DUP_SELECT_CELLS[cols]
+            cells = [(i, *table[i]) for i in range(count) if i in table]
+            if mirrored:
+                cells = [(i, row, 2 - col) for i, row, col in cells]
+            return cells
         if key == "select":
             units = _NATURAL_COLS["select"]
             cols = max(1, min(cols, units))
@@ -243,13 +275,15 @@ class ResponsiveLayoutMixin:
         align = Qt.AlignRight if mirrored else Qt.AlignLeft
         buttons = self._group_buttons(pane, key, cols)
         corner_index, empty = None, ()
-        if key == "select" and getattr(pane, "dup_layout", False):
+        dup = key == "select" and getattr(pane, "dup_layout", False)
+        if dup:
             # Duplicate Finder mode: Clear in the lower left corner for
-            # every column count (Compare folders mode: its own cell in
-            # the semantic grid already is, for 4 and 3 columns).
+            # every column count -- 4 and 3 columns via _DUP_SELECT_CELLS,
+            # fewer via corner_index (Compare folders mode: its own cell
+            # in the semantic grid already is, for 4 and 3 columns).
             corner_index = buttons.index(pane.select_plain_buttons["clear"])
             empty = {i for i, b in enumerate(buttons) if b is None}
-        for i, row, col in self._cell_positions(key, len(buttons), cols, mirrored, corner_index, empty):
+        for i, row, col in self._cell_positions(key, len(buttons), cols, mirrored, corner_index, empty, dup):
             if buttons[i] is not None:
                 grid.addWidget(buttons[i], row, col, alignment=align)
         group.setAlignment(Qt.AlignRight if mirrored else Qt.AlignLeft)

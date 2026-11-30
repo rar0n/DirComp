@@ -766,8 +766,10 @@ class PaneBuilderMixin:
         # Laid out left-to-right, top-to-bottom as (for the left pane):
         #   Row 1: Select All, Missing, Smaller, Newer
         #   Row 2: Invert, Matching, Larger, Older
-        #   Row 3: Clear, Diff Folders, All Parents, Item Parent
-        #   Row 4: (empty), (empty), All Childs, Item Childs
+        #   Row 3: (empty), Diff Items, All Parents, Item Parent
+        #   Row 4: Clear, (empty), All Childs, Item Childs
+        # (Clear in the lower left corner; the actual placement is done by
+        # ResponsiveLayoutMixin._group_buttons/_cell_positions.)
         # The right pane mirrors this column-for-column (and swaps the
         # Cancel/Diff Folders side) so it reads as a left-right reflection
         # of the left pane's group -- unless Symmetrical Buttons is off,

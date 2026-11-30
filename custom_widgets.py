@@ -25,7 +25,7 @@ from PySide6.QtGui import (
     QLinearGradient,
 )
 from PySide6.QtWidgets import (
-    QAbstractSpinBox, QApplication, QAbstractItemView, QPushButton, QScrollBar, QStyle, QProxyStyle,
+    QAbstractSpinBox, QApplication, QAbstractItemView, QComboBox, QPushButton, QScrollBar, QStyle, QProxyStyle,
     QStyledItemDelegate, QStyleOptionViewItem, QStyleOptionSlider, QStylePainter, QToolTip, QWidget,
     QDoubleSpinBox, QHBoxLayout, QLabel, QLayout, QSizePolicy, QSlider, QSpinBox, QToolButton, QVBoxLayout,
 )
@@ -2425,6 +2425,47 @@ class ResizeNotifyWidget(QWidget):
                 self._on_resize()
             except RuntimeError:
                 pass  # a callback target from before a UI rebuild, already deleted
+
+
+class WidthMatchedComboBox(QComboBox):
+    """A QComboBox whose size hint takes its width from another widget's
+    (set_width_source) -- the Main tab's Global File Filter drop-down,
+    kept exactly as wide as Quick Options' Comparison type drop-down,
+    whatever the font/theme makes that one. Its popup still opens wide
+    enough for its longest entry."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._width_source = None
+
+    def set_width_source(self, widget):
+        self._width_source = widget
+        self.updateGeometry()
+
+    def _source_width(self):
+        source = self._width_source
+        if source is None:
+            return None
+        try:
+            source.ensurePolished()
+            return source.sizeHint().width()
+        except RuntimeError:
+            return None  # a source from before a UI rebuild, already deleted
+
+    def sizeHint(self):
+        hint = super().sizeHint()
+        width = self._source_width()
+        return QSize(width, hint.height()) if width else hint
+
+    def minimumSizeHint(self):
+        hint = super().minimumSizeHint()
+        width = self._source_width()
+        return QSize(width, hint.height()) if width else hint
+
+    def showPopup(self):
+        view = self.view()
+        view.setMinimumWidth(max(self.width(), view.sizeHintForColumn(0) + 24))
+        super().showPopup()
 
 
 class EqualSplitLayout(QLayout):

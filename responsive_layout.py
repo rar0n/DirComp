@@ -77,7 +77,8 @@ _NATURAL_COLS = {"select": 4, "file_op": 1, "clipboard": 2}
 # Select wraps whole semantic columns, so any count up to 4 works).
 _VALID_COLS = {"select": (1, 2, 3, 4), "file_op": (1, 3), "clipboard": (1, 2, 4, 7)}
 _MAX_COLS = {key: max(cols) for key, cols in _VALID_COLS.items()}
-# Cells per semantic Select column (the last one is empty in the first column).
+# Cells per semantic Select column (the first column's third cell is empty --
+# Clear sits below it, in the lower left corner).
 _SELECT_COLUMN_HEIGHT = 4
 
 # Candidate arrangements, in order of preference (used to break ties
@@ -142,10 +143,11 @@ class ResponsiveLayoutMixin:
     @staticmethod
     def _group_buttons(pane: DirectoryPane, key: str, cols: int = 2) -> list:
         """The group's buttons in the order they wrap in. Select's list is
-        its 3 x 4 grid read row by row (so with 4 columns it reads
+        its 4 x 4 grid read row by row (so with 4 columns it reads
         Select All/Missing/Newer/Smaller, Invert/Matching/Older/Larger,
-        Clear/Diff Items/All Parents/Item Parent, -/-/All Childs/Item Childs -- see
-        _cell_positions for how fewer columns wrap)."""
+        -/Diff Items/All Parents/Item Parent, Clear/-/All Childs/Item Childs --
+        Clear in the lower left corner; see _cell_positions for how fewer
+        columns wrap)."""
         if key == "select":
             sp = pane.select_plain_buttons
             st = pane.select_toggle_buttons
@@ -155,14 +157,14 @@ class ResponsiveLayoutMixin:
                 return [
                     sp["select_all"], st["dup_all"], st["dup_sel"], sp["all_parents"],
                     pane.invert_button, st["dup_extra"], st["dup_sel_extra"], sp["file_parent"],
-                    sp["clear"], None, None, sp["all_childs"],
-                    None, None, None, sp["item_childs"],
+                    None, None, None, sp["all_childs"],
+                    sp["clear"], None, None, sp["item_childs"],
                 ]
             return [
                 sp["select_all"], st["missing"], st["newer"], st["smaller"],
                 pane.invert_button, st["matching"], st["older"], st["larger"],
-                sp["clear"], st["diff_folders"], sp["all_parents"], sp["file_parent"],
-                None, None, sp["all_childs"], sp["item_childs"],
+                None, st["diff_folders"], sp["all_parents"], sp["file_parent"],
+                sp["clear"], None, sp["all_childs"], sp["item_childs"],
             ]
         if key == "file_op":
             return [pane.rename_button, pane.new_folder_button, pane.delete_button]
@@ -180,14 +182,20 @@ class ResponsiveLayoutMixin:
         return [b["cut"], b["copy"], b["copy_flat"], b["paste"], b["paste_folders"], across["move"], across["copy"]]
 
     @staticmethod
-    def _cell_positions(key: str, count: int, cols: int, mirrored: bool) -> list:
+    def _cell_positions(key: str, count: int, cols: int, mirrored: bool,
+                        corner_index=None, empty=()) -> list:
         """[(button index, row, column)] for `count` buttons wrapped into
         `cols` columns. Select keeps its semantic columns (button i belongs
         to column i % 4) together: with 2 or 1 columns whole semantic
         columns wrap below each other; with 3 the first semantic column
         becomes the top row above the other three (a compact 3 x 4). File
         Op and Clipboard simply wrap row by row. `mirrored` flips every row, so
-        the first button of a row sits at the right edge."""
+        the first button of a row sits at the right edge. `corner_index`
+        (Duplicate Finder mode's Clear): that button is moved to the lower
+        left corner of the grid -- the last row's first cell if it's free
+        (`empty` = the indices of the empty cells), otherwise a row of its
+        own below everything -- whatever the column count; mirrored, that
+        becomes the lower right."""
         if key == "select":
             units = _NATURAL_COLS["select"]
             cols = max(1, min(cols, units))
@@ -196,16 +204,28 @@ class ResponsiveLayoutMixin:
                 unit, level = i % units, i // units
                 if cols == 3:
                     # 3 columns x 5 rows, compact: the first semantic
-                    # column (Select All/Invert/Clear + an empty cell) lies
-                    # down as the top row and the other three keep their
-                    # rows below it.
-                    cells.append((i, 0, level) if unit == 0 else (i, 1 + level, unit - 1))
+                    # column (Select All/Invert) lies down as the top row
+                    # and the other three keep their rows below it --
+                    # except Clear (its last cell), which takes the empty
+                    # lower left corner instead, same as in the 4 x 4 grid.
+                    if unit == 0 and level == _SELECT_COLUMN_HEIGHT - 1:
+                        cells.append((i, _SELECT_COLUMN_HEIGHT, 0))
+                    elif unit == 0:
+                        cells.append((i, 0, level))
+                    else:
+                        cells.append((i, 1 + level, unit - 1))
                 else:
                     block, col = divmod(unit, cols)
                     cells.append((i, block * _SELECT_COLUMN_HEIGHT + level, col))
         else:
             cols = max(1, min(cols, count))
             cells = [(i, i // cols, i % cols) for i in range(count)]
+        if corner_index is not None:
+            others = [(r, c) for i, r, c in cells if i != corner_index and i not in empty]
+            if others:
+                last_row = max(r for r, _c in others)
+                row = last_row if (last_row, 0) not in others else last_row + 1
+                cells = [(i, row, 0) if i == corner_index else (i, r, c) for i, r, c in cells]
         if mirrored:
             cells = [(i, row, cols - 1 - col) for i, row, col in cells]
         return cells
@@ -222,7 +242,14 @@ class ResponsiveLayoutMixin:
         # holds a wider button, e.g. Paste Folders).
         align = Qt.AlignRight if mirrored else Qt.AlignLeft
         buttons = self._group_buttons(pane, key, cols)
-        for i, row, col in self._cell_positions(key, len(buttons), cols, mirrored):
+        corner_index, empty = None, ()
+        if key == "select" and getattr(pane, "dup_layout", False):
+            # Duplicate Finder mode: Clear in the lower left corner for
+            # every column count (Compare folders mode: its own cell in
+            # the semantic grid already is, for 4 and 3 columns).
+            corner_index = buttons.index(pane.select_plain_buttons["clear"])
+            empty = {i for i, b in enumerate(buttons) if b is None}
+        for i, row, col in self._cell_positions(key, len(buttons), cols, mirrored, corner_index, empty):
             if buttons[i] is not None:
                 grid.addWidget(buttons[i], row, col, alignment=align)
         group.setAlignment(Qt.AlignRight if mirrored else Qt.AlignLeft)

@@ -55,7 +55,7 @@ from custom_widgets import (
     _DEFAULT_MAIN_BUTTON_COLORS, _MAIN_BUTTON_ICON_KINDS,
     _STATS_BUTTON_KEYS, _THEME_DEFAULT_MAIN_BUTTON_KEYS,
     _press_blend, _darken_hex, _bevel_edge_colors, _bevel_button_stylesheet, _mode_button_stylesheet,
-    InvertButton, _SelectionColorDelegate, _ThemedScrollBar, _SelectionMarkerScrollBar,
+    InvertButton, WidthMatchedComboBox, _SelectionColorDelegate, _ThemedScrollBar, _SelectionMarkerScrollBar,
     install_wrapped_tooltips, set_unnatural_scrolling, is_unnatural_scrolling_enabled,
 )
 
@@ -524,6 +524,12 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         # either side of the central Both Panes group.
         filter_frame = self._build_filter_frame()
         global_options = self._build_global_options_group()
+        self.file_type_dropdown.set_width_source(self.main_comparison_type_combo)
+        # Symmetrical GUI: Quick Options (the right side's group) gets its
+        # title at the right, like the right pane's other groups. Its
+        # contents stay as they are. (_style_group_border reads this.)
+        if self._symmetrical_buttons:
+            global_options.setAlignment(Qt.AlignRight)
         if not self._dual_pane_enabled:
             # Duplicate Finder mode: the filter goes under the left pane's
             # button groups, and Quick Options and the Comparison Options
@@ -537,17 +543,12 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
 
             # Bottom row: Global File Filter and Quick Options. The two
             # halves of the row mirror the two panes above (same equal
-            # stretch, same gap), so the filter ends exactly at the left
-            # pane's right edge and Quick Options sits flush right in the
-            # right half.
+            # stretch, same gap), so the filter spans the left pane's width
+            # and Quick Options the right pane's (its contents keep their
+            # places; the extra width is room for future options).
             bottom_row = EqualSplitLayout(None, _PANE_GAP)
             bottom_row.addWidget(filter_frame)
-            options_holder = QWidget()
-            holder_layout = QHBoxLayout(options_holder)
-            holder_layout.setContentsMargins(0, 0, 0, 0)
-            holder_layout.addWidget(global_options)
-            holder_layout.setAlignment(global_options, Qt.AlignRight)
-            bottom_row.addWidget(options_holder)
+            bottom_row.addWidget(global_options)
             main_layout.addLayout(bottom_row)
             self._bottom_row_layout = bottom_row
 
@@ -1564,9 +1565,11 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         """File Filter group: just the filter controls themselves plus
         Invert (Invert applies to the filter, so it stays here rather
         than moving to Global Options with the other checkboxes) --
-        row 1 is Clear/dropdown/entry; row 2 is Invert (left) and Apply
+        row 1 is the dropdown and the entry; row 2 is Clear (lower left,
+        under the dropdown) and Invert/Ignore case (left) and Apply
         (right), aligned directly below the text entry via a QGridLayout
-        column."""
+        column. The dropdown is as wide as Quick Options' Comparison type
+        drop-down (see _build_main_tab)."""
         frame = QGroupBox("Global File Filter")
         self.filter_frame_group = frame
         grid = QGridLayout(frame)
@@ -1577,12 +1580,13 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         self.clear_filter_button.setFixedSize(uniform_w, uniform_h)
         self.clear_filter_button.setStyleSheet(_bevel_button_stylesheet(*self._main_button_color_for("filter_clear")))
         self.clear_filter_button.clicked.connect(self.clear_filter)
-        grid.addWidget(self.clear_filter_button, 0, 0)
+        # Lower left corner of the group, under the dropdown.
+        grid.addWidget(self.clear_filter_button, 1, 0, Qt.AlignLeft | Qt.AlignVCenter)
 
-        self.file_type_dropdown = QComboBox()
+        self.file_type_dropdown = WidthMatchedComboBox()
         self._refresh_file_type_dropdown()
         self.file_type_dropdown.currentIndexChanged.connect(self.add_file_type)
-        grid.addWidget(self.file_type_dropdown, 0, 1)
+        grid.addWidget(self.file_type_dropdown, 0, 0)
 
         self.file_filter_entry = QLineEdit()
         # Not a fixed width: a minimum width (so it never collapses to
@@ -1595,8 +1599,8 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             "name; * (any characters) and ? (one character) make it match the "
             "whole name, e.g. *.txt or rep?rt*.")
         self.file_filter_entry.returnPressed.connect(self.apply_filter)
-        grid.addWidget(self.file_filter_entry, 0, 2)
-        grid.setColumnStretch(2, 1)
+        grid.addWidget(self.file_filter_entry, 0, 1)
+        grid.setColumnStretch(1, 1)
 
         self.apply_filter_button = QPushButton("Apply")
         self.apply_filter_button.setFixedSize(uniform_w, uniform_h)
@@ -1621,7 +1625,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         invert_apply_row.addWidget(self.ignore_case_filter_cb)
         invert_apply_row.addStretch(1)
         invert_apply_row.addWidget(self.apply_filter_button)
-        grid.addLayout(invert_apply_row, 1, 2)
+        grid.addLayout(invert_apply_row, 1, 1)
 
         self._sync_global_filter_enabled()
         return frame

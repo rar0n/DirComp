@@ -42,6 +42,42 @@ class _EnabledMirror(QObject):
         return False
 
 
+class _HideWhenCramped(QObject):
+    """Hides `widget` (a shrinkable slider in `row`, a layout inside
+    `group`) once `group` is too narrow for `row` to hold it at its
+    minimum width -- i.e. right before it would start pushing the
+    widgets before it together -- and shows it again once there's room.
+    Measured from the group's own width on every resize, so it works
+    the same while the widget is hidden (and gets no resizes itself)."""
+
+    def __init__(self, group, row, widget):
+        super().__init__(widget)
+        self._group = group
+        self._row = row
+        self._widget = widget
+        group.installEventFilter(self)
+        self._update(group.width())
+
+    def eventFilter(self, obj, event):
+        if obj is self._group and event.type() == QEvent.Resize:
+            try:
+                self._update(event.size().width())
+            except RuntimeError:
+                pass  # the widget is gone (UI rebuilt)
+        return False
+
+    def _update(self, group_width: int):
+        margins = self._group.layout().contentsMargins()
+        room = group_width - margins.left() - margins.right()
+        need = self._row.minimumSize().width()
+        if self._widget.isHidden():
+            spacing = self._row.spacing() if self._row.spacing() >= 0 else 6
+            need += self._widget.minimumSizeHint().width() + spacing
+        show = room >= need
+        if self._widget.isHidden() == show:
+            self._widget.setVisible(show)
+
+
 class ComparisonCopyMixin:
 
     # ---------------------------------------------------- Mirroring helpers
@@ -302,12 +338,16 @@ class ComparisonCopyMixin:
         row2_slot.addWidget(label)
         row2_slot.addWidget(spin)
         row2_slot.addSpacing(8)
-        # Narrowing the window squeezes the slider first (down to a stub);
-        # past that the row is clipped like the rest of Quick Options --
-        # nothing is hidden. The big stretch factor gives it the spare
+        # Narrowing the window squeezes the slider first (down to a stub,
+        # where it's hidden); past that the row is clipped like the rest
+        # of Quick Options. The big stretch factor gives it the spare
         # room (up to its full width) ahead of the trailing stretch.
-        row2_slot.addWidget(SpinSlider(spin, live=False, min_width=24), 1000)
+        slider = SpinSlider(spin, live=False, min_width=24)
+        row2_slot.addWidget(slider, 1000)
         row2_slot.addStretch(1)
+        # Once squeezed to its stub it's no use: it vanishes rather than
+        # start pushing the Bin count spin box (see _HideWhenCramped).
+        _HideWhenCramped(self.global_options_group, self._quick_options_row2, slider)
 
     def _fill_comparison_copy_holder(self):
         """Fills the Duplicate Finder mode block at the lower right of the

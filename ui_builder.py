@@ -1862,6 +1862,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             nice_bins_row2_slot.setContentsMargins(0, 0, 0, 0)
             row2.addLayout(nice_bins_row2_slot, 1)
             self._quick_nice_bins_slots = (nice_bins_row1_slot, nice_bins_row2_slot)
+            self._quick_options_row2 = row2  # the slider's room is measured on it
         else:
             self._quick_nice_bins_slots = None
 

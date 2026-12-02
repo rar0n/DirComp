@@ -107,8 +107,8 @@ class ComparisonCopyMixin:
         _EnabledMirror(primary, copy)
         return copy
 
-    def _mirror_checkbox(self, primary: QCheckBox) -> QCheckBox:
-        copy = QCheckBox(primary.text())
+    def _mirror_checkbox(self, primary: QCheckBox, text: str = None) -> QCheckBox:
+        copy = QCheckBox(primary.text() if text is None else text)
         copy.setToolTip(primary.toolTip())
         copy.setStyleSheet(primary.styleSheet())
         self._link_checkboxes(primary, copy)
@@ -259,14 +259,26 @@ class ComparisonCopyMixin:
         slider_extra = 2 * spin.sizeHint().height() + 2 * 2
         lead_w = label.sizeHint().width() + spacing + spin.sizeHint().width() + 8
         inline_groove = column_w - lead_w - slider_extra
-        # Nice bins and a copy of Auto angle share a line.
+        # Nice bins and a copy of Use Binary sizes ("Binary sizes") share a
+        # line, the gap between them narrowed (up to 12 px) to what the
+        # column's width allows; Binary sizes gets a line of its own if
+        # even no gap is too wide.
+        binary_cb = self._mirror_checkbox(self.use_binary_sizes_cb, "Binary sizes")
         nice_row = QHBoxLayout()
         nice_row.setContentsMargins(0, 0, 0, 0)
+        row_spacing = nice_row.spacing() if nice_row.spacing() >= 0 else spacing
+        gap = column_w - nice_cb.sizeHint().width() - binary_cb.sizeHint().width() - row_spacing
         nice_row.addWidget(nice_cb)
-        nice_row.addSpacing(12)
-        nice_row.addWidget(self._mirror_checkbox(self.common_auto_tick_angle_cb))
-        nice_row.addStretch(1)
-        outer.addLayout(nice_row)
+        if gap >= 0:
+            # addSpacing adds a second inter-item spacing of its own.
+            nice_row.addSpacing(max(0, min(12, gap - row_spacing)))
+            nice_row.addWidget(binary_cb)
+            nice_row.addStretch(1)
+            outer.addLayout(nice_row)
+        else:
+            nice_row.addStretch(1)
+            outer.addLayout(nice_row)
+            outer.addWidget(binary_cb)
         count_row = QHBoxLayout()
         count_row.setContentsMargins(0, 0, 0, 0)
         count_row.addWidget(label, 0, Qt.AlignVCenter)
@@ -331,7 +343,7 @@ class ComparisonCopyMixin:
 
     def _fill_quick_nice_bins(self):
         """Compare folders mode: fills Quick Options' two slots -- Nice
-        bins and Auto angle on row 1 (after Expand To Selection), Bin
+        bins and Binary sizes (a copy of Use Binary sizes) on row 1 (after Expand To Selection), Bin
         count + spin box +
         slider on row 2 (after Symmetrical GUI)."""
         slots = getattr(self, "_quick_nice_bins_slots", None)
@@ -342,7 +354,7 @@ class ComparisonCopyMixin:
         row1_slot.addSpacing(16)
         row1_slot.addWidget(nice_cb)
         row1_slot.addSpacing(12)
-        row1_slot.addWidget(self._mirror_checkbox(self.common_auto_tick_angle_cb))
+        row1_slot.addWidget(self._mirror_checkbox(self.use_binary_sizes_cb, "Binary sizes"))
         row1_slot.addStretch(1)
         row2_slot.addSpacing(16)
         row2_slot.addWidget(label)

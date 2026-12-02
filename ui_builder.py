@@ -573,7 +573,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
     def _dup_list_button_sheet(self) -> str:
         """Stylesheet of the Duplicate Finder's list-mode switch (In
         folders / In file sets): Settings tab -> File List View ->
-        Duplicate Finder Buttons."""
+        In folders / In file sets."""
         bg, fg = self._main_button_color_for("dup_list_unpressed")
         pressed_bg, pressed_fg = self._main_button_color_for("dup_list_pressed")
         return _mode_button_stylesheet(bg, fg, pressed_bg, pressed_fg)

@@ -1831,15 +1831,16 @@ class SettingsTabMixin:
         dup_summary_block = self._settings_subsubsection("Duplicate Finder Summary Colors", dup_summary_group)
         self._l2_blocks.append((dup_summary_block, dup_summary_group, "third"))
 
-        # ---- Duplicate Finder Buttons (Level 3, after the summary colors):
-        # buttons only that mode has -- for now the In folders / In file
-        # sets list-mode switch (released and pressed-in = the active
-        # list mode). Kept per theme in self._main_button_colors. ----
+        # ---- "In folders / In file sets" (Level 3, after the summary
+        # colors): the Duplicate Finder's list-mode switch, released and
+        # pressed-in (= the active list mode). Named after the buttons in
+        # the title, so the rows stay short. Kept per theme in
+        # self._main_button_colors. ----
         dup_buttons_group = self._main_button_color_table([
-            ("dup_list_unpressed", "List mode (released)"),
-            ("dup_list_pressed", "List mode (pressed)"),
+            ("dup_list_unpressed", "Released"),
+            ("dup_list_pressed", "Pressed"),
         ])
-        dup_buttons_block = self._settings_subsubsection("Duplicate Finder Buttons", dup_buttons_group)
+        dup_buttons_block = self._settings_subsubsection("In folders / In file sets", dup_buttons_group)
         self._l2_blocks.append((dup_buttons_block, dup_buttons_group, "third"))
 
         # ---- Button Colors (Level 3, after Comparison Type Colors): the
@@ -1854,7 +1855,7 @@ class SettingsTabMixin:
         flv_buttons_block = self._l2_block("Button Colors", flv_buttons_group, "third")
 
         # "Duplicate Finder Misc Colors" (Level 2): the summary colors and
-        # the Duplicate Finder buttons as two equally wide Level 3 tables
+        # the In folders / In file sets buttons as two equally wide Level 3 tables
         # (a third each, stacked in this 1/3-wide block). Flat and
         # zero-margin: it only holds the two framed blocks.
         dup_misc_group = QGroupBox("")

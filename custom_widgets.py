@@ -1527,10 +1527,16 @@ class SpinSlider(QWidget):
     Clicks on the groove, the arrow buttons and the keyboard always
     apply immediately either way.
 
-    Width: always _SPIN_SLIDER_WIDTH (see there); `width` overrides it."""
+    Width: always _SPIN_SLIDER_WIDTH (see there); `width` overrides it.
+
+    min_width: makes the slider shrinkable -- `width` (or the default) is
+    then its full width, which it gets whenever there's room, and a
+    narrowing layout squeezes its groove down to `min_width` before
+    anything else (for a slider in a row that has to narrow with the
+    window, like the Main tab's Quick Options)."""
 
     def __init__(self, spin, width: int = None, slider_step: float = None,
-                 live: bool = True, parent=None):
+                 live: bool = True, parent=None, min_width: int = None):
         super().__init__(parent)
         if not isinstance(spin, _SliderHost):
             raise TypeError("SpinSlider needs a SliderSpinBox or SliderDoubleSpinBox")
@@ -1538,6 +1544,7 @@ class SpinSlider(QWidget):
         self._is_double = isinstance(spin, QDoubleSpinBox)
         self._step = slider_step or (10 ** -spin.decimals() if self._is_double else 1)
         self._width_override = width
+        self._min_width = min_width
         self._live = live
         self._pending_release = False
 
@@ -1552,7 +1559,11 @@ class SpinSlider(QWidget):
         layout.addWidget(self._down_button)
         layout.addWidget(self._slider)
         layout.addWidget(self._up_button)
-        self.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
+        if min_width is None:
+            self.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
+        else:
+            self._slider.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+            self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
 
         self._slider.valueChanged.connect(self._on_slider_moved)
         self._slider.sliderReleased.connect(self._on_slider_released)
@@ -1604,6 +1615,16 @@ class SpinSlider(QWidget):
 
     def _apply_width(self, top: int):
         width = self._width_override or _SPIN_SLIDER_WIDTH
+        if self._min_width is not None:
+            # Shrinkable: full width at most, min_width at least; the
+            # whole control is capped too, so extra room isn't spread
+            # out between the slider and its buttons.
+            if self._slider.maximumWidth() != width:
+                self._slider.setMinimumWidth(min(self._min_width, width))
+                self._slider.setMaximumWidth(width)
+                buttons = self._down_button.width() + self._up_button.width()
+                self.setMaximumWidth(width + buttons + 2 * self.layout().spacing())
+            return
         if self._slider.width() != width or self._slider.minimumWidth() != width:
             self._slider.setFixedWidth(width)
 

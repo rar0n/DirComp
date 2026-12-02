@@ -42,57 +42,6 @@ class _EnabledMirror(QObject):
         return False
 
 
-class _DroppingRow(QWidget):
-    """A row of widget groups that never squeezes its neighbours: it
-    asks for nothing as its minimum width, and while it gets less than
-    its full width it hides groups, last group first, until the rest
-    fit (and shows them again once there's room)."""
-
-    def __init__(self, groups, spacing=16, parent=None):
-        super().__init__(parent)
-        # Each group in its own box, its lead spacing as the box's left
-        # margin, so a hidden group takes its spacing away with it.
-        self._groups = []
-        layout = QHBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(0)
-        # `spacing`: one lead spacing for every group, or one per group.
-        leads = list(spacing) if isinstance(spacing, (tuple, list)) else [spacing] * len(groups)
-        for group, lead in zip(groups, leads):
-            box = QWidget()
-            box_layout = QHBoxLayout(box)
-            box_layout.setContentsMargins(lead, 0, 0, 0)
-            for widget in group:
-                box_layout.addWidget(widget, 0, Qt.AlignVCenter)
-            layout.addWidget(box, 0, Qt.AlignVCenter)
-            self._groups.append(box)
-        layout.addStretch(1)
-        self.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
-
-    def _full_width(self, count) -> int:
-        return sum(box.sizeHint().width() for box in self._groups[:count])
-
-    def sizeHint(self):
-        hint = super().sizeHint()
-        hint.setWidth(self._full_width(len(self._groups)))
-        return hint
-
-    def minimumSizeHint(self):
-        hint = super().minimumSizeHint()
-        hint.setWidth(0)
-        return hint
-
-    def resizeEvent(self, event):
-        super().resizeEvent(event)
-        width = event.size().width()
-        shown = len(self._groups)
-        while shown > 0 and self._full_width(shown) > width:
-            shown -= 1
-        for i, box in enumerate(self._groups):
-            if box.isHidden() != (i >= shown):
-                box.setVisible(i < shown)
-
-
 class ComparisonCopyMixin:
 
     # ---------------------------------------------------- Mirroring helpers
@@ -346,12 +295,19 @@ class ComparisonCopyMixin:
             return
         row1_slot, row2_slot = slots
         nice_cb, label, spin = self._nice_bins_copy_widgets()
-        # In a narrow window these drop out (slider first, then Bin count;
-        # Nice bins on its own row) rather than squeezing the options left
-        # of them.
-        row1_slot.addWidget(_DroppingRow([[nice_cb]]), 1)
-        row2_slot.addWidget(
-            _DroppingRow([[label, spin], [self._nice_bins_copy_slider(spin)]], spacing=(16, 8)), 1)
+        row1_slot.addSpacing(16)
+        row1_slot.addWidget(nice_cb)
+        row1_slot.addStretch(1)
+        row2_slot.addSpacing(16)
+        row2_slot.addWidget(label)
+        row2_slot.addWidget(spin)
+        row2_slot.addSpacing(8)
+        # Narrowing the window squeezes the slider first (down to a stub);
+        # past that the row is clipped like the rest of Quick Options --
+        # nothing is hidden. The big stretch factor gives it the spare
+        # room (up to its full width) ahead of the trailing stretch.
+        row2_slot.addWidget(SpinSlider(spin, live=False, min_width=24), 1000)
+        row2_slot.addStretch(1)
 
     def _fill_comparison_copy_holder(self):
         """Fills the Duplicate Finder mode block at the lower right of the

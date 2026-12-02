@@ -956,7 +956,7 @@ class SettingsTabMixin:
 
         # Row 3: names as hash progress bars (global option).
         hash_bar_row = QHBoxLayout()
-        self.hash_progress_in_list_cb = QCheckBox("File List names as hash progress bars")
+        self.hash_progress_in_list_cb = QCheckBox("Filename progress bars (Hash / Fingerprint)")
         self.hash_progress_in_list_cb.setToolTip(
             "While hashing/fingerprinting, paint each file's row from left to right in the "
             "\"Hashed, not compared\" color as it is read (folders fill by the share of their "

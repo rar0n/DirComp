@@ -259,7 +259,14 @@ class ComparisonCopyMixin:
         slider_extra = 2 * spin.sizeHint().height() + 2 * 2
         lead_w = label.sizeHint().width() + spacing + spin.sizeHint().width() + 8
         inline_groove = column_w - lead_w - slider_extra
-        outer.addWidget(nice_cb)
+        # Nice bins and a copy of Auto angle share a line.
+        nice_row = QHBoxLayout()
+        nice_row.setContentsMargins(0, 0, 0, 0)
+        nice_row.addWidget(nice_cb)
+        nice_row.addSpacing(12)
+        nice_row.addWidget(self._mirror_checkbox(self.common_auto_tick_angle_cb))
+        nice_row.addStretch(1)
+        outer.addLayout(nice_row)
         count_row = QHBoxLayout()
         count_row.setContentsMargins(0, 0, 0, 0)
         count_row.addWidget(label, 0, Qt.AlignVCenter)
@@ -324,7 +331,8 @@ class ComparisonCopyMixin:
 
     def _fill_quick_nice_bins(self):
         """Compare folders mode: fills Quick Options' two slots -- Nice
-        bins on row 1 (after Expand To Selection), Bin count + spin box +
+        bins and Auto angle on row 1 (after Expand To Selection), Bin
+        count + spin box +
         slider on row 2 (after Symmetrical GUI)."""
         slots = getattr(self, "_quick_nice_bins_slots", None)
         if not slots:
@@ -333,6 +341,8 @@ class ComparisonCopyMixin:
         nice_cb, label, spin = self._nice_bins_copy_widgets()
         row1_slot.addSpacing(16)
         row1_slot.addWidget(nice_cb)
+        row1_slot.addSpacing(12)
+        row1_slot.addWidget(self._mirror_checkbox(self.common_auto_tick_angle_cb))
         row1_slot.addStretch(1)
         row2_slot.addSpacing(16)
         row2_slot.addWidget(label)

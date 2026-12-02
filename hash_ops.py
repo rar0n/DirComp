@@ -60,7 +60,7 @@ class _UserScrollWatcher(QObject):
 
 class _HashLive:
     """File List View rows as hash progress bars (Settings -> File List View
-    -> "File List names as hash progress bars"). Owns, for one _hash_pane run,
+    -> "Filename progress bars (Hash / Fingerprint)"). Owns, for one _hash_pane run,
     the tree's `_hash_fill` dict (normalized path -> 0..1, read by the row
     painting in custom_widgets/dnd_widgets): a file's own fraction of the
     bytes read, and each ancestor folder's share of all bytes its contents

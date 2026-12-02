@@ -969,42 +969,91 @@ class TimelineWidget(QWidget):
             return None
         return self.axis.format_raw_width(self.bin_edges[1] - self.bin_edges[0])
 
+    #: Reset view, nice bins: empty room after the last bin, as a fraction
+    #: of that bin's width (a hint that the data ends there).
+    RESET_VIEW_TAIL_BINS = 0.5
+
     def reset_view(self):
+        """Show every record, fitted to the bins: the first bin starts
+        right at the y-axis (the plot's left edge) and the last one is
+        shown whole -- zooming out a little past the data where that's
+        what it takes. Nice bins also get RESET_VIEW_TAIL_BINS of empty
+        room after the last bin; arbitrary bins end exactly at the last
+        bin's right edge (any extra room would change their width, which
+        is view span / bin count)."""
         if self.global_start is None:
             return
-        span = self.global_end - self.global_start
-        pad = self.axis.view_padding(span)
-        self.view_start = self.global_start - pad
-        self.view_end = self.global_end + pad
-        self._clamp_view_to_axis_min()
         self.axis.reset_level()
-        self.view_start, self.view_end = self.axis.relevel(self.view_start, self.view_end)
+        g0, g1 = self.global_start, self.global_end
+        # Log size axis: settle the zoom level for the data's range first
+        # (no pivot: the range is kept as is); the bins are fitted on it.
+        g0, g1 = self.axis.relevel(g0, g1)
+        if self._nice():
+            self.view_start, self.view_end = self._fit_nice_view(g0, g1)
+        else:
+            # Bins are anchored at global_start and are span / n wide (see
+            # _recompute_bins' else branch): a span of n bins with the data
+            # taking n - 1/2 of them puts the last record mid-way into the
+            # last bin, and the view ends at that bin's right edge.
+            n = max(1, self.bin_count)
+            width = (g1 - g0) / (n - 0.5)
+            self.view_start = self.global_start
+            self.view_end = self.global_start + n * width
+        self._clamp_view_to_axis_min()
         # Deliberately does NOT touch selection_range or selected_paths -
         # resetting the zoom is a view-only operation. Any existing range
         # overlay or file selection survives and is simply recolored
         # against whatever bins exist at the new (full) view.
         self._recompute_bins()
-        # The padding above has no relationship to where nice-bin step
-        # boundaries actually fall, so view_end usually lands mid-bin --
-        # the rightmost bin then gets visibly cut off by the plot rect's
-        # right edge (see _value_to_x, which maps view_end straight to
-        # rect.right()). Snap it forward to the nearest real bin edge at
-        # or beyond it so the last bin always renders whole. The left
-        # edge is deliberately left as-is: bin_edges[0] is already
-        # floor(view_start, step) (see _recompute_bins/axis.build_edges),
-        # i.e. the nearest boundary AT OR BEFORE the padded view_start,
-        # so view_start itself can still legitimately fall mid-bin --
-        # that's the one allowed "leftover" partial bin, not a bug.
-        # Arbitrary (non-nice) bins are anchored to a fixed global grid
-        # rather than the view window (see _recompute_bins' else branch),
-        # so they're never expected to tile the view edge-to-edge in the
-        # first place -- nothing to snap there.
-        if self._nice():
-            for edge in self.bin_edges:
-                if edge >= self.view_end:
-                    self.view_end = edge
-                    break
         self.viewRangeChanged.emit(self.view_start, self.view_end)
+
+    @staticmethod
+    def _same_step(a, b) -> bool:
+        """Steps equal for fitting purposes (a nested-log step token also
+        carries the parent bin under the view's center, which only feeds
+        the "Bin:" readout -- the bin grid is set by its level alone)."""
+        if isinstance(a, tuple) and isinstance(b, tuple) and a[:1] == ("log",) == b[:1]:
+            return a[:2] == b[:2]
+        return a == b
+
+    def _fit_nice_view(self, g0: float, g1: float) -> tuple:
+        """(view_start, view_end) for Reset view with nice bins: from the
+        start of the bin holding g0 to the end of the bin holding g1, plus
+        the tail room. The step itself depends on the view's span (see
+        choose_step), so the fit is repeated until the step chosen for
+        the fitted view is the one it was fitted with -- otherwise
+        _recompute_bins would lay a different grid over it and the edge
+        bins would be cut again."""
+        axis = self.axis
+        target = max(1, self.bin_count)
+        # An axis with a fixed range (categories) ends exactly on its last
+        # edge, which closes its last bin rather than opening a new one.
+        closed_end = axis.fixed_range is not None
+        candidates = []
+        v0, v1 = g0, g1
+        for _ in range(8):
+            step = axis.choose_step(v0, v1, target)
+            first = axis.floor(g0, step)
+            last_start = axis.floor(g1, step)
+            if closed_end and last_start >= g1 and last_start > first:
+                last = last_start
+                end = last
+            else:
+                last = axis.next(last_start, step)
+                tail = self.RESET_VIEW_TAIL_BINS * axis.axis_delta(last, last_start)
+                end = axis.from_axis_delta(last, tail) if tail > 0 else last
+                # Drop the tail if it alone tips the view into another step.
+                if (not self._same_step(axis.choose_step(first, end, target), step)
+                        and self._same_step(axis.choose_step(first, last, target), step)):
+                    end = last
+            candidates.append((first, end, step))
+            if self._same_step(axis.choose_step(first, end, target), step):
+                return first, end
+            v0, v1 = first, end
+        # No exact fit (the step flip-flops between two sizes): take the
+        # widest candidate -- it holds all the data whatever grid it gets.
+        first, end, _step = max(candidates, key=lambda c: axis.axis_delta(c[1], c[0]))
+        return first, end
 
     def _clamp_view_to_axis_min(self):
         """Keep the view from panning/zooming below the axis's lower bound

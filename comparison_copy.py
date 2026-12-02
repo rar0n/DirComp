@@ -42,6 +42,57 @@ class _EnabledMirror(QObject):
         return False
 
 
+class _DroppingRow(QWidget):
+    """A row of widget groups that never squeezes its neighbours: it
+    asks for nothing as its minimum width, and while it gets less than
+    its full width it hides groups, last group first, until the rest
+    fit (and shows them again once there's room)."""
+
+    def __init__(self, groups, spacing=16, parent=None):
+        super().__init__(parent)
+        # Each group in its own box, its lead spacing as the box's left
+        # margin, so a hidden group takes its spacing away with it.
+        self._groups = []
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+        # `spacing`: one lead spacing for every group, or one per group.
+        leads = list(spacing) if isinstance(spacing, (tuple, list)) else [spacing] * len(groups)
+        for group, lead in zip(groups, leads):
+            box = QWidget()
+            box_layout = QHBoxLayout(box)
+            box_layout.setContentsMargins(lead, 0, 0, 0)
+            for widget in group:
+                box_layout.addWidget(widget, 0, Qt.AlignVCenter)
+            layout.addWidget(box, 0, Qt.AlignVCenter)
+            self._groups.append(box)
+        layout.addStretch(1)
+        self.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
+
+    def _full_width(self, count) -> int:
+        return sum(box.sizeHint().width() for box in self._groups[:count])
+
+    def sizeHint(self):
+        hint = super().sizeHint()
+        hint.setWidth(self._full_width(len(self._groups)))
+        return hint
+
+    def minimumSizeHint(self):
+        hint = super().minimumSizeHint()
+        hint.setWidth(0)
+        return hint
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        width = event.size().width()
+        shown = len(self._groups)
+        while shown > 0 and self._full_width(shown) > width:
+            shown -= 1
+        for i, box in enumerate(self._groups):
+            if box.isHidden() != (i >= shown):
+                box.setVisible(i < shown)
+
+
 class ComparisonCopyMixin:
 
     # ---------------------------------------------------- Mirroring helpers
@@ -200,12 +251,107 @@ class ComparisonCopyMixin:
             layout.addStretch(1)
             return layout
 
+        scan_copy = self._mirror_checkbox(self.scan_expanded_cb)
         outer.addWidget(self.recursive_folder_contents_cb)
         outer.addLayout(indented(self.expand_matching_cb))
-        outer.addLayout(indented(self._mirror_checkbox(self.scan_expanded_cb)))
+        outer.addLayout(indented(scan_copy))
         outer.addWidget(self.symmetrical_buttons_cb)
+
+        # The Statistics View "Nice bins / Bin count" copy, folded into
+        # this narrow column: Nice bins on one line, Bin count + spin box
+        # (+ the slider, if it still fits at a usable length) on the next,
+        # else the slider on a third line of its own -- either way no wider
+        # than the column's widest line above, so the group keeps its width.
+        column_w = max(
+            self.recursive_folder_contents_cb.sizeHint().width(),
+            20 + self.expand_matching_cb.sizeHint().width(),
+            20 + scan_copy.sizeHint().width(),
+            self.symmetrical_buttons_cb.sizeHint().width(),
+        )
+        nice_cb, label, spin = self._nice_bins_copy_widgets()
+        spacing = outer.spacing() if outer.spacing() >= 0 else 6
+        # The slider's two step buttons are about as wide as the spin box is tall.
+        slider_extra = 2 * spin.sizeHint().height() + 2 * 2
+        lead_w = label.sizeHint().width() + spacing + spin.sizeHint().width() + 8
+        inline_groove = column_w - lead_w - slider_extra
+        outer.addWidget(nice_cb)
+        count_row = QHBoxLayout()
+        count_row.setContentsMargins(0, 0, 0, 0)
+        count_row.addWidget(label, 0, Qt.AlignVCenter)
+        count_row.addWidget(spin, 0, Qt.AlignVCenter)
+        if inline_groove >= 70:
+            count_row.addSpacing(8)
+            count_row.addWidget(self._nice_bins_copy_slider(spin, inline_groove), 0, Qt.AlignVCenter)
+            count_row.addStretch(1)
+            outer.addLayout(count_row)
+        else:
+            count_row.addStretch(1)
+            outer.addLayout(count_row)
+            slider_row = QHBoxLayout()
+            slider_row.setContentsMargins(0, 0, 0, 0)
+            groove = max(40, column_w - slider_extra)
+            slider_row.addWidget(self._nice_bins_copy_slider(spin, groove), 0, Qt.AlignVCenter)
+            slider_row.addStretch(1)
+            outer.addLayout(slider_row)
+
         outer.addStretch(1)
         outer.addWidget(self.refresh_button, 0, Qt.AlignRight)
+
+    # ------------------------------------------- Nice bins / Bin count copy
+
+    def _nice_bins_copy_widgets(self):
+        """(Nice bins checkbox, "Bin count:" label, bin count spin box):
+        copies of the Settings tab's Statistics View controls, kept in step
+        both ways like the rest of this mixin's copies."""
+        nice_cb = self._mirror_checkbox(self.common_nice_bins_cb)
+        label = QLabel("Bin count:")
+        spin = SliderSpinBox()
+        primary = self.common_bin_count_spin
+        spin.setRange(primary.minimum(), primary.maximum())
+        spin.setValue(primary.value())
+        spin.setToolTip(
+            "Target number of bins across the Statistics views (same setting "
+            "as Settings > Statistics View > Bin count).")
+
+        def to_primary(value, primary=primary):
+            if primary.value() != value:
+                primary.setValue(value)
+
+        def to_copy(value, spin=spin):
+            try:
+                if spin.value() != value:
+                    spin.blockSignals(True)
+                    spin.setValue(value)
+                    spin.blockSignals(False)
+            except RuntimeError:
+                pass  # the copy is gone (UI rebuilt)
+
+        spin.valueChanged.connect(to_primary)
+        primary.valueChanged.connect(to_copy)
+        _EnabledMirror(primary, spin)
+        _EnabledMirror(primary, label)
+        return nice_cb, label, spin
+
+    @staticmethod
+    def _nice_bins_copy_slider(spin, groove_width=None):
+        # Not live, like the Settings tab's: every step re-bins both panes.
+        return SpinSlider(spin, width=groove_width, live=False)
+
+    def _fill_quick_nice_bins(self):
+        """Compare folders mode: fills Quick Options' two slots -- Nice
+        bins on row 1 (after Expand To Selection), Bin count + spin box +
+        slider on row 2 (after Symmetrical GUI)."""
+        slots = getattr(self, "_quick_nice_bins_slots", None)
+        if not slots:
+            return
+        row1_slot, row2_slot = slots
+        nice_cb, label, spin = self._nice_bins_copy_widgets()
+        # In a narrow window these drop out (slider first, then Bin count;
+        # Nice bins on its own row) rather than squeezing the options left
+        # of them.
+        row1_slot.addWidget(_DroppingRow([[nice_cb]]), 1)
+        row2_slot.addWidget(
+            _DroppingRow([[label, spin], [self._nice_bins_copy_slider(spin)]], spacing=(16, 8)), 1)
 
     def _fill_comparison_copy_holder(self):
         """Fills the Duplicate Finder mode block at the lower right of the

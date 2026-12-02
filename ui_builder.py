@@ -451,6 +451,8 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         self.tabs.setCurrentIndex(previous_tab)
         if not self._dual_pane_enabled:
             self._fill_comparison_copy_holder()
+        else:
+            self._fill_quick_nice_bins()
 
         self._apply_right_pane_drops()
         self._dup_update_expand_buttons()
@@ -1577,7 +1579,8 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         uniform_w, uniform_h = self._uniform_button_size()
 
         self.clear_filter_button = QPushButton("Clear")
-        self.clear_filter_button.setFixedSize(uniform_w, uniform_h)
+        # Same size as Quick Options' Refresh button.
+        self.clear_filter_button.setFixedSize(*self._refresh_button_size())
         self.clear_filter_button.setStyleSheet(_bevel_button_stylesheet(*self._main_button_color_for("filter_clear")))
         self.clear_filter_button.clicked.connect(self.clear_filter)
         # Lower left corner of the group, under the dropdown.
@@ -1847,6 +1850,20 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         self.symmetrical_buttons_cb.stateChanged.connect(self._on_symmetrical_buttons_changed)
         if not one_line:
             row2.addWidget(self.symmetrical_buttons_cb)
+            # Copy of the Settings tab's Statistics View "Nice bins / Bin
+            # count" line, split over both rows: Nice bins after Expand To
+            # Selection (row 1, slot added below), Bin count + slider right
+            # after Symmetrical GUI. Empty here: filled once the Settings
+            # tab (the real controls) exists -- see
+            # ComparisonCopyMixin._fill_quick_nice_bins.
+            nice_bins_row1_slot = QHBoxLayout()
+            nice_bins_row1_slot.setContentsMargins(0, 0, 0, 0)
+            nice_bins_row2_slot = QHBoxLayout()
+            nice_bins_row2_slot.setContentsMargins(0, 0, 0, 0)
+            row2.addLayout(nice_bins_row2_slot, 1)
+            self._quick_nice_bins_slots = (nice_bins_row1_slot, nice_bins_row2_slot)
+        else:
+            self._quick_nice_bins_slots = None
 
         self.expand_matching_cb = QCheckBox("Expand To Selection")
         self.expand_matching_cb.setToolTip(
@@ -1871,12 +1888,13 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             # amount below it).
             _recursive_indent, expand_extra_indent = self._global_options_row_indents(row1, row2)
             row2.addSpacing(expand_extra_indent)
-            row2.addStretch(1)
+            # (No stretch: the Bin count slot stretches instead -- see above.)
             row2.addWidget(self.refresh_button)
 
             row1.addWidget(self.recursive_folder_contents_cb)
             row1.addWidget(self.expand_matching_cb)
-            row1.addStretch(1)
+            # Stretches (in place of a plain stretch) up to the combo.
+            row1.addLayout(self._quick_nice_bins_slots[0], 1)
             row1.addWidget(self.main_comparison_type_combo)
 
             outer.addLayout(row1)

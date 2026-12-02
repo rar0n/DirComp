@@ -354,7 +354,7 @@ class ContextMenuMixin:
         if not rows:
             return
         base = min(d for d, _ in rows)
-        # The Duplicate Finder's "Unique files only" list shows a Count
+        # The Duplicate Finder's "In file sets" list shows a Count
         # column (right after Size); include it where it is visible.
         show_count = not tree.isColumnHidden(COL_COUNT)
         right_cols = {1, 2} if show_count else {1}

@@ -26,8 +26,8 @@ from constants import PATH_ROLE, IS_DIR_ROLE, OTHER_DIR_ROLE, POPULATED_ROLE, TA
 # Column indices, named for clarity everywhere a specific column matters
 # (sorting, tag coloring, item construction) instead of a bare int.
 COL_NAME, COL_SIZE, COL_TYPE, COL_MODIFIED, COL_CHANGED, COL_ACCESSED, COL_COUNT = range(7)
-# COL_COUNT ("Count") is only shown by the Duplicate Finder's "Unique files
-# only" list: how many copies the file has.
+# COL_COUNT ("Count") is only shown by the Duplicate Finder's "In file sets"
+# list: how many copies the file has.
 COLUMN_COUNT = 7
 from panes import DirectoryPane
 
@@ -1378,7 +1378,7 @@ class ListingMixin:
 
     def _update_count_column(self, pane):
         """Show the "Count" column (copies of a file, from a Duplicate
-        Finder "Unique files only" list) right after Size where the pane's
+        Finder "In file sets" list) right after Size where the pane's
         listing has such counts: a loaded snapshot saved from that list. The
         Duplicate Finder's own right pane is handled by
         DuplicateFinderMixin._dup_style_right_pane."""

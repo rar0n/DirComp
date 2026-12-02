@@ -29,8 +29,8 @@ Back up your files! (And also your folders!)
    - Duplicate finder
      - Re-uses right-side pane to display duplicate files that are in the left pane
      - Two view modes
-       - Include paths: Show all duplicate files with their parent folders (Tree view)
-       - Unique files only: Each item in the list represents a set of duplicate files in the left pane, with a count (Flat list)
+       - In folders: Show all duplicate files with their parent folders (Tree view)
+       - In file sets: Each item in the list represents a set of duplicate files in the left pane, with a count (Flat list)
      - Selecting duplicates on the right pane also selects all duplicates in the left pane
  - Comparing files based on
    - Filename, size and / or date (File extension(s) optional)

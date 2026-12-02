@@ -392,7 +392,7 @@ class DuplicateFinderMixin:
             return node
 
         if getattr(self, "_dup_unique_only", False):
-            # "Unique files only": a flat list, one file per group (the one
+            # "In file sets": a flat list, one file per group (the one
             # "Extra copies keep" leaves alone) with its number of copies;
             # keyed by path since names can repeat.
             for nodes in info["groups"].values():
@@ -454,7 +454,7 @@ class DuplicateFinderMixin:
             from PySide6.QtWidgets import QSpacerItem
             right_toolbar.addItem(QSpacerItem(0, left_toolbar.sizeHint().height(), _SP.Fixed, _SP.Fixed))
             right._dup_row_spacer = True
-        # "Count" column only in the "Unique files only" list.
+        # "Count" column only in the "In file sets" list.
         header = right.tree.header()
         right.tree.setColumnHidden(6, False)  # Qt mis-lays-out a section moved while hidden
         if header.visualIndex(6) != 1:
@@ -517,7 +517,7 @@ class DuplicateFinderMixin:
 
     def _dup_update_expand_buttons(self):
         """The right pane's Expand All / Collapse All have nothing to work on
-        in the "Unique files only" list (a flat list of files, no folders);
+        in the "In file sets" list (a flat list of files, no folders);
         in every other mode they are enabled."""
         enabled = not (self._duplicate_mode_active() and getattr(self, "_dup_unique_only", False))
         for name in ("expand_all_button", "collapse_all_button"):
@@ -526,7 +526,7 @@ class DuplicateFinderMixin:
                 button.setEnabled(enabled)
 
     def _on_dup_list_mode(self, unique: bool):
-        """The Duplicate Finder's "Include paths" / "Unique files only"
+        """The Duplicate Finder's "In folders" / "In file sets"
         buttons: rebuild the right pane's list in the chosen mode."""
         if bool(getattr(self, "_dup_unique_only", False)) == unique:
             return
@@ -600,8 +600,8 @@ class DuplicateFinderMixin:
             native = self._dup_files_of(pane, pane.tree.selectedItems())
             previous = getattr(pane, "_dup_sel_prev", None) or set()
             if ctrl:
-                # Compare with what this list can show: in "Unique files
-                # only" a group's other copies are never in the list, so
+                # Compare with what this list can show: in "In file
+                # sets" a group's other copies are never in the list, so
                 # they must not count as deselected.
                 listed = set(pane.snapshot_index or {})
                 previous_listed = previous & listed

@@ -177,7 +177,7 @@ class SnapshotOpsMixin:
              "c": node["ctime"], "a": node["atime"]}
         if not node["is_dir"]:
             if node.get("dup_count") is not None:
-                # From a Duplicate Finder "Unique files only" list: the number
+                # From a Duplicate Finder "In file sets" list: the number
                 # of copies, and the file's path under the root (the list is
                 # flat, so names can repeat).
                 d["dc"] = node["dup_count"]
@@ -287,7 +287,7 @@ class SnapshotOpsMixin:
 
     def _node_from_dict(self, d, parent_path, index, hash_key, is_root, root_path):
         name = d["n"]
-        rel = d.get("p")  # path under the root (flat "Unique files only" lists)
+        rel = d.get("p")  # path under the root (flat "In file sets" lists)
         full_path = root_path if is_root else os.path.join(root_path if rel else parent_path, rel or name)
         is_dir = bool(d.get("d"))
         node = {

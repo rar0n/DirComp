@@ -1832,8 +1832,8 @@ class SettingsTabMixin:
         self._l2_blocks.append((dup_summary_block, dup_summary_group, "third"))
 
         # ---- Duplicate Finder Buttons (Level 3, after the summary colors):
-        # buttons only that mode has -- for now the Include paths / Unique
-        # files only list-mode switch (released and pressed-in = the active
+        # buttons only that mode has -- for now the In folders / In file
+        # sets list-mode switch (released and pressed-in = the active
         # list mode). Kept per theme in self._main_button_colors. ----
         dup_buttons_group = self._main_button_color_table([
             ("dup_list_unpressed", "List mode (released)"),

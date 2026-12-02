@@ -185,7 +185,7 @@ _DEFAULT_MAIN_BUTTON_COLORS = {
     # Main tab's Duplicate finder / Compare Folders mode switch, while
     # that mode is the active ("pressed in") one -- see _mode_button_stylesheet.
     "mode_pressed": ["#2F6DB5", "#F5F5F5"],
-    # Duplicate Finder's "Include paths" / "Unique files only" list-mode
+    # Duplicate Finder's "In folders" / "In file sets" list-mode
     # switch, while its mode is the active one -- same look as mode_pressed.
     "dup_list_pressed": ["#2F6DB5", "#F5F5F5"],
 }

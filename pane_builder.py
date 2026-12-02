@@ -124,7 +124,7 @@ class PaneBuilderMixin:
         tree.setHeaderLabels([
             "Name", "Size", "Type", "Modified Date", CHANGED_FIELD_LABEL, "Accessed Date", "Count",
         ])
-        # "Count" is for the Duplicate Finder's "Unique files only" list
+        # "Count" is for the Duplicate Finder's "In file sets" list
         # (see DuplicateFinderMixin._dup_style_right_pane); hidden otherwise.
         tree.setColumnHidden(6, True)
         tree.setSelectionMode(QAbstractItemView.ExtendedSelection)
@@ -484,9 +484,9 @@ class PaneBuilderMixin:
             pane.dup_list_buttons = []
             unique = bool(getattr(self, "_dup_unique_only", False))
             for text, is_unique, tip in (
-                ("Include paths", False,
+                ("In folders", False,
                  "List every copy of every duplicate, in its folder."),
-                ("Unique files only", True,
+                ("In file sets", True,
                  "List one file per group of duplicates (the copy \"Extra copies keep\" "
                  "leaves alone), no folders, with a Count column of how many copies it has."),
             ):

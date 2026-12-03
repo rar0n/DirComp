@@ -1587,7 +1587,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         self.clear_filter_button.clicked.connect(self.clear_filter)
         self.clear_filter_button.setToolTip(
             "Clear the filter text and Invert. Highlighted while a filter is active "
-            "(Settings -> Misc Buttons -> \"File Filter: Clear (filter active)\").")
+            "(Settings -> Misc Buttons -> \"File Filter: Clear (active)\").")
 
         # Unhide all (HideOpsMixin) right of Clear: shows every item Hide
         # unsel. hid, in both panes. Greyed out while nothing is hidden,

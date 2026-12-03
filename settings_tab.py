@@ -884,7 +884,7 @@ class SettingsTabMixin:
             ("mode_unpressed", "Mode switch (released)"),
             ("mode_pressed", "Mode switch (pressed)"),
             ("filter_clear", "File Filter: Clear"),
-            ("filter_clear_active", "File Filter: Clear (filter active)"),
+            ("filter_clear_active", "File Filter: Clear (active)"),
             ("filter_apply", "File Filter: Apply"),
             ("unhide_all", "Unhide all"),
             ("unhide_all_active", "Unhide all (items hidden)"),

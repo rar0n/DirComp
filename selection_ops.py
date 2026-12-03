@@ -663,14 +663,21 @@ class SelectionMixin:
                 (f"{total_count}{nbsp}{noun}", f"{self._numeric_span(total_count)}{nbsp}{noun}"),
                 (f"({size_text})", f"({self._numeric_span(size_text)})"),
             ]
-            # "- N hidden" (Hide unsel.): one atom, so it wraps onto a line
-            # of its own as a whole; in the Hide unsel. highlight color.
-            hidden = self._hidden_item_count(pane)
+            # "- N hidden": what the list doesn't show right now (Hide
+            # unsel., and with Recursive Folder Selections off the contents
+            # of collapsed folders). One atom, so it wraps onto a line of
+            # its own as a whole. In the Hide unsel. highlight color while
+            # the pane has hidden items, otherwise like the other figures.
+            hidden = self._hidden_item_count(pane, total_count)
             pane._total_has_hidden = bool(hidden)
             if hidden:
-                plain = f"–{nbsp}{hidden}{nbsp}hidden"
-                color = self._select_colors["hide_unsel_active"][1]
-                pane._total_atoms.append((plain, f'<span style="color:{color};">{plain}</span>'))
+                plain = f"\u2013{nbsp}{hidden}{nbsp}hidden"
+                if self._pane_hiding(pane):
+                    color = self._select_colors["hide_unsel_active"][1]
+                    html = f'<span style="color:{color};">{plain}</span>'
+                else:
+                    html = f"\u2013{nbsp}{self._numeric_span(hidden)}{nbsp}hidden"
+                pane._total_atoms.append((plain, html))
             self._render_toolbar_labels()
         if count_label:
             pane._last_type_counts = counts

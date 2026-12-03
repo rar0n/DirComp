@@ -27,10 +27,12 @@ Back up your files! (And also your folders!)
 Python program that works in Windows and Linux (Tested Windows 10 and Linux Mint 21.3)
 
 ### Mainly
-- Compare folders (side-by-side panes)
-  - Sync folders (optionally filtered)
-- Compare files (find duplicates in same folder / pane)
-- Work with selections of selections (etc.)
+- Compare folders (side-by-side)
+- Duplicate Finder (within a folder)
+- Color coded at-a-glance visual comparison
+- Filtered list
+  - File Filter
+  - Hide unselected items (Repeat as needed)
 - Statistics View
 
 

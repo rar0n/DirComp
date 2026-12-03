@@ -14,47 +14,63 @@ Back up your files! (And also your folders!)
 
 ### Compare Folders (Gloaming Grey theme)
 
-<img width="1583" height="1181" alt="image" src="https://github.com/user-attachments/assets/b820729f-1bbf-4ad7-a958-d2dc7e3b7b78" />
+<img width="1594" height="1179" alt="image" src="https://github.com/user-attachments/assets/2a3fa411-11b8-4c70-b86f-f7794e98f416" />
+
 
 ### Duplicate Finder (My Dark based colorful theme)
 
-<img width="1583" height="1181" alt="image" src="https://github.com/user-attachments/assets/9be1618e-e04a-40df-84cb-3b01cc3410be" />
+<img width="1594" height="1179" alt="image" src="https://github.com/user-attachments/assets/4aa3e62d-98c2-406f-9d39-515ab2e40cb6" />
 
 
 ## Features (WIP)
 
- - Two main modes (central buttons at the top of Main tab)
-   - Compare Folders
-     - Compare two folders side-by-side (Optionally manually synchronize their contents)
-   - Duplicate finder
-     - Re-uses right-side pane to display duplicate files that are in the left pane
-     - Two view modes
-       - In folders: Show all duplicate files with their parent folders (Tree view)
-       - In file sets: Each item in the list represents a set of duplicate files in the left pane, with a count (Flat list)
-     - Selecting duplicates on the right pane also selects all duplicates in the left pane
- - Comparing files based on
-   - Filename, size and / or date (File extension(s) optional)
-   - Hash value
-   - Fingerprint (quick hash beginning / end of file + filesize)
- - Two views pr pane (left / right)
-   - Tree view of files and folders (File List View)
-     - Color coded for at-a-glance for which items are missing from either side
-     - Synchronize Views (Same selection in both panes, if the corresponding item (file or folder) exists in the other pane)
-     - Copy items from one pane and pasting it automatically re-create their folder structure up to the pane's root (recreating relative path)
-   - Statistics view (bar charts)
-     - Bar chart overview of files or folders
-       - Timeline (from oldest to newest item)
-       - File sizes
-       - File Filter entries (E.G. file extension statistics counts)
-     - Two modes in Statistics View
-       - Files
-       - Folders
-     - Select files or folders via (multi) selecting bars or a range of bars
-     - Unselect all files or folders by clicking in an empty area inside Statistics View
- - Symmetrical (ish) GUI, or not, depending on settings.
- - Color customization (theme colors, custom colors for most buttons etc.)
- - Cached folders
- - Manual Snapshop of folders (see what was there, can also be used for comparisons, selections)
+Python program that works in Windows and Linux (Tested Windows 10 and Linux Mint 21.3)
+
+### Mainly
+- Compare folders (side-by-side panes)
+  - Sync folders (optionally filtered)
+- Compare files (find duplicates in same folder / pane)
+- Work with selections of selections (etc.)
+- Statistics View
+
+
+### Details
+
+- Two main modes (central buttons at the top of Main tab)
+  - **Compare folders** side-by-side
+    - Optionally manually synchronize their contents (1-way, 2-way, filtered only)
+  - **Duplicate finder**
+    - Re-uses right-side pane to display duplicate files that are in the left pane
+    - **Two view modes**
+      - In folders: Show all duplicate files with their parent folders (Tree view)
+      - In file sets: Each item in the list represents a set of duplicate files in the left pane, with a count (Flat list)
+    - Selecting duplicates on the right pane also selects all duplicates in the left pane
+- Filtering
+  - File Filter (editable filters)
+  - Selections of selections (Hide unselected items, work on the rest, reapeat / recursively)
+- Comparing files based on
+  - Filename, size and / or date (File extension(s) optional)
+  - Hash value
+  - Fingerprint (quick hash beginning / end of file + filesize)
+- Two views pr pane (left / right)
+  - Tree view of files and folders (File List View)
+    - Color coded for at-a-glance for which items are missing from either side
+    - Synchronize Views (Same selection in both panes, if the corresponding item (file or folder) exists in the other pane)
+    - Copy items from one pane and pasting it automatically re-create their folder structure up to the pane's root (recreating relative path)
+  - Statistics view (bar charts)
+    - Bar chart overview of files or folders
+      - Timeline (from oldest to newest item)
+      - File sizes
+      - File Filter entries (E.G. file extension statistics counts)
+    - Two modes in Statistics View
+      - Files
+      - Folders
+    - Select files or folders via (multi) selecting bars or a range of bars
+    - Unselect all files or folders by clicking in an empty area inside Statistics View
+- Symmetrical (ish) GUI, or not, depending on settings.
+- Color customization (theme colors, custom colors for most buttons etc.)
+- Cached folders
+- Manual Snapshop of folders (see what was there, can also be used for comparisons, selections)
 
 ### Nice-to-have
  - Save selected items as a plain text list
@@ -62,8 +78,8 @@ Back up your files! (And also your folders!)
 
 ### Road map / planned wish list / Maybe
 
- - Layout tweaks?
- - Other?
+- Layout tweaks?
+- Other?
 
 ### Vibe coded
 

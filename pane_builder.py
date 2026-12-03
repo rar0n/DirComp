@@ -414,6 +414,8 @@ class PaneBuilderMixin:
             title_font.setBold(True)
             title.setFont(title_font)
             title.setAlignment(Qt.AlignCenter)
+            if self._title_text_color:
+                title.setStyleSheet(f"color: {self._title_text_color};")
             title.setFixedHeight(entry.sizeHint().height())
             file_list_layout.insertWidget(0, title)
             for widget in (snapshot_info_label, entry):
@@ -421,7 +423,7 @@ class PaneBuilderMixin:
             pane.dup_title_label = title
 
         free_space_label = QLabel("")
-        free_space_label.setStyleSheet("font-weight: bold;")
+        free_space_label.setStyleSheet(self._title_text_stylesheet())
         # Rich text so the size figure can carry the Title Numeric color
         # (see ListingMixin._update_free_space_label), same as the
         # "Total:" label next to it.
@@ -438,7 +440,7 @@ class PaneBuilderMixin:
         # instead (via _numeric_span), leaving this initial "0" plain
         # until the first real count comes in.
         total_items_label = QLabel("Total: 0 items")
-        total_items_label.setStyleSheet("font-weight: bold;")
+        total_items_label.setStyleSheet(self._title_text_stylesheet())
         total_items_label.setTextFormat(Qt.TextFormat.RichText)
         pane.total_items_label = total_items_label
         pane._total_atoms = [("Total:", "Total:"), ("0\u00a0items", "0\u00a0items")]
@@ -595,7 +597,8 @@ class PaneBuilderMixin:
         pane._stats_title_box_layouts = (title_left, title_right)
 
         timeline_title_label = QLabel("Statistics view")
-        timeline_title_label.setStyleSheet("font-weight: bold;")
+        timeline_title_label.setStyleSheet(self._title_text_stylesheet())
+        pane.tl_title_label = timeline_title_label
         title_left.addWidget(timeline_title_label)
         title_left.addSpacing(10)
 
@@ -655,6 +658,7 @@ class PaneBuilderMixin:
         title_left.addStretch(1)
 
         timeline_totals_label = QLabel("")
+        timeline_totals_label.setStyleSheet(self._title_text_stylesheet())
         timeline_totals_label.setTextFormat(Qt.TextFormat.RichText)
         timeline_totals_label.setAlignment(Qt.AlignHCenter | Qt.AlignVCenter)
         pane.tl_totals_label = timeline_totals_label
@@ -828,14 +832,14 @@ class PaneBuilderMixin:
         # Hide unsel. (HideOpsMixin): keep what's selected, hide the rest --
         # sits under Invert. Highlighted (Select button colors -> "Hide
         # unsel. (items hidden)") while this pane has hidden items; the
-        # Global File Filter's Unhide all shows everything again.
+        # Both Panes group's Unhide all shows everything again.
         hide_button = QPushButton("Hide unsel.")
         hide_button.setToolTip(
             "Hide everything that is not selected in this pane: selected files and "
             "folders (with all their contents) stay, plus the folders on the way down "
             "to them. Hidden items are left out of every later selection, the "
             "Statistics View and the Sync button. Press again to narrow further; "
-            "\"Unhide all\" (Global File Filter) shows everything again. With "
+            "\"Unhide all\" (Both Panes) shows everything again. With "
             "Synchronize Views on, both panes keep their own selection.")
         hide_button.clicked.connect(lambda checked=False, p=pane: self.hide_unselected(p))
         hide_button.setFixedSize(_select_button_width, _select_button_height)

@@ -389,6 +389,18 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             self._title_numeric_color = "#E68C14"
         if not hasattr(self, "_title_numeric_bold"):
             self._title_numeric_bold = True
+        if not hasattr(self, "_title_text_color"):
+            # Misc Colors -> "Title text": the words of the titles above the
+            # file lists and the Statistics Views ("Total:", "items",
+            # "Free:", "Files:", "Statistics view", ...) -- everything but
+            # the figures (see _numeric_span). None = the GUI text color.
+            self._title_text_color = None
+        if not hasattr(self, "_title_text_bold"):
+            self._title_text_bold = True
+        if not hasattr(self, "_hidden_count_color"):
+            # Misc Colors -> "Hidden count (Hide unsel.)": the title line's
+            # "- N hidden" while Hide unsel. is in effect in that pane.
+            self._hidden_count_color = "#E68C14"
         if not hasattr(self, "_status_selected_color"):
             # Settings tab -> Global Settings -> "Misc Colors" -> "Status
             # line Selected info" / "Status line Unselected" (foreground
@@ -728,10 +740,20 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         self.sync_button.setToolTip(self._SYNC_TOOLTIP)
         self.sync_button.setFixedSize(uniform_w, uniform_h * 2)
         self.sync_button.clicked.connect(lambda checked=False: self._sync_panes())
-        self._both_panes_buttons = [self.sync_button, self.swap_pane_button]
+        # Unhide all (HideOpsMixin): shows every item Hide unsel. hid, in
+        # both panes (File Filter results stay filtered). Greyed out while
+        # nothing is hidden, highlighted while something is.
+        self.unhide_all_button = QPushButton("Unhide all")
+        self.unhide_all_button.setToolTip(
+            "Show every item \"Hide unsel.\" hid, in both panes (what the File Filter "
+            "leaves out stays out). Highlighted while anything is hidden.")
+        self.unhide_all_button.setFixedSize(uniform_w, uniform_h)
+        self.unhide_all_button.clicked.connect(self.unhide_all)
+        self._both_panes_buttons = [self.sync_button, self.swap_pane_button, self.unhide_all_button]
         for row, button in enumerate(self._both_panes_buttons):
             grid.addWidget(button, row, 0, alignment=Qt.AlignHCenter)
         self.both_panes_group = group
+        self._update_hide_controls()
         return group
 
     def _apply_mode_button_colors(self):
@@ -1029,6 +1051,35 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         # setting look like it did nothing there.
         weight = "font-weight:bold;" if self._title_numeric_bold else "font-weight:normal;"
         return f'<span style="color:{self._title_numeric_color};{weight}">{value}</span>'
+
+    def _title_text_stylesheet(self) -> str:
+        """Stylesheet of the title labels above the file lists and the
+        Statistics Views (Misc Colors -> "Title text" and its Bold box);
+        the figures in them carry their own color/weight (_numeric_span)."""
+        weight = "bold" if self._title_text_bold else "normal"
+        color = f" color: {self._title_text_color};" if self._title_text_color else ""
+        return f"font-weight: {weight};{color}"
+
+    def _apply_title_text_style(self):
+        """Re-applies _title_text_stylesheet to every title label, both
+        panes."""
+        sheet = self._title_text_stylesheet()
+        for pane in (getattr(self, "left", None), getattr(self, "right", None)):
+            if pane is None:
+                continue
+            for attr in ("total_items_label", "free_space_label", "tl_totals_label",
+                         "tl_title_label", "dup_title_label"):
+                label = getattr(pane, attr, None)
+                if label is None:
+                    continue
+                # The big "Duplicate Finder" heading keeps its own bold font.
+                wanted = (f"color: {self._title_text_color};" if self._title_text_color else "") \
+                    if attr == "dup_title_label" else sheet
+                try:
+                    if label.styleSheet() != wanted:
+                        label.setStyleSheet(wanted)
+                except RuntimeError:
+                    pass  # from before a UI rebuild
 
     def _status_line_style(self, has_selection: bool) -> str:
         """Stylesheet for a pane's status-line summary label (see
@@ -1588,27 +1639,8 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         self.clear_filter_button.setToolTip(
             "Clear the filter text and Invert. Highlighted while a filter is active "
             "(Settings -> Misc Buttons -> \"File Filter: Clear (active)\").")
-
-        # Unhide all (HideOpsMixin) right of Clear: shows every item Hide
-        # unsel. hid, in both panes. Greyed out while nothing is hidden,
-        # highlighted while something is.
-        self.unhide_all_button = QPushButton("Unhide all")
-        fm = QFontMetrics(self.font())
-        self.unhide_all_button.setFixedSize(
-            max(self._refresh_button_size()[0], fm.horizontalAdvance("Unhide all") + 14 + fm.averageCharWidth()),
-            self._refresh_button_size()[1])
-        self.unhide_all_button.setToolTip(
-            "Show every item \"Hide unsel.\" hid, in both panes. Highlighted while "
-            "anything is hidden.")
-        self.unhide_all_button.clicked.connect(self.unhide_all)
-
         # Lower left corner of the group, under the dropdown.
-        clear_row = QHBoxLayout()
-        clear_row.setContentsMargins(0, 0, 0, 0)
-        clear_row.addWidget(self.clear_filter_button)
-        clear_row.addWidget(self.unhide_all_button)
-        clear_row.addStretch(1)
-        grid.addLayout(clear_row, 1, 0, Qt.AlignLeft | Qt.AlignVCenter)
+        grid.addWidget(self.clear_filter_button, 1, 0, Qt.AlignLeft | Qt.AlignVCenter)
 
         self.file_type_dropdown = WidthMatchedComboBox()
         self._refresh_file_type_dropdown()

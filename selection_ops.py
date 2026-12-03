@@ -673,7 +673,7 @@ class SelectionMixin:
             if hidden:
                 plain = f"\u2013{nbsp}{hidden}{nbsp}hidden"
                 if self._pane_hiding(pane):
-                    color = self._select_colors["hide_unsel_active"][1]
+                    color = self._hidden_count_color
                     html = f'<span style="color:{color};">{plain}</span>'
                 else:
                     html = f"\u2013{nbsp}{self._numeric_span(hidden)}{nbsp}hidden"
@@ -805,7 +805,7 @@ class SelectionMixin:
                 total_atoms = getattr(pane, "_total_atoms", None) or []
                 free_atoms = getattr(pane, "_free_atoms", None) or []
                 font = QFont(pane.total_items_label.font())
-                font.setBold(True)
+                font.setBold(self._title_text_bold)
                 metrics = QFontMetrics(font)
                 space = metrics.horizontalAdvance(" ")
                 total_w = [metrics.horizontalAdvance(plain) for plain, _html in total_atoms]

@@ -1,6 +1,6 @@
 """
 HideOpsMixin: "Hide unsel." (Select group, per pane) and "Unhide all"
-(Global File Filter group, both panes).
+(Both Panes group, under Swap; both panes).
 
 Hide unsel. keeps what is selected in a pane and hides everything else:
   - a selected file stays;

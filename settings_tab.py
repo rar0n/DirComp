@@ -747,7 +747,14 @@ class SettingsTabMixin:
             # the numbers in titles all over the Main tab (item counts, sizes,
             # the "Free:" figure), not just the file lists. Its Bg cell holds
             # the Bold checkbox instead of a swatch -- built specially below.
+            # Title text: the words of the titles above the file lists and
+            # the Statistics Views; its Bg cell holds a Bold checkbox too.
+            ("Title text", None, None, None, None),
             ("Numeric titles", None, None, None, None),
+            # The title line's "- N hidden" while Hide unsel. is in effect.
+            ("Hidden count (Hide unsel.)",
+             lambda: self._hidden_count_color, None,
+             self._on_hidden_count_color_changed, None),
             # The two colors of each pane's status-line summary at the bottom
             # of the Main tab (see SelectionMixin.update_selection_count) --
             # Fg only. Unselected shows the GUI's own text color until one is
@@ -778,6 +785,24 @@ class SettingsTabMixin:
 
         for i, (label, get_fg, get_bg, on_fg, on_bg) in enumerate(_DEFAULT_COLOR_ROWS):
             default_colors_table.setItem(i, 0, self._table_item(label))
+            if label == "Title text":
+                default_colors_table.setCellWidget(
+                    i, 1,
+                    self._center_in_cell(self._make_color_swatch(
+                        lambda: self._title_text_color or self._effective_gui_colors(self._theme)[0],
+                        self._on_title_text_color_changed,
+                    )),
+                )
+                title_text_bold_cb = QCheckBox("B")
+                title_text_bold_cb.setStyleSheet("font-weight: bold;")
+                title_text_bold_cb.setToolTip(
+                    "Show the title text above the file lists and the Statistics Views "
+                    "in bold (the numbers have their own Bold option, in Numeric titles).")
+                title_text_bold_cb.setChecked(self._title_text_bold)
+                title_text_bold_cb.toggled.connect(self._on_title_text_bold_changed)
+                self.title_text_bold_cb = title_text_bold_cb
+                default_colors_table.setCellWidget(i, 2, self._center_in_cell(title_text_bold_cb))
+                continue
             if label == "Numeric titles":
                 default_colors_table.setCellWidget(
                     i, 1,
@@ -808,29 +833,40 @@ class SettingsTabMixin:
             "(the file lists' and text fields' background follows the Bg)."
         )
         default_colors_table.item(3, 0).setToolTip(
+            "Color of the words in the titles above the file lists and the Statistics "
+            "Views (\"Total:\", \"items\", \"Free:\", \"Files:\", \"Statistics view\" ...), "
+            "everything but the numbers and their units. Follows the GUI text color until "
+            "you pick one. The Bold option is in the Bg column."
+        )
+        default_colors_table.item(5, 0).setToolTip(
+            "Color of the \"- N hidden\" count in the title above a file list while "
+            "\"Hide unsel.\" has hidden items in that pane (otherwise the number uses "
+            "Numeric titles)."
+        )
+        default_colors_table.item(4, 0).setToolTip(
             "Color of the numbers in the titles (item counts, sizes, file and "
             "folder totals, free space). The Bold option is in the Bg column."
         )
-        default_colors_table.item(4, 0).setToolTip(
+        default_colors_table.item(6, 0).setToolTip(
             "Text color of each pane's status line at the bottom of the window "
             "while something is selected (\"N selected, X files, Y folders, size\")."
         )
-        default_colors_table.item(5, 0).setToolTip(
+        default_colors_table.item(7, 0).setToolTip(
             "Text color of that status line while nothing is selected, and of "
             "the operation messages shown there. Follows the GUI text color "
             "until you pick one."
         )
-        default_colors_table.item(6, 0).setToolTip(
+        default_colors_table.item(8, 0).setToolTip(
             "Text color of a warning in a pane's status line, e.g. when a loaded snapshot "
             "cannot be compared by hash and the comparison falls back to name, size and date."
         )
-        default_colors_table.item(7, 0).setToolTip(
+        default_colors_table.item(9, 0).setToolTip(
             "Text color of live-folder entries in each pane's folder-history drop-down."
         )
-        default_colors_table.item(8, 0).setToolTip(
+        default_colors_table.item(10, 0).setToolTip(
             "Text color of folder-snapshot (.fss) entries in each pane's folder-history drop-down."
         )
-        default_colors_table.item(9, 0).setToolTip(
+        default_colors_table.item(11, 0).setToolTip(
             "Color of the edge around the Main tab's button groups (Select, File Op, "
             "Clipboard, Both Panes, Quick Options, Global File Filter)."
         )
@@ -904,7 +940,7 @@ class SettingsTabMixin:
                       "they are enabled; disabled they fade toward the window color).",
             "filter_clear_active": "The Global File Filter's Clear button while a filter "
                                    "is active (the file lists are incomplete).",
-            "unhide_all": "The Unhide all button next to the File Filter's Clear, while "
+            "unhide_all": "The Both Panes group's Unhide all button, while "
                           "nothing is hidden (it is greyed out then).",
             "unhide_all_active": "Unhide all while \"Hide unsel.\" has hidden items in "
                                  "either pane.",

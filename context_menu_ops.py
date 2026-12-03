@@ -1,11 +1,12 @@
 """
 ContextMenuMixin: the File List View's right-click menu.
 
-    Copy / Copy Metadata  >  name, hash, fingerprint, list data (+ hash) / Cut / Paste
-    Paste special  >  Paste Folders
-    ------------------
     Open
     Open with...            (Linux: sub-menu of installed apps; Windows: the shell's dialog)
+    ------------------
+    Copy / Copy Metadata  >  name, hash, fingerprint, list data (+ hash) / Cut / Paste
+    Paste special  >  Paste Folders
+    Delete                  (File Op's Delete: to the trash)
     ------------------
     Properties
 
@@ -307,6 +308,9 @@ class ContextMenuMixin:
         add(special, "Paste Folders",
             lambda: self.paste_folders_from_clipboard(pane, list(targets)),
             can_paste and bool(targets))
+        # Delete: the File Op group's Delete (to the trash, with its usual
+        # confirmation) on the current selection.
+        add(menu, "Delete", lambda: self.delete_selected(pane), has_sel)
 
         menu.addSeparator()
         add(menu, "Properties", lambda: self._show_properties(paths), has_sel)

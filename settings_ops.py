@@ -115,6 +115,7 @@ class SettingsMixin:
             "log_base": getattr(self, "log_base_combo", None),
             "file_list_ratio": getattr(self, "file_list_ratio_spin", None),
             "title_numeric_bold": getattr(self, "title_numeric_bold_cb", None),
+            "title_text_bold": getattr(self, "title_text_bold_cb", None),
             "file_list_indentation": getattr(self, "tree_indentation_spin", None),
             "flv_font_size": getattr(self, "flv_font_size_spin", None),
             "file_list_history_limit": getattr(self, "file_list_history_limit_spin", None),

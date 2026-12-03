@@ -228,6 +228,7 @@ class ThemeOpsMixin:
         self._refresh_select_button_styles()
         self._apply_stats_button_colors()
         self._apply_main_button_colors()
+        self._apply_title_text_style()
         # Each pane's status-line summary (Selected info/Unselected colors).
         self._apply_status_line_colors()
         self._apply_group_borders()
@@ -959,6 +960,21 @@ class ThemeOpsMixin:
         self._title_numeric_bold = checked
         self._refresh_title_numeric_labels()
 
+    def _on_title_text_color_changed(self, hex_color: str):
+        """Misc Colors -> "Title text"."""
+        self._title_text_color = hex_color
+        self._refresh_title_numeric_labels()
+
+    def _on_title_text_bold_changed(self, checked: bool):
+        """Misc Colors -> "Title text" -> B."""
+        self._title_text_bold = checked
+        self._refresh_title_numeric_labels()
+
+    def _on_hidden_count_color_changed(self, hex_color: str):
+        """Misc Colors -> "Hidden count (Hide unsel.)"."""
+        self._hidden_count_color = hex_color
+        self._refresh_title_numeric_labels()
+
     def _refresh_title_numeric_labels(self):
         """Re-render every label _numeric_span() feeds into (see Settings
         tab -> Misc Colors -> "Title Numeric Colors"), for both
@@ -968,7 +984,9 @@ class ThemeOpsMixin:
         just calling them again is simplest, same as _recolor_all_items
         does for the full tree recolor case. Guarded with getattr since
         a Settings-tab color change can in principle fire before both
-        panes' widgets exist (very early load_settings call)."""
+        panes' widgets exist (very early load_settings call). Also
+        re-applies the Title text color/Bold to the labels themselves."""
+        self._apply_title_text_style()
         for pane in (self.left, self.right):
             if pane is None:
                 continue
@@ -1157,6 +1175,10 @@ class ThemeOpsMixin:
             "selection_tint_color": SELECTION_HIGHLIGHT_COLOR,
             "flv_bg_color": None,
             "title_numeric_color": "#C05A00" if theme == "light" else "#E68C14",
+            # Misc Colors -> "Title text" (None = the GUI text color) and
+            # "Hidden count (Hide unsel.)".
+            "title_text_color": None,
+            "hidden_count_color": "#C05A00" if theme == "light" else "#E68C14",
             # Status-line summary colors (Misc Colors): the yellow that used
             # to be hardcoded for "something selected"; None = no color of
             # its own for "nothing selected", i.e. the GUI text color.
@@ -1228,6 +1250,8 @@ class ThemeOpsMixin:
             "selection_tint_color": self._selection_tint_color,
             "flv_bg_color": self._flv_bg_color,
             "title_numeric_color": self._title_numeric_color,
+            "title_text_color": self._title_text_color,
+            "hidden_count_color": self._hidden_count_color,
             "status_selected_color": self._status_selected_color,
             "status_unselected_color": self._status_unselected_color,
             "status_warning_color": self._status_warning_color,
@@ -1328,6 +1352,8 @@ class ThemeOpsMixin:
         self._selection_tint_color = cs["selection_tint_color"]
         self._flv_bg_color = cs.get("flv_bg_color")
         self._title_numeric_color = cs["title_numeric_color"]
+        self._title_text_color = cs.get("title_text_color")
+        self._hidden_count_color = cs.get("hidden_count_color", "#E68C14")
         self._status_selected_color = cs.get("status_selected_color", "#F5D400")
         self._status_unselected_color = cs.get("status_unselected_color")
         self._status_warning_color = cs.get("status_warning_color", "#FF5050")

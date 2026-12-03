@@ -49,13 +49,14 @@ class DuplicateFinderMixin:
 
     # ------------------------------------------------------------- Scope
 
-    def _dup_file_passes_filter(self, name: str) -> bool:
+    def _dup_file_passes_filter(self, node) -> bool:
         """The file filter / List Files rules ListingMixin._build_entries
-        applies to a file row."""
+        applies to a file row -- Hide unsel. included, so duplicates are
+        only looked for among the files that are shown."""
         list_files = getattr(self, "list_files_cb", None)
         if list_files is not None and not list_files.isChecked():
             return False
-        return self._name_filter().name_passes(name)
+        return self._name_filter(getattr(self, "left", None)).file_passes(node)
 
     def _dup_freeze_scope(self, pane, refresh=False):
         """The expanded folders (normalized paths) a non-recursive scan
@@ -128,7 +129,7 @@ class DuplicateFinderMixin:
                 if recursive or (expanded is not None and os.path.normpath(child["full_path"]) in expanded):
                     stack.extend(reversed(display_kids(child)))
             elif (not child.get("placeholder") and not self._ignored_kind(child)
-                    and self._dup_file_passes_filter(child["name"])):
+                    and self._dup_file_passes_filter(child)):
                 files.append(child)
         return files
 
@@ -391,7 +392,7 @@ class DuplicateFinderMixin:
             ensure_dir(os.path.dirname(norm))["children"][node["name"]] = node
             return node
 
-        if getattr(self, "_dup_unique_only", False):
+        if getattr(self, "_dup_unique_only", True):
             # "In file sets": a flat list, one file per group (the one
             # "Extra copies keep" leaves alone) with its number of copies;
             # keyed by path since names can repeat.
@@ -461,7 +462,7 @@ class DuplicateFinderMixin:
             header.moveSection(header.visualIndex(6), 1)  # right after Name, so it stays in view
         # Hide/show last: resizing a section can bring a hidden one back.
         right.tree.setColumnWidth(6, 55)
-        right.tree.setColumnHidden(6, not getattr(self, "_dup_unique_only", False))
+        right.tree.setColumnHidden(6, not getattr(self, "_dup_unique_only", True))
         right.tree._fit_name_column()  # Name takes (or gives back) the column's room
         cluster = getattr(right, "cluster_container", None)
         if cluster is not None:
@@ -499,7 +500,7 @@ class DuplicateFinderMixin:
         self.update_listing(left_dir, right, None, progress=progress,
                             refresh_snapshot=False, retag_only=False)
         sort_src = left.tree
-        if getattr(right.tree, "_sort_column", None) == 6 and getattr(self, "_dup_unique_only", False):
+        if getattr(right.tree, "_sort_column", None) == 6 and getattr(self, "_dup_unique_only", True):
             sort_src = right.tree  # sorted by Count here: keep that
         sort_column = getattr(sort_src, "_sort_column", None)
         if sort_column is not None:
@@ -519,7 +520,7 @@ class DuplicateFinderMixin:
         """The right pane's Expand All / Collapse All have nothing to work on
         in the "In file sets" list (a flat list of files, no folders);
         in every other mode they are enabled."""
-        enabled = not (self._duplicate_mode_active() and getattr(self, "_dup_unique_only", False))
+        enabled = not (self._duplicate_mode_active() and getattr(self, "_dup_unique_only", True))
         for name in ("expand_all_button", "collapse_all_button"):
             button = getattr(self.right, name, None)
             if button is not None:
@@ -528,7 +529,7 @@ class DuplicateFinderMixin:
     def _on_dup_list_mode(self, unique: bool):
         """The Duplicate Finder's "In folders" / "In file sets"
         buttons: rebuild the right pane's list in the chosen mode."""
-        if bool(getattr(self, "_dup_unique_only", False)) == unique:
+        if bool(getattr(self, "_dup_unique_only", True)) == unique:
             return
         self._dup_unique_only = unique
         if not self._duplicate_mode_active():

@@ -25,7 +25,7 @@ takes the stashed folder, and the old left folder becomes the stashed one
 _FOLDER_STATE_ATTRS = (
     "snapshot_file", "snapshot_meta", "snapshot_full_root", "snapshot_full_index",
     "snapshot_hash_key", "folder_history", "saved_folder_history", "sync_anchor",
-    "item_count", "upper_status",
+    "item_count", "upper_status", "hide_layers", "hide_root",
 )
 
 
@@ -64,6 +64,10 @@ class SwapOpsMixin:
         left.entry.setText(right_text)
         right.entry.setText(left_text)
         self._invalidate_dir_rank_cache()
+        # Hidden items went along with their folders (_FOLDER_STATE_ATTRS).
+        self._bump_hide_generation()
+        self._name_filter_memo = None
+        self._update_hide_controls()
         for pane in (left, right):
             self._refresh_history_combo(pane)
             self._update_snapshot_label(pane)

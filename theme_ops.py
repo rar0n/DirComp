@@ -191,6 +191,7 @@ class ThemeOpsMixin:
                 btn = pane.select_toggle_buttons.get(key) or pane.select_plain_buttons.get(key)
                 if btn:
                     btn.setStyleSheet(stylesheet)
+        self._update_hide_controls()  # Hide unsel.: normal or highlighted
 
     def _refresh_color_dependent_widgets(self):
         """Every live-update call an individual color-swatch/theme
@@ -348,6 +349,7 @@ class ThemeOpsMixin:
             btn = pane.select_toggle_buttons.get(key) or pane.select_plain_buttons.get(key)
             if btn:
                 btn.setStyleSheet(stylesheet)
+        self._update_hide_controls()  # Hide unsel.: normal or highlighted
 
     def _on_summary_color_changed(self, key: str, hex_color: str):
         """Comparison Type Colors table -> Summary Text Color swatch."""

@@ -884,7 +884,10 @@ class SettingsTabMixin:
             ("mode_unpressed", "Mode switch (released)"),
             ("mode_pressed", "Mode switch (pressed)"),
             ("filter_clear", "File Filter: Clear"),
+            ("filter_clear_active", "File Filter: Clear (filter active)"),
             ("filter_apply", "File Filter: Apply"),
+            ("unhide_all", "Unhide all"),
+            ("unhide_all_active", "Unhide all (items hidden)"),
             ("refresh", "Refresh (global)"),
             ("cancel", "Cancel"),
         ], custom={
@@ -899,6 +902,12 @@ class SettingsTabMixin:
                        "theme's default button colors until you pick one.",
             "cancel": "Both Cancel buttons next to the progress bars on the Main tab (while "
                       "they are enabled; disabled they fade toward the window color).",
+            "filter_clear_active": "The Global File Filter's Clear button while a filter "
+                                   "is active (the file lists are incomplete).",
+            "unhide_all": "The Unhide all button next to the File Filter's Clear, while "
+                          "nothing is hidden (it is greyed out then).",
+            "unhide_all_active": "Unhide all while \"Hide unsel.\" has hidden items in "
+                                 "either pane.",
         })
         global_settings_flow.addWidget(self._l2_block("Misc Buttons", misc_buttons_group, "third"))
 
@@ -2467,6 +2476,7 @@ class SettingsTabMixin:
             "dup_sel": "Duplicates of selection", "dup_sel_extra": "Extra copies of selection",
             "file_parent": "Item Parent", "all_parents": "All Parents",
             "item_childs": "Item Childs", "all_childs": "All Childs",
+            "hide_unsel": "Hide unsel.", "hide_unsel_active": "Hide unsel. (items hidden)",
         }
         select_colors_table = QTableWidget(len(_DEFAULT_SELECT_COLORS) + 1, 3)
         self._style_table_widget(select_colors_table, ["Button", "Fg", "Bg"])

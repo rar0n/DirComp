@@ -128,7 +128,7 @@ class TimelineOpsMixin:
             return self.list_directories_cb.isChecked() and name_filter.dir_passes(node)
         if not self.list_files_cb.isChecked():
             return False
-        return name_filter.name_passes(node["name"])
+        return name_filter.file_passes(node)
 
     def _flatten_files(self, node):
         """Yield every file (non-directory) node in `node`'s subtree

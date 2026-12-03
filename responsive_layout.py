@@ -107,12 +107,12 @@ _ALL_STACKED = 6
 # otherwise be an empty 2 x 2 at the bottom centre:
 #   Select All / Duplicates / Sel. dups
 #   Invert / Extra copies / Sel. extras
-#   - / All Parents / Item Parent
+#   Hide unsel. / All Parents / Item Parent
 #   Clear / All Childs / Item Childs
 _DUP_SELECT_CELLS = {
     0: (0, 0), 1: (0, 1), 2: (0, 2),
     4: (1, 0), 5: (1, 1), 6: (1, 2),
-    3: (2, 1), 7: (2, 2),
+    8: (2, 0), 3: (2, 1), 7: (2, 2),
     12: (3, 0), 11: (3, 1), 15: (3, 2),
 }
 
@@ -160,7 +160,7 @@ class ResponsiveLayoutMixin:
         """The group's buttons in the order they wrap in. Select's list is
         its 4 x 4 grid read row by row (so with 4 columns it reads
         Select All/Missing/Newer/Smaller, Invert/Matching/Older/Larger,
-        -/Diff Items/All Parents/Item Parent, Clear/-/All Childs/Item Childs --
+        Hide unsel./Diff Items/All Parents/Item Parent, Clear/-/All Childs/Item Childs --
         Clear in the lower left corner; see _cell_positions for how fewer
         columns wrap)."""
         if key == "select":
@@ -172,13 +172,13 @@ class ResponsiveLayoutMixin:
                 return [
                     sp["select_all"], st["dup_all"], st["dup_sel"], sp["all_parents"],
                     pane.invert_button, st["dup_extra"], st["dup_sel_extra"], sp["file_parent"],
-                    None, None, None, sp["all_childs"],
+                    pane.hide_unsel_button, None, None, sp["all_childs"],
                     sp["clear"], None, None, sp["item_childs"],
                 ]
             return [
                 sp["select_all"], st["missing"], st["newer"], st["smaller"],
                 pane.invert_button, st["matching"], st["older"], st["larger"],
-                None, st["diff_folders"], sp["all_parents"], sp["file_parent"],
+                pane.hide_unsel_button, st["diff_folders"], sp["all_parents"], sp["file_parent"],
                 sp["clear"], None, sp["all_childs"], sp["item_childs"],
             ]
         if key == "file_op":

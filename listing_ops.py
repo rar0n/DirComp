@@ -595,6 +595,7 @@ class ListingMixin:
             self.list_directories_cb.isChecked(),
             self.list_files_cb.isChecked(),
             self.sort_directories_first_cb.isChecked(),
+            self._hide_generation(),  # Hide unsel. / Unhide all
         )
 
     def _refresh_pane_snapshot(self, pane: DirectoryPane, directory, progress=None):
@@ -966,6 +967,10 @@ class ListingMixin:
             # through every subfolder opened while single-pane.
             other_dir = None
         tree = pane.tree
+
+        # A different root folder than the one items were hidden in: show
+        # everything again (see HideOpsMixin).
+        self._clear_hidden_if_root_changed(pane, directory)
 
         # Duplicate Finder mode: work out which files are copies of each
         # other before any row is tagged (see DuplicateFinderMixin).
@@ -1364,7 +1369,7 @@ class ListingMixin:
                 ))
             else:
                 file_ext = os.path.splitext(name)[1][1:].lower()
-                if not (self.list_files_cb.isChecked() and name_filter.name_passes(name)):
+                if not (self.list_files_cb.isChecked() and name_filter.file_passes(child)):
                     continue
                 entries.append(dict(
                     name=name, full_path=full_path, is_dir=False,

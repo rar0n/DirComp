@@ -482,7 +482,7 @@ class PaneBuilderMixin:
             list_group.setExclusive(True)
             pane.dup_list_group = list_group
             pane.dup_list_buttons = []
-            unique = bool(getattr(self, "_dup_unique_only", False))
+            unique = bool(getattr(self, "_dup_unique_only", True))
             for text, is_unique, tip in (
                 ("In folders", False,
                  "List every copy of every duplicate, in its folder."),
@@ -824,6 +824,24 @@ class PaneBuilderMixin:
         invert_button.clicked.connect(lambda checked=False, p=pane: self._invert_selection_for_pane(p))
         invert_button.setFixedSize(_select_button_width, _select_button_height)
         pane.invert_button = invert_button
+
+        # Hide unsel. (HideOpsMixin): keep what's selected, hide the rest --
+        # sits under Invert. Highlighted (Select button colors -> "Hide
+        # unsel. (items hidden)") while this pane has hidden items; the
+        # Global File Filter's Unhide all shows everything again.
+        hide_button = QPushButton("Hide unsel.")
+        hide_button.setToolTip(
+            "Hide everything that is not selected in this pane: selected files and "
+            "folders (with all their contents) stay, plus the folders on the way down "
+            "to them. Hidden items are left out of every later selection, the "
+            "Statistics View and the Sync button. Press again to narrow further; "
+            "\"Unhide all\" (Global File Filter) shows everything again. With "
+            "Synchronize Views on, both panes keep their own selection.")
+        hide_button.clicked.connect(lambda checked=False, p=pane: self.hide_unselected(p))
+        hide_button.setFixedSize(_select_button_width, _select_button_height)
+        fg, bg = self._hide_button_colors(pane)
+        hide_button.setStyleSheet(_bevel_button_stylesheet(bg, fg))
+        pane.hide_unsel_button = hide_button
 
         # Checkable, type-driven buttons -- pressing one selects every
         # item of that type (recursive search or visible-only, see

@@ -158,6 +158,11 @@ _DEFAULT_SELECT_COLORS = {
     # Counterparts of the two parent buttons, one level down / all levels down.
     "item_childs": ("white", "#2E8B57"),
     "all_childs": ("white", "#145A32"),
+    # Hide unsel. (HideOpsMixin) -- normally, and highlighted while its
+    # pane has hidden items (the same orange as the Sync dialog's "File
+    # Filter is ACTIVE": the view is incomplete).
+    "hide_unsel": ("black", "#C8C8C8"),
+    "hide_unsel_active": ("black", "#E68C14"),
 }
 
 # Clipboard/File Op buttons' original hardcoded (bg, fg) colors -- fixed
@@ -188,6 +193,10 @@ _DEFAULT_MAIN_BUTTON_COLORS = {
     # Duplicate Finder's "In folders" / "In file sets" list-mode
     # switch, while its mode is the active one -- same look as mode_pressed.
     "dup_list_pressed": ["#2F6DB5", "#F5F5F5"],
+    # Global File Filter: Clear while a filter is active, and Unhide all
+    # while anything is hidden (HideOpsMixin) -- "the list is incomplete".
+    "filter_clear_active": ["#E68C14", "black"],
+    "unhide_all_active": ["#E68C14", "black"],
 }
 # kind passed to _make_icon for whichever of the above (or "rename",
 # which has none) also draws an icon -- so a color change updates the
@@ -205,7 +214,7 @@ _THEME_DEFAULT_MAIN_BUTTON_KEYS = (
     "rename", "copy_across", "move_across", "refresh",
     "up", "select_dir", "clear_view", "expand_all", "collapse_all", "hash", "pane_refresh", "save_snapshot",
     "mode_unpressed", "swap_pane", "sync", "dup_list_unpressed",
-    "filter_clear", "filter_apply",
+    "filter_clear", "filter_apply", "unhide_all",
 )
 
 # Statistics View buttons (self._stats_button_colors, Settings tab ->

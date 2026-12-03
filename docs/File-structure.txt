@@ -12,6 +12,7 @@ dircomp_settings.json  -   n/a - your saved settings file (local copy, gitignore
 dnd_widgets.py         -   956 - drag-and-drop widgets: folder entry combo box, file list tree
 duplicate_ops.py       -   696 - Duplicate Finder mode: duplicate groups, colors, the right-pane list (DuplicateFinderMixin)
 file_filter_tab.py     -   249 - File Filter List (Settings tab) behind the Global File Filter drop-down (FileFilterTabMixin)
+hide_ops.py            -   300 - "Hide unsel." (Select group) / "Unhide all" (Global File Filter): per-pane kept paths that hide the rest (HideOpsMixin)
 hash_cache_store.py    -   384 - persistent hash cache: one SQLite file (HashCacheStore), no Qt
 hash_ops.py            -   693 - per-pane Hash button: hashing, RAM + persistent cache, progress (HashOpsMixin)
 listing_ops.py         -  1968 - populating, refreshing and sorting each pane's file list (ListingMixin)
@@ -210,6 +211,19 @@ folder root when a folder loads, write about every 30 s while hashing and at
 the end, prune rows of files that are gone. Also decides which buttons are
 enabled: Hash, File Op / Clipboard groups, Select buttons that make no sense
 for the current comparison/snapshot state.
+
+hide_ops.py
+----------------------
+"Hide unsel." keeps what is selected in a pane (selected folders with all
+their contents, plus the folders on the way down) and hides everything
+else; pressing it again narrows further (each press adds a layer, an item
+must pass every layer). "Unhide all" drops every layer in both panes.
+Works as a second gate inside NameFilter, so the File List View, folder
+counts, Select searches, Statistics View and Duplicate Finder all follow
+it; the Sync button leaves hidden paths alone. Layers are stored as paths
+on the pane: kept through Refresh/filter changes, dropped when the root
+folder changes, swapped with Swap. With Synchronize Views on, the other
+pane keeps the same relative paths.
 
 hash_cache_store.py
 ----------------------

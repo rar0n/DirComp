@@ -1220,10 +1220,12 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
                     button.setStyleSheet(self._cancel_button_stylesheet())
                 except RuntimeError:
                     pass  # replaced by a UI rebuild
-        for attr, key in (("clear_filter_button", "filter_clear"), ("apply_filter_button", "filter_apply")):
-            button = getattr(self, attr, None)
-            if button is not None:
-                button.setStyleSheet(_bevel_button_stylesheet(*self._main_button_color_for(key)))
+        button = getattr(self, "apply_filter_button", None)
+        if button is not None:
+            button.setStyleSheet(_bevel_button_stylesheet(*self._main_button_color_for("filter_apply")))
+        # The File Filter's Clear, Unhide all and both Hide unsel. buttons:
+        # their colors depend on whether anything is filtered/hidden.
+        self._update_hide_controls()
         for pane in (self.left, self.right):
             across = getattr(pane, "_across_buttons", {})
             buttons = {
@@ -1583,8 +1585,30 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         self.clear_filter_button.setFixedSize(*self._refresh_button_size())
         self.clear_filter_button.setStyleSheet(_bevel_button_stylesheet(*self._main_button_color_for("filter_clear")))
         self.clear_filter_button.clicked.connect(self.clear_filter)
+        self.clear_filter_button.setToolTip(
+            "Clear the filter text and Invert. Highlighted while a filter is active "
+            "(Settings -> Misc Buttons -> \"File Filter: Clear (filter active)\").")
+
+        # Unhide all (HideOpsMixin) right of Clear: shows every item Hide
+        # unsel. hid, in both panes. Greyed out while nothing is hidden,
+        # highlighted while something is.
+        self.unhide_all_button = QPushButton("Unhide all")
+        fm = QFontMetrics(self.font())
+        self.unhide_all_button.setFixedSize(
+            max(self._refresh_button_size()[0], fm.horizontalAdvance("Unhide all") + 14 + fm.averageCharWidth()),
+            self._refresh_button_size()[1])
+        self.unhide_all_button.setToolTip(
+            "Show every item \"Hide unsel.\" hid, in both panes. Highlighted while "
+            "anything is hidden.")
+        self.unhide_all_button.clicked.connect(self.unhide_all)
+
         # Lower left corner of the group, under the dropdown.
-        grid.addWidget(self.clear_filter_button, 1, 0, Qt.AlignLeft | Qt.AlignVCenter)
+        clear_row = QHBoxLayout()
+        clear_row.setContentsMargins(0, 0, 0, 0)
+        clear_row.addWidget(self.clear_filter_button)
+        clear_row.addWidget(self.unhide_all_button)
+        clear_row.addStretch(1)
+        grid.addLayout(clear_row, 1, 0, Qt.AlignLeft | Qt.AlignVCenter)
 
         self.file_type_dropdown = WidthMatchedComboBox()
         self._refresh_file_type_dropdown()
@@ -1631,6 +1655,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         grid.addLayout(invert_apply_row, 1, 1)
 
         self._sync_global_filter_enabled()
+        self._update_hide_controls()
         return frame
 
     def _any_folder_set(self) -> bool:
@@ -2050,6 +2075,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         # from the last real disk read (initial open, Refresh, or a
         # transfer's post-op refresh) and just re-filters/re-diffs the
         # visible tree against it.
+        self._note_filter_applied()
         QTimer.singleShot(0, lambda: self.update_listings(rescan_disk=False))
 
     def add_file_type(self, index):
@@ -2069,6 +2095,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         # currentIndexChanged, itself fired while Qt's combobox popup-
         # close/mouse-release handling for that same click is still
         # unwinding.
+        self._note_filter_applied()
         QTimer.singleShot(0, lambda: self.update_listings(rescan_disk=False))
 
     # ------------------------------------------------------------ Listings
@@ -2091,6 +2118,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         too."""
         self._unload_snapshot(pane)
         pane.entry.setText("")
+        self._clear_hidden_if_root_changed(pane, None)
         if not self._any_folder_set():
             # That was the last folder: the Global File Filter goes with
             # it (text and Invert, same as its Clear button -- just
@@ -2100,6 +2128,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             self.invert_filter_cb.blockSignals(True)
             self.invert_filter_cb.setChecked(False)
             self.invert_filter_cb.blockSignals(False)
+            self._note_filter_applied()
         pane.tree.clear()
         self.update_listings(initiating_pane=pane)
 

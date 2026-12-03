@@ -22,6 +22,11 @@ passes, so the path down to every hit stays reachable:
 Everything that used to compare file extensions (ListingMixin._build_entries,
 the Statistics View's visibility check, the Duplicate Finder's scope) asks
 this module instead. The matching of a single term is _compile_term.
+
+Hide unsel. (HideOpsMixin) is a second gate in the same place: a NameFilter
+carries the pane's `keeps(path)` predicate (None while nothing is hidden),
+and file_passes/dir_passes apply it on top of the name rules. name_passes
+stays name-only (Sync and the hidden-item count need it that way).
 """
 
 import os
@@ -49,8 +54,9 @@ class NameFilter:
     """One snapshot of the filter settings, built by
     NameFilterMixin._name_filter(). Cheap to make; make one per listing."""
 
-    def __init__(self, terms, invert, ignore_case, recursive, expanded_getter, memo):
+    def __init__(self, terms, invert, ignore_case, recursive, expanded_getter, memo, keeps=None):
         self.ignore_case = ignore_case
+        self.keeps = keeps
         self.terms = list(terms)
         self._matchers = [_compile_term(t, ignore_case) for t in self.terms]
         self.invert = invert
@@ -61,7 +67,19 @@ class NameFilter:
 
     @property
     def active(self) -> bool:
+        """Any search terms (the File Filter itself; hiding not included)."""
         return bool(self.terms)
+
+    @property
+    def hiding(self) -> bool:
+        """Hide unsel. has hidden something in this filter's pane(s)."""
+        return self.keeps is not None
+
+    def file_passes(self, node) -> bool:
+        """A file row stays listed: its name passes and it isn't hidden."""
+        if not self.name_passes(node["name"]):
+            return False
+        return self.keeps is None or self.keeps(node["full_path"])
 
     def name_matches(self, name: str) -> bool:
         """Does any term occur in `name` (ignoring Invert)."""
@@ -82,6 +100,8 @@ class NameFilter:
     def dir_passes(self, node) -> bool:
         """Whether a folder row stays listed: its own name passes, or
         anything in its scope (see module docstring) does."""
+        if self.keeps is not None and not self.keeps(node["full_path"]):
+            return False
         if not self.terms:
             return True
         if self.name_passes(node["name"]):
@@ -104,6 +124,8 @@ class NameFilter:
         stack = list((node["children"] or {}).values())
         while stack:
             child = stack.pop()
+            if self.keeps is not None and not self.keeps(child["full_path"]):
+                continue  # hidden, and so is everything inside it
             if self.name_passes(child["name"]):
                 return True
             if child["is_dir"] and child["children"] and (
@@ -125,7 +147,7 @@ class NameFilterMixin:
         list_dirs = self.list_directories_cb.isChecked()
         list_files = self.list_files_cb.isChecked()
         nf = name_filter if name_filter is not None else self._name_filter()
-        if not include_sub and list_dirs and list_files and not nf.active:
+        if not include_sub and list_dirs and list_files and not nf.active and not nf.hiding:
             return len(children)
         count = 0
         stack = [node]
@@ -138,7 +160,7 @@ class NameFilterMixin:
                     count += 1
                     if include_sub:
                         stack.append(child)
-                elif list_files and nf.name_passes(child["name"]):
+                elif list_files and nf.file_passes(child):
                     count += 1
             if not include_sub:
                 break
@@ -176,15 +198,21 @@ class NameFilterMixin:
             expanded.update(os.path.normpath(x) for x in paths)
         return expanded
 
-    def _name_filter(self, pane=None) -> NameFilter:
-        """The current filter settings as a NameFilter."""
+    def _name_filter(self, pane=None, hiding=True) -> NameFilter:
+        """The current filter settings as a NameFilter -- with `pane`'s
+        Hide unsel. gate (with `pane` None: each path's own pane's, see
+        HideOpsMixin._keep_predicate) unless `hiding` is False."""
         terms = self._filter_terms()
         invert = self._filter_invert()
         ignore_case = self._filter_ignore_case()
         recursive = self._recursive_folder_contents_enabled()
-        key = (tuple(terms), invert, ignore_case)
+        keeps = self._keep_predicate(pane) if hiding else None
+        # Memoized folder results depend on the hidden items too: which
+        # pane's (or none), and the hide state's generation.
+        hide_key = (id(pane) if pane is not None else None, self._hide_generation()) if keeps else None
+        key = (tuple(terms), invert, ignore_case, hide_key)
         cache = getattr(self, "_name_filter_memo", None)
         if cache is None or cache[0] != key:
             cache = self._name_filter_memo = (key, {})
         return NameFilter(terms, invert, ignore_case, recursive,
-                          lambda: self._filter_expanded_paths(pane), cache[1])
+                          lambda: self._filter_expanded_paths(pane), cache[1], keeps)

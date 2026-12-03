@@ -663,6 +663,14 @@ class SelectionMixin:
                 (f"{total_count}{nbsp}{noun}", f"{self._numeric_span(total_count)}{nbsp}{noun}"),
                 (f"({size_text})", f"({self._numeric_span(size_text)})"),
             ]
+            # "- N hidden" (Hide unsel.): one atom, so it wraps onto a line
+            # of its own as a whole; in the Hide unsel. highlight color.
+            hidden = self._hidden_item_count(pane)
+            pane._total_has_hidden = bool(hidden)
+            if hidden:
+                plain = f"–{nbsp}{hidden}{nbsp}hidden"
+                color = self._select_colors["hide_unsel_active"][1]
+                pane._total_atoms.append((plain, f'<span style="color:{color};">{plain}</span>'))
             self._render_toolbar_labels()
         if count_label:
             pane._last_type_counts = counts
@@ -805,11 +813,13 @@ class SelectionMixin:
                 avail = self._shared_width_for(pane, pane.tree)
                 longest = max(len(total_atoms), len(free_atoms), 1)
                 needed = longest
+                hidden_atom = getattr(pane, "_total_has_hidden", False)
                 for lines in range(1, longest + 1):
                     widest = 0
-                    for widths in (total_w, free_w):
-                        if widths:
-                            widest += self._type_count_split(widths, min(lines, len(widths)), space)[1]
+                    if total_w:
+                        widest += self._total_atoms_split(total_w, lines, space, hidden_atom)[1]
+                    if free_w:
+                        widest += self._type_count_split(free_w, min(lines, len(free_w)), space)[1]
                     if fixed + widest <= avail:
                         needed = lines
                         break
@@ -820,7 +830,11 @@ class SelectionMixin:
                     (pane.total_items_label, total_atoms, total_w),
                     (pane.free_space_label, free_atoms, free_w),
                 ):
-                    if widths:
+                    if widths and label is pane.total_items_label:
+                        groups, _widest = self._total_atoms_split(
+                            widths, lines, space, getattr(pane, "_total_has_hidden", False))
+                        text = "<br>".join(" ".join(atoms[i][1] for i in group) for group in groups)
+                    elif widths:
                         groups, _widest = self._type_count_split(widths, min(lines, len(widths)), space)
                         text = "<br>".join(" ".join(atoms[i][1] for i in group) for group in groups)
                     else:
@@ -833,6 +847,19 @@ class SelectionMixin:
                         label.setMinimumHeight(height)
         except (RuntimeError, AttributeError):
             pass  # widgets from before a UI rebuild, or not built yet
+
+    def _total_atoms_split(self, widths: list, lines: int, space: int, hidden_atom: bool):
+        """_type_count_split for the "Total:" label: with a "- N hidden"
+        atom (always the last) and room for 2+ lines, that atom gets the
+        last line to itself and "Total: X items (Y)" wraps over the lines
+        above it -- so it reads "Total: 120 items (56.7 MB)" / "- 37
+        hidden" rather than splitting mid-way."""
+        lines = min(lines, len(widths))
+        if not hidden_atom or lines < 2:
+            return self._type_count_split(widths, lines, space)
+        head = widths[:-1]
+        groups, widest = self._type_count_split(head, min(lines - 1, len(head)), space)
+        return groups + [[len(widths) - 1]], max(widest, widths[-1])
 
     def _relayout_pane_labels(self):
         """Re-wraps every label that wraps with its pane's width -- called

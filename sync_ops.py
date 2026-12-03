@@ -23,6 +23,13 @@ Rules (build_sync_plan, a plain function on two snapshot trees, no Qt):
    pass it (existence on the other side is judged without the filter, so a
    filtered-out file is never mistaken for a missing one); folders
    that would only receive filtered-out files are not created.
+ - Items hidden with "Hide unsel." (HideOpsMixin) are left alone: a file is
+   synced only if its path is shown in both panes -- where it exists, and,
+   in the pane it doesn't exist in yet, where it would land (so nothing is
+   copied over a hidden file or into a hidden folder). Hiding counts
+   as an active filter for empty folders (none are created). Collapsed is
+   not hidden: the contents of a collapsed, shown folder are synced. Files
+   Sync copies into a pane with hidden items are shown there afterwards.
  - Both folders are scanned afresh when Sync is pressed, so the plan never
    rests on a stale listing.
 """
@@ -41,29 +48,45 @@ _BANNER_RED = "#8B1A1A"  # the warning banners' background (and a too-small free
 _MAX_DETAIL_LINES = 400
 
 
-def build_sync_plan(left_root, right_root, name_passes=None):
+def build_sync_plan(left_root, right_root, name_passes=None, left_keeps=None, right_keeps=None):
     """Plan syncing two snapshot trees (see DiffEngineMixin._build_snapshot).
     `name_passes(file_name) -> bool` is the File Filter (None = no filter).
+    `left_keeps`/`right_keeps(path) -> bool`: is the path shown in that pane
+    as far as Hide unsel. goes (None = nothing hidden there).
 
     Returns {"ops": [...], "mkdirs": [...], "conflicts": [...], "filtered": n}:
       ops       {"src", "dest", "size", "kind": "new"|"update", "dir": "lr"|"rl"}
       mkdirs    (path, dir) -- empty folders to create (no filter only)
       conflicts (display path, reason)
       filtered  files that would have been copied but fail the File Filter
+      hidden    files that would have been copied (or overwritten) but are
+                hidden in a pane
       left_total/right_total  files in each folder within the File Filter's
                 scope; left_only/right_only: those without a counterpart at
                 the same relative path (see _sync_mismatch)"""
-    plan = {"ops": [], "mkdirs": [], "conflicts": [], "filtered": 0,
+    plan = {"ops": [], "mkdirs": [], "conflicts": [], "filtered": 0, "hidden": 0,
             "left_total": 0, "right_total": 0, "left_only": 0, "right_only": 0}
     ops, conflicts = plan["ops"], plan["conflicts"]
     filter_active = name_passes is not None
+    hiding_active = left_keeps is not None or right_keeps is not None
 
     def passes(name):
         return name_passes(name) if filter_active else True
 
-    def add_op(src_node, dest_path, kind, direction):
+    def shown(path, keeps):
+        return keeps is None or keeps(path)
+
+    def in_scope(src_path, dest_path, direction):
+        """The item is shown in both panes (dest_path: where it lands)."""
+        src_keeps, dest_keeps = (left_keeps, right_keeps) if direction == _LR else (right_keeps, left_keeps)
+        return shown(src_path, src_keeps) and shown(dest_path, dest_keeps)
+
+    def add_op(src_node, dest_path, kind, direction, scoped=True):
         if not passes(src_node["name"]):
             plan["filtered"] += 1
+            return
+        if not scoped:
+            plan["hidden"] += 1
             return
         ops.append({"src": src_node["full_path"], "dest": dest_path, "size": src_node["size"],
                     "kind": kind, "dir": direction})
@@ -73,16 +96,17 @@ def build_sync_plan(left_root, right_root, name_passes=None):
         stack = [(node, dest_path)]
         while stack:
             current, dest = stack.pop()
+            scoped = in_scope(current["full_path"], dest, direction)
             if not current["is_dir"]:
-                if passes(current["name"]):
+                if passes(current["name"]) and scoped:
                     side = "left" if direction == _LR else "right"
                     plan[side + "_total"] += 1
                     plan[side + "_only"] += 1
-                add_op(current, dest, "new", direction)
+                add_op(current, dest, "new", direction, scoped)
                 continue
-            if current.get("scan_failed"):
+            if current.get("scan_failed") and scoped:
                 conflicts.append((current["full_path"], "Unreadable folder"))
-            if not filter_active:
+            if not filter_active and not hiding_active:
                 plan["mkdirs"].append((dest, direction))
             for name, child in (current["children"] or {}).items():
                 stack.append((child, os.path.join(dest, name)))
@@ -106,17 +130,19 @@ def build_sync_plan(left_root, right_root, name_passes=None):
             elif l_node["is_dir"] and r_node["is_dir"]:
                 stack.append((l_node, r_node))
             elif l_node["is_dir"] != r_node["is_dir"]:
-                conflicts.append((l_node["full_path"], "A file on one side, a folder on the other"))
+                if in_scope(l_node["full_path"], r_node["full_path"], _LR):
+                    conflicts.append((l_node["full_path"], "A file on one side, a folder on the other"))
             else:
-                if passes(name):
+                scoped = in_scope(l_node["full_path"], r_node["full_path"], _LR)
+                if passes(name) and scoped:
                     plan["left_total"] += 1
                     plan["right_total"] += 1
                 l_time, r_time = int(l_node["mtime"]), int(r_node["mtime"])
                 if l_time > r_time:
-                    add_op(l_node, r_node["full_path"], "update", _LR)
+                    add_op(l_node, r_node["full_path"], "update", _LR, scoped)
                 elif r_time > l_time:
-                    add_op(r_node, l_node["full_path"], "update", _RL)
-                elif l_node["size"] != r_node["size"]:
+                    add_op(r_node, l_node["full_path"], "update", _RL, scoped)
+                elif l_node["size"] != r_node["size"] and scoped:
                     conflicts.append((l_node["full_path"], "Same date, different size"))
     return plan
 
@@ -198,8 +224,9 @@ class FolderSyncMixin:
                 if not progress.cancelled:
                     QMessageBox.warning(self, "Sync", "A folder could not be read.")
                 return
-            name_filter = self._name_filter()
-            plan = build_sync_plan(left_root, right_root, name_filter.name_passes if name_filter.active else None)
+            name_filter = self._name_filter(hiding=False)
+            plan = build_sync_plan(left_root, right_root, name_filter.name_passes if name_filter.active else None,
+                                   self._keep_predicate(self.left), self._keep_predicate(self.right))
         finally:
             self._finish_transfer_progress()
 
@@ -282,6 +309,13 @@ class FolderSyncMixin:
                         + (", inverted" if name_filter.invert else "")
                         + f"): only matching files are synced; {plan['filtered']} otherwise-needed "
                         f"cop{'y is' if plan['filtered'] == 1 else 'ies are'} left out.</p>")
+        hidden_sides = [side for side, pane in (("left", self.left), ("right", self.right))
+                        if self._pane_hiding(pane)]
+        if hidden_sides:
+            html.append("<p style='color:#E68C14'><b>Items are HIDDEN</b> (\"Hide unsel.\") in the "
+                        + " and ".join(hidden_sides) + f" pane: only what is shown is synced; "
+                        f"{plan['hidden']} otherwise-needed cop{'y is' if plan['hidden'] == 1 else 'ies are'} "
+                        "left out. Use \"Unhide all\" to sync everything.</p>")
         for problem in problems:
             html.append(self._sync_banner(problem))
 
@@ -298,7 +332,8 @@ class FolderSyncMixin:
             return self._sync_dialog(
                 "<p><b>Nothing to sync</b> -- every file that exists on both sides has the same Modified "
                 "date, and neither side lacks anything"
-                + (" (within the File Filter)" if name_filter.active else "") + ".</p>"
+                + (" (within the File Filter)" if name_filter.active else "")
+                + (" (among the items that are shown)" if self._any_pane_hiding() else "") + ".</p>"
                 + conflicts_html,
                 "\n".join(detail), proceed=False, warning=False)
         return self._sync_dialog("".join(html), "\n".join(detail), proceed=not problems, warning=True)
@@ -427,6 +462,13 @@ class FolderSyncMixin:
                 arrived[self.right if op["dir"] == _LR else self.left].append(dest)
             if pairs:
                 self._cache_files_copied(pairs)
+            # A pane with hidden items shows what Sync just put into it.
+            for pane, paths in arrived.items():
+                if paths and self._pane_hiding(pane):
+                    pane.hide_layers.add_paths(paths)
+            if any(paths and self._pane_hiding(pane) for pane, paths in arrived.items()):
+                self._bump_hide_generation()
+                self._name_filter_memo = None
             self._update_listings_after_transfer(progress)
             # Each pane now selects exactly what the sync put into it (the
             # earlier selection is replaced, or just cleared when nothing

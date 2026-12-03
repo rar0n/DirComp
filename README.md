@@ -287,6 +287,8 @@ Each pane (left and right) shows files or folders in 2 different views
      - Item Parent - Select an item's (file or folder) parent folder
      - Item Child - Select a folders content, but only one level down
      - Hide unsel. (Hide unselected) - hides all items not currently selected
+       - Similar to File Filter, it hides items from the File List View (the top Treeview) in the pane.
+       - It's a separate hide mechanic, needs to be cleared from the "Unhide all" button in the "Both Panes" group.
        - This can be used to refine a file / folder set you want to work on or exclude (In case you don't want to sync certain folders for example)
 
 
@@ -308,6 +310,8 @@ Each pane (left and right) shows files or folders in 2 different views
     - Sync - A powerful button, be very careful!! That is, be **SURE** that the left and right folders should be copies of each other! Newest file wins if the same file exists in both panes.
     - Swap - Just swaps left and right. If done in "Duplicate Finder", swaps the hidden right side with the visible left, for finding duplicate files.
     - Unhide all - Unhides any items previously hidden with the "Hide unsel." button (both panes)
+      - Does not clear the File Filter setting
+      - This only shows items previously hidden by your selection
 
 
   - ### Global File Filter

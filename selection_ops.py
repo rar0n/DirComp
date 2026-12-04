@@ -663,21 +663,18 @@ class SelectionMixin:
                 (f"{total_count}{nbsp}{noun}", f"{self._numeric_span(total_count)}{nbsp}{noun}"),
                 (f"({size_text})", f"({self._numeric_span(size_text)})"),
             ]
-            # "- N hidden": what the list doesn't show right now (Hide
+            # "N hidden": what the list doesn't show right now (Hide
             # selected, the File Filter, and with Recursive Folder Selections
             # off the contents of collapsed folders). One atom, so it wraps
-            # onto a line of its own as a whole. In the Hidden count color
-            # while the pane has hidden items or a File Filter is applied,
-            # otherwise like the other figures.
+            # onto a line of its own as a whole. Always in the Hidden count
+            # color and Bold setting, whatever hides the items.
             hidden = self._hidden_item_count(pane, total_count)
             pane._total_has_hidden = bool(hidden)
             if hidden:
-                plain = f"\u2013{nbsp}{hidden}{nbsp}hidden"
-                if self._pane_hiding(pane) or getattr(self, "_filter_applied_active", False):
-                    color = self._hidden_count_color
-                    html = f'<span style="color:{color};">{plain}</span>'
-                else:
-                    html = f"\u2013{nbsp}{self._numeric_span(hidden)}{nbsp}hidden"
+                plain = f"{hidden}{nbsp}hidden"
+                weight = "bold" if self._hidden_count_bold else "normal"
+                html = (f'<span style="color:{self._hidden_count_color};font-weight:{weight};">'
+                        f'{plain}</span>')
                 pane._total_atoms.append((plain, html))
             self._render_toolbar_labels()
         if count_label:
@@ -693,6 +690,9 @@ class SelectionMixin:
         self._render_all_type_counts()
 
     _TYPE_COUNT_SEPARATOR = "\u00a0\u00a0\u00b7\u00a0\u00a0"
+    # Between "Files: X" and "Folders: Y" in the Statistics View's title
+    # line (no dash, just room).
+    _STATS_TOTALS_SEPARATOR = "\u00a0\u00a0\u00a0"
 
     def _type_count_parts(self, pane: DirectoryPane) -> list:
         """[(plain text, html)] for each per-type count of `pane`."""
@@ -931,7 +931,7 @@ class SelectionMixin:
                 label = pane.tl_totals_label
                 atoms = getattr(pane, "_stats_atoms", None) or []
                 metrics = label.fontMetrics()
-                sep = metrics.horizontalAdvance(" - ")
+                sep = metrics.horizontalAdvance(self._STATS_TOTALS_SEPARATOR)
                 widths = [metrics.horizontalAdvance(plain) for plain, _html in atoms]
                 row = pane._stats_title_row
                 # Totals sit centered between the Folders and Zoom to
@@ -950,7 +950,7 @@ class SelectionMixin:
                 if not atoms:
                     text = ""
                 elif lines == 1:
-                    text = " - ".join(html for _plain, html in atoms)
+                    text = self._STATS_TOTALS_SEPARATOR.join(html for _plain, html in atoms)
                 else:
                     text = "<br>".join(html for _plain, html in atoms)
                 label = pane.tl_totals_label

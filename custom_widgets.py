@@ -1800,14 +1800,23 @@ class _SpinBoxWheelGuard(QObject):
     over an unfocused box would hand it focus (and the next tick then
     spin it). And a wheel event that reaches an unfocused spin box (or
     its inner line edit) is marked ignored, which is what makes Qt pass
-    it on to the parent -- so the page scrolls instead."""
+    it on to the parent -- so the page scrolls instead.
+
+    Drop-down lists (QComboBox) follow the same rule where they are marked
+    with mark_wheel_needs_focus -- the Settings tab's, which sit on a
+    scrolling page."""
 
     @staticmethod
     def _owning_spin(obj):
         if isinstance(obj, QAbstractSpinBox):
             return obj
         parent = obj.parent() if isinstance(obj, QWidget) else None
-        return parent if isinstance(parent, QAbstractSpinBox) else None
+        if isinstance(parent, QAbstractSpinBox):
+            return parent
+        for candidate in (obj, parent):
+            if isinstance(candidate, QComboBox) and candidate.property(_WHEEL_NEEDS_FOCUS):
+                return candidate
+        return None
 
     def eventFilter(self, obj, event):
         kind = event.type()
@@ -1824,6 +1833,17 @@ class _SpinBoxWheelGuard(QObject):
 
 
 _spinbox_wheel_guard = None
+
+# Dynamic property marking a QComboBox for _SpinBoxWheelGuard.
+_WHEEL_NEEDS_FOCUS = "dircompWheelNeedsFocus"
+
+
+def mark_wheel_needs_focus(combo):
+    """Make `combo` (a drop-down list) take the mouse wheel only while it
+    has focus, like every spin box -- so scrolling a page past it doesn't
+    change its value."""
+    combo.setProperty(_WHEEL_NEEDS_FOCUS, True)
+    combo.setFocusPolicy(Qt.StrongFocus)
 
 
 def install_spinbox_wheel_guard():

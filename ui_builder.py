@@ -405,6 +405,8 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             # Finder heading). None = the GUI text color. Per theme.
             self._title_label_color = None
             self._title_label_bold = True
+            # Title Colors -> "Hidden count" -> B.
+            self._hidden_count_bold = True
             # Font sizes (pt) of the titles and of the overview counts;
             # None = the application's own font size.
             self._title_font_pt = None

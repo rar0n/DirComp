@@ -117,6 +117,7 @@ class SettingsMixin:
             "title_numeric_bold": getattr(self, "title_numeric_bold_cb", None),
             "title_text_bold": getattr(self, "title_text_bold_cb", None),
             "title_label_bold": getattr(self, "title_label_bold_cb", None),
+            "hidden_count_bold": getattr(self, "hidden_count_bold_cb", None),
             "title_font_size": getattr(self, "title_font_size_spin", None),
             "overview_font_size": getattr(self, "overview_font_size_spin", None),
             "file_list_indentation": getattr(self, "tree_indentation_spin", None),

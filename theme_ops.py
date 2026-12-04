@@ -990,6 +990,11 @@ class ThemeOpsMixin:
         self._title_text_bold = checked
         self._refresh_title_numeric_labels()
 
+    def _on_hidden_count_bold_changed(self, checked: bool):
+        """Title Colors -> "Hidden count" -> B."""
+        self._hidden_count_bold = bool(checked)
+        self._refresh_title_numeric_labels()
+
     def _on_hidden_count_color_changed(self, hex_color: str):
         """Title Colors -> "Hidden count"."""
         self._hidden_count_color = hex_color

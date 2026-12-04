@@ -32,7 +32,7 @@ from custom_widgets import (
     _SCROLLBAR_STYLE, FlowLayout,
     _SELECT_KEY_TO_TAG_COLOR_KEYS, _bevel_button_stylesheet, _press_blend,
     SliderDoubleSpinBox, SliderSpinBox, SpinSlider,
-    spin_slider_inline,
+    spin_slider_inline, mark_wheel_needs_focus,
 )
 from statistics_widget import DEFAULT_BIN_COUNT, DEFAULT_LABEL_FONT_PT, TICK_LABEL_ANGLE_DEG
 from theme_ops import _THEMES
@@ -2617,6 +2617,11 @@ class SettingsTabMixin:
         tab_layout.addWidget(scroll, stretch=1)
         tab_layout.addLayout(save_load_row)
         tab_layout.addWidget(self.settings_status_label)
+        # Drop-down lists on this (scrolling) tab take the mouse wheel only
+        # while focused, like the spin boxes and sliders -- see
+        # custom_widgets._SpinBoxWheelGuard.
+        for combo in tab_container.findChildren(QComboBox):
+            mark_wheel_needs_focus(combo)
         return tab_container
 
     def _build_title_settings_group(self) -> QGroupBox:
@@ -2627,7 +2632,8 @@ class SettingsTabMixin:
         Folders: Y"), and the Title Colors table. All per theme."""
         group = QGroupBox("")
         outer = QVBoxLayout(group)
-        default_pt = self._default_flv_font_pt()
+        # Defaults: 14 pt titles, 12 pt overview counts.
+        default_sizes = {"title_font_size_spin": 14, "overview_font_size_spin": 12}
         # Own two-row grid (not the tab-wide _aligned_option_rows): these
         # labels are longer than the rest, and line up with each other.
         sizes_grid = QGridLayout()
@@ -2635,20 +2641,18 @@ class SettingsTabMixin:
         for row_index, (attr, label_attr, text, tip, handler) in enumerate((
             ("title_font_size_spin", "title_font_size_label", "Title font size:",
              "Point size of the titles: \"File List View\" above each pane and "
-             "\"Statistics View\" above each Statistics View. The default is the "
-             "application's own font size.",
+             "\"Statistics View\" above each Statistics View. Default 14.",
              self._on_title_font_size_changed),
             ("overview_font_size_spin", "overview_font_size_label", "Overview count font size:",
              "Point size of the overview counts: \"Total: N items (size)\" and "
-             "\"Free:\" above each File List View, and \"Files: X - Folders: Y\" in "
-             "each Statistics View's title line. The default is the application's own "
-             "font size.",
+             "\"Free:\" above each File List View, and \"Files: X   Folders: Y\" in "
+             "each Statistics View's title line. Default 12.",
              self._on_overview_font_size_changed),
         )):
             label = QLabel(text)
             spin = SliderSpinBox()
             spin.setRange(6, 32)
-            spin.setValue(default_pt)
+            spin.setValue(default_sizes[attr])
             spin.setToolTip(tip)
             label.setToolTip(tip)
             spin.valueChanged.connect(handler)
@@ -2701,10 +2705,13 @@ class SettingsTabMixin:
                       "Show the numbers in the overview counts in bold. When off, they're "
                       "shown in normal weight.")),
             ("Hidden count",
-             "Color of the \"- N hidden\" count above a file list while \"Hide selected\" "
-             "has hidden items in that pane or a File Filter is applied (otherwise it uses "
-             "Overview count numbers).",
-             lambda: self._hidden_count_color, self._on_hidden_count_color_changed, None),
+             "Color of the \"N hidden\" count above a file list: the items not listed "
+             "right now, whether hidden with \"Hide selected\", left out by the File "
+             "Filter, or inside collapsed folders with Recursive Folder Selections off. "
+             "The Bold option is in the Bg column.",
+             lambda: self._hidden_count_color, self._on_hidden_count_color_changed,
+             bold_box("hidden_count_bold_cb", self._hidden_count_bold, self._on_hidden_count_bold_changed,
+                      "Show the \"N hidden\" count in bold.")),
         ]
         for i, (label, tip, get_fg, on_fg, bg_widget) in enumerate(rows):
             item = self._table_item(label)

@@ -642,10 +642,9 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
 
     def _build_main_tab_top_row(self) -> QWidget:
         """The row above both panes (where each pane's Hash button used to
-        sit): each pane's "File List View" title centered over that pane,
-        the left pane's status line before its title and the right pane's
-        between the mode switch and its title (see PaneTitleRowLayout), and
-        centered in the row the mode switch --
+        sit): each pane's "File List View" title with that pane's status
+        line beside it (placement follows Symmetrical GUI on the right --
+        see PaneTitleRowLayout), and centered in the row the mode switch --
         [Compare Folders] [Duplicate Finder] -- which is not
         mirrored by Symmetrical GUI. The two mode buttons behave like radio
         buttons (exactly one is pressed in, always the current mode) and
@@ -657,7 +656,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         row = QWidget()
         # Same side inset as each pane's own contents, so the status lines
         # line up with the folder entries below them.
-        row_layout = PaneTitleRowLayout(row, _PANE_GAP)
+        row_layout = PaneTitleRowLayout(row, _PANE_GAP, mirrored=bool(self._symmetrical_buttons))
         row_layout.setContentsMargins(_PANE_SIDE_MARGIN, 0, _PANE_SIDE_MARGIN, 0)
 
         cluster = QWidget()
@@ -698,9 +697,10 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
 
         self._apply_mode_button_colors()
 
-        # Each pane's "File List View" title, centered over its pane (the
-        # same in both modes and with or without Symmetrical GUI), with the
-        # pane's upper status line beside it -- see PaneTitleRowLayout.
+        # Each pane's "File List View" title: the left one at the left edge,
+        # the right one at the right edge with Symmetrical GUI on, else just
+        # right of the mode switch; each pane's upper status line takes the
+        # room beside its title -- see PaneTitleRowLayout.
         for side, pane in (("left", self.left), ("right", self.right)):
             title = QLabel("File List View", row)
             title.setToolTip("The File List View (tree view) of this pane, below.")

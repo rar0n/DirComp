@@ -898,8 +898,6 @@ class SettingsTabMixin:
             self._l2_block("File Filter List", self._build_file_filter_group(), "third")
         )
         global_settings_flow.addWidget(self._l2_block("Misc Colors", default_colors_group, "third"))
-        global_settings_flow.addWidget(
-            self._l2_block("Title and overview counts", self._build_title_settings_group(), "half"))
 
         # ---- Misc Buttons (Level 2 of Global Settings, after Misc Colors):
         # colors of the Main tab's mode switch (Duplicate finder / Compare
@@ -1970,10 +1968,13 @@ class SettingsTabMixin:
         views_colors_group = QGroupBox("")
         QVBoxLayout(views_colors_group).addWidget(views_colors_table)
 
-        # Level 2 blocks: General (the File List share) first, then the
-        # scrollbar ones. Half width: a third is too narrow for the
+        # Level 2 blocks: Title and overview counts, General (the File List
+        # share), then the scrollbar ones. Half width: a third is too narrow for the
         # share's label + spin box + slider.
+        # "Title and overview counts" always comes first (a flow keeps its
+        # first block top-left).
         split_section_outer.addLayout(self._settings_subsection_flow(
+            self._l2_block("Title and overview counts", self._build_title_settings_group(), "half"),
             self._l2_block("General", split_group, "half"),
             flv_scrollbar_block,
             self._l2_block("Misc colors", views_colors_group, "third"),
@@ -2619,7 +2620,8 @@ class SettingsTabMixin:
         return tab_container
 
     def _build_title_settings_group(self) -> QGroupBox:
-        """Global Settings -> "Title and overview counts": font sizes of the
+        """File List View / Statistics View (both views) -> "Title and
+        overview counts" (the section's first block): font sizes of the
         titles ("File List View" above each pane, "Statistics View") and of
         the overview counts ("Total: N items (size)", "Free:", "Files: X -
         Folders: Y"), and the Title Colors table. All per theme."""

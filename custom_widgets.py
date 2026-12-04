@@ -2514,17 +2514,18 @@ class WidthMatchedComboBox(QComboBox):
 
 class PaneTitleRowLayout(QLayout):
     """The Main tab's row above both panes: the mode switch (`center`)
-    centered in the row, each pane's title centered over its own pane
-    (the panes split the row's width like EqualSplitLayout with `pane_gap`
-    between them), and each pane's upper status line from its start
-    position up to just before that pane's title -- the left one from the
-    left edge (inside the margins), the right one from just right of the
-    mode switch -- eliding whatever doesn't fit. A title that would run
-    into the mode switch is moved outward, away from it."""
+    centered in the row, each pane's title, and each pane's upper status
+    line in the room the title leaves on its side, eliding whatever
+    doesn't fit. The left title sits at the left edge, its status line
+    after it, up to the mode switch. The right title follows Symmetrical
+    GUI (`mirrored`): on, it sits at the right edge with its status line
+    between the mode switch and it; off, it sits just right of the mode
+    switch (like the left side) with its status line after it."""
 
-    def __init__(self, parent, pane_gap: int, spacing: int = 6):
+    def __init__(self, parent, pane_gap: int, spacing: int = 6, mirrored: bool = True):
         super().__init__(parent)
         self._gap = pane_gap
+        self._mirrored = mirrored
         self._spacing = spacing
         self._slots = {}  # name -> QWidgetItem
         self._order = []
@@ -2592,27 +2593,38 @@ class PaneTitleRowLayout(QLayout):
             item.setGeometry(QRect(int(x), y, max(0, int(width)), h))
 
         sp = self._spacing
+        # Room between a title and the next thing: a bit more than the
+        # usual spacing, so a status line never looks glued to a title.
+        gap = 3 * sp
+        left_edge, right_edge = inner.x(), inner.right() + 1
         center = self._hint("center")
         cx0 = rect.x() + (rect.width() - center.width()) // 2
         place("center", cx0, center.width())
         cx1 = cx0 + center.width()
-        quarter = (rect.width() - self._gap) / 4.0
 
         left_w = self._hint("left_title").width()
-        lx = rect.x() + quarter - left_w / 2.0
-        lx = max(inner.x(), min(lx, cx0 - sp - left_w))
-        place("left_title", lx, left_w)
+        place("left_title", left_edge, left_w)
+        left_start = left_edge + left_w + gap if left_w else left_edge
+        place("left_status", left_start, cx0 - sp - left_start)
 
         right_w = self._hint("right_title").width()
-        rx = rect.x() + rect.width() - quarter - right_w / 2.0
-        rx = min(inner.right() + 1 - right_w, max(rx, cx1 + sp))
-        place("right_title", rx, right_w)
-
-        left_end = (lx - sp) if left_w else (cx0 - sp)
-        place("left_status", inner.x(), left_end - inner.x())
-        right_start = cx1 + sp
-        right_end = (rx - sp) if right_w else (inner.right() + 1)
+        if self._mirrored:
+            rx = right_edge - right_w
+            place("right_title", rx, right_w)
+            right_start = cx1 + sp
+            right_end = rx - gap if right_w else right_edge
+        else:
+            rx = cx1 + sp
+            place("right_title", rx, right_w)
+            right_start = rx + right_w + gap if right_w else cx1 + sp
+            right_end = right_edge
         place("right_status", right_start, right_end - right_start)
+        if self._mirrored:
+            # Mirrored like the rest of the right pane: its text ends at
+            # the title rather than starting at the mode switch.
+            status = self._slots.get("right_status")
+            if status is not None and status.widget() is not None:
+                status.widget().setAlignment(Qt.AlignRight | Qt.AlignVCenter)
 
 
 class EqualSplitLayout(QLayout):

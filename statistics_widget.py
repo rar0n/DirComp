@@ -1559,6 +1559,10 @@ class TimelineWidget(QWidget):
             step = mult * magnitude
             if step >= raw_step:
                 break
+        # Counts are whole numbers: never a step below 1 (a small range
+        # like 0..3 used to get 0.5 steps, whose labels -- rounded to
+        # whole numbers -- read 0, 1, 2, 2, 2, 3).
+        step = max(step, 1.0)
         ticks = []
         v = 0.0
         while v < max_count - 1e-9:

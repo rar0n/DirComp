@@ -663,18 +663,19 @@ class SelectionMixin:
                 (f"{total_count}{nbsp}{noun}", f"{self._numeric_span(total_count)}{nbsp}{noun}"),
                 (f"({size_text})", f"({self._numeric_span(size_text)})"),
             ]
-            # "N hidden": what the list doesn't show right now (Hide
+            # "Hidden: N": what the list doesn't show right now (Hide
             # selected, the File Filter, and with Recursive Folder Selections
             # off the contents of collapsed folders). One atom, so it wraps
-            # onto a line of its own as a whole. Always in the Hidden count
-            # color and Bold setting, whatever hides the items.
+            # onto a line of its own as a whole. "Hidden:" is overview count
+            # text (the label's own color/Bold); the number always has the
+            # Hidden count color and Bold, whatever hides the items.
             hidden = self._hidden_item_count(pane, total_count)
             pane._total_has_hidden = bool(hidden)
             if hidden:
-                plain = f"{hidden}{nbsp}hidden"
+                plain = f"Hidden:{nbsp}{hidden}"
                 weight = "bold" if self._hidden_count_bold else "normal"
-                html = (f'<span style="color:{self._hidden_count_color};font-weight:{weight};">'
-                        f'{plain}</span>')
+                html = (f'Hidden:{nbsp}<span style="color:{self._hidden_count_color};'
+                        f'font-weight:{weight};">{hidden}</span>')
                 pane._total_atoms.append((plain, html))
             self._render_toolbar_labels()
         if count_label:
@@ -879,11 +880,11 @@ class SelectionMixin:
         return width + spacing * max(0, items - 1) + margins.left() + margins.right() + 2
 
     def _total_atoms_split(self, widths: list, lines: int, space: int, hidden_atom: bool):
-        """_type_count_split for the "Total:" label: with a "- N hidden"
+        """_type_count_split for the "Total:" label: with a "Hidden: N"
         atom (always the last) and room for 2+ lines, that atom gets the
         last line to itself and "Total: X items (Y)" wraps over the lines
-        above it -- so it reads "Total: 120 items (56.7 MB)" / "- 37
-        hidden" rather than splitting mid-way."""
+        above it -- so it reads "Total: 120 items (56.7 MB)" / "Hidden:
+        37" rather than splitting mid-way."""
         lines = min(lines, len(widths))
         if not hidden_atom or lines < 2:
             return self._type_count_split(widths, lines, space)

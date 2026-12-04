@@ -1390,8 +1390,30 @@ class TimelineWidget(QWidget):
         partially covered bins get a blended "partial" color. Does not
         emit `selectionChanged` - this is the *incoming* half of the
         bidirectional sync, so echoing it back would just bounce the same
-        selection between widget and host."""
-        self._set_selection(paths, emit=False)
+        selection between widget and host.
+
+        A drag-range overlay (selection_range) only stays while the
+        incoming selection still is what that range selected -- the
+        host's echo of a drag. A different selection (Invert, a Select
+        button, a selection that lost hidden/removed files, ...) drops
+        the range: it no longer describes what's selected, and a stale
+        one would make the next click inside its span zoom back to it."""
+        new_paths = {p for p in paths if p is not None}
+        if self.selection_range is not None:
+            plotted = self._plotted_paths()
+            if (new_paths & plotted) != (self.selected_paths & plotted):
+                self.selection_range = None
+                self._last_click_anchor_value = None
+        self._set_selection(new_paths, emit=False)
+
+    def _plotted_paths(self) -> set:
+        """Paths of the loaded records, remembered until records change."""
+        cached = getattr(self, "_plotted_paths_cache", None)
+        if cached is None or cached[0] is not self.records:
+            paths = {self._path_of(r) for r in self.records}
+            paths.discard(None)
+            cached = self._plotted_paths_cache = (self.records, paths)
+        return cached[1]
 
     def set_external_selection_range(self, value_range: Optional[tuple]):
         """Directly set (or, with None, clear) the drag-range overlay,

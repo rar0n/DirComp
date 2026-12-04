@@ -14,12 +14,12 @@ Back up your files! (And also your folders!)
 
 ### Compare Folders (Gloaming Grey theme)
 
-<img width="1594" height="1179" alt="image" src="https://github.com/user-attachments/assets/2a3fa411-11b8-4c70-b86f-f7794e98f416" />
+<img width="1813" height="1183" alt="image" src="https://github.com/user-attachments/assets/a179218a-db52-40de-8a6e-cf4dbf73185b" />
 
 
 ### Duplicate Finder (My Dark based colorful theme)
 
-<img width="1594" height="1179" alt="image" src="https://github.com/user-attachments/assets/4aa3e62d-98c2-406f-9d39-515ab2e40cb6" />
+<img width="1813" height="1183" alt="image" src="https://github.com/user-attachments/assets/42e4b714-00eb-439a-a3b2-f34e13caedc1" />
 
 
 ## Features (WIP)
@@ -49,7 +49,8 @@ Python program that works in Windows and Linux (Tested Windows 10 and Linux Mint
     - Selecting duplicates on the right pane also selects all duplicates in the left pane
 - Filtering
   - File Filter (editable filters)
-  - Selections of selections (Hide unselected items, work on the rest, reapeat / recursively)
+  - Hide selections (Hide selected items, work on the rest, repeat as needed)
+  - Recursive Folder Selections - Whether or not to include non-expanded folders
 - Comparing files based on
   - Filename, size and / or date (File extension(s) optional)
   - Hash value
@@ -194,8 +195,12 @@ Back up your files!
 
 ### NOTE!
 Most file listings depend on:
+- Hidden items made from selections (in the Select group buttons - Hide)
 - Global File Filter filtering (it has its own "Clear" button, any selections are OR-ed, optionally everything inverted)
 - Recursive Folder Selections setting (whether or not to scan inside non-expanded folders in the upper view)
+
+**These can all be reset by the central "Show all" button in "Both Panes" button group**
+- The "Unhide both" button only shows items hidden via either pane's "Hide" button
 
 
 ## Main modes

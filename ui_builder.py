@@ -272,6 +272,9 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             self._sync_warn_percent = 50
             self._sync_min_enabled = True
             self._sync_min_files = 10
+            # Settings tab -> Sync Settings -> "Overwrite files (no undo)":
+            # replace older files in place instead of trashing them.
+            self._sync_overwrite = False
         if not hasattr(self, "_cmp_type"):
             # Settings tab -> Global Options -> comparison type controls.
             # Plain attributes (not read back from the widgets) so they

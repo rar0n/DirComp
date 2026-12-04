@@ -2894,6 +2894,14 @@ class SettingsTabMixin:
                 lambda hexc, k=key: self._on_sync_table_color_changed(k, True, hexc))))
         self._size_table_to_contents(table)
         outer.addWidget(self._settings_subsubsection("Sync table overview", table))
+
+        # Below the table: replace older files in place (no trash, no undo).
+        # Also shown, as the same setting, under the Sync overview's table.
+        self.sync_overwrite_cb = QCheckBox("Overwrite files (no undo)")
+        self.sync_overwrite_cb.setToolTip(self._SYNC_OVERWRITE_TOOLTIP)
+        self.sync_overwrite_cb.setChecked(bool(getattr(self, "_sync_overwrite", False)))
+        self.sync_overwrite_cb.toggled.connect(self._on_sync_overwrite_toggled)
+        outer.addWidget(self.sync_overwrite_cb)
         return group
 
     @staticmethod

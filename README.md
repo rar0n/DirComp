@@ -310,6 +310,7 @@ Each pane (left and right) shows files or folders in 2 different views
   - #### Both Panes buttons
     Functions that act on both panes:
     - Sync - A powerful button, be very careful!! That is, be **SURE** that the left and right folders should be copies of each other! Newest file wins if the same file exists in both panes.
+      - Older files are moved to the trash before being replaced. With "Overwrite files (no undo)" on (Settings -> Sync Settings, or in the Sync dialog), they are overwritten in place instead: needs less free space, but there is no undo.
     - Swap - Just swaps left and right. If done in "Duplicate Finder", swaps the hidden right side with the visible left, for finding duplicate files.
     - Unhide both - Unhides any items previously hidden with the "Hide selected" button (both panes)
       - Does not clear the File Filter setting

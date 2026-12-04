@@ -38,8 +38,8 @@ import os
 import shutil
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (QDialog, QHBoxLayout, QLabel, QMessageBox, QPlainTextEdit, QPushButton, QStyle,
-                               QVBoxLayout)
+from PySide6.QtWidgets import (QCheckBox, QDialog, QHBoxLayout, QLabel, QMessageBox, QPlainTextEdit, QPushButton,
+                               QStyle, QVBoxLayout)
 
 from trash_compat import send2trash, SEND2TRASH_AVAILABLE
 
@@ -81,7 +81,8 @@ def build_sync_plan(left_root, right_root, name_passes=None, left_keeps=None, ri
     as far as Hide selected goes (None = nothing hidden there).
 
     Returns {"ops": [...], "mkdirs": [...], "conflicts": [...], "filtered": n}:
-      ops       {"src", "dest", "size", "kind": "new"|"update", "dir": "lr"|"rl"}
+      ops       {"src", "dest", "size", "dest_size" (the file an update
+                replaces; 0 for new), "kind": "new"|"update", "dir": "lr"|"rl"}
       mkdirs    (path, dir) -- empty folders to create (no filter only)
       conflicts (display path, reason)
       filtered  files that would have been copied but fail the File Filter
@@ -107,7 +108,7 @@ def build_sync_plan(left_root, right_root, name_passes=None, left_keeps=None, ri
         src_keeps, dest_keeps = (left_keeps, right_keeps) if direction == _LR else (right_keeps, left_keeps)
         return shown(src_path, src_keeps) and shown(dest_path, dest_keeps)
 
-    def add_op(src_node, dest_path, kind, direction, scoped=True):
+    def add_op(src_node, dest_path, kind, direction, scoped=True, dest_size=0):
         if not passes(src_node["name"]):
             plan["filtered"] += 1
             return
@@ -115,7 +116,7 @@ def build_sync_plan(left_root, right_root, name_passes=None, left_keeps=None, ri
             plan["hidden"] += 1
             return
         ops.append({"src": src_node["full_path"], "dest": dest_path, "size": src_node["size"],
-                    "kind": kind, "dir": direction})
+                    "dest_size": dest_size, "kind": kind, "dir": direction})
 
     def copy_missing(node, dest_path, direction):
         """`node` (a file or folder) has no counterpart: copy all of it."""
@@ -165,9 +166,9 @@ def build_sync_plan(left_root, right_root, name_passes=None, left_keeps=None, ri
                     plan["right_total"] += 1
                 l_time, r_time = int(l_node["mtime"]), int(r_node["mtime"])
                 if l_time > r_time:
-                    add_op(l_node, r_node["full_path"], "update", _LR, scoped)
+                    add_op(l_node, r_node["full_path"], "update", _LR, scoped, dest_size=r_node["size"])
                 elif r_time > l_time:
-                    add_op(r_node, l_node["full_path"], "update", _RL, scoped)
+                    add_op(r_node, l_node["full_path"], "update", _RL, scoped, dest_size=l_node["size"])
                 elif l_node["size"] != r_node["size"] and scoped:
                     conflicts.append((l_node["full_path"], "Same date, different size"))
     return plan
@@ -198,9 +199,10 @@ class FolderSyncMixin:
         """Why Sync can't run right now ("" = it can)."""
         if self._duplicate_mode_active():
             return "Sync needs two folders -- it is not available in Duplicate Finder mode."
-        if not SEND2TRASH_AVAILABLE:
+        if not SEND2TRASH_AVAILABLE and not getattr(self, "_sync_overwrite", False):
             return ("Sync sends overwritten files to the trash, which needs the 'send2trash' "
-                    "package (pip install send2trash).")
+                    "package (pip install send2trash) -- or turn on \"Overwrite files (no "
+                    "undo)\" in Settings -> Sync Settings.")
         for pane in (self.left, self.right):
             if getattr(pane, "snapshot_file", None):
                 return "Sync can't work on a loaded snapshot (.fss file)."
@@ -226,7 +228,8 @@ class FolderSyncMixin:
     _SYNC_TOOLTIP = (
         "Make the two folders equal: copy every file or folder the other side lacks, and "
         "every file that has a newer Modified date than its counterpart, to the other side "
-        "-- in both directions. Nothing is deleted; overwritten files go to the trash. "
+        "-- in both directions. Nothing is deleted; overwritten files go to the trash "
+        "(unless \"Overwrite files (no undo)\" is on). "
         "An overview with a warning is shown first."
     )
 
@@ -285,70 +288,113 @@ class FolderSyncMixin:
         upd = [op for op in plan["ops"] if op["dir"] == direction and op["kind"] == "update"]
         return new, upd
 
+    @staticmethod
+    def _sync_space_needed(new, upd, overwrite: bool) -> int:
+        """Bytes the receiving drive needs for one direction: every new
+        file, plus for each newer file either its whole size (the old one
+        goes to the trash, which stays on the same drive) or, overwriting,
+        only the difference to the file it replaces (negative = frees)."""
+        need = sum(op["size"] for op in new)
+        if overwrite:
+            need += sum(op["size"] - op.get("dest_size", 0) for op in upd)
+        else:
+            need += sum(op["size"] for op in upd)
+        return need
+
     def _sync_confirm(self, plan, left_dir, right_dir, name_filter, left_root=None, right_root=None) -> bool:
         """The overview: True = Continue. Shows nothing to confirm (just a
-        note) when there is nothing to copy."""
-        fmt = self.format_size
+        note) when there is nothing to copy. "Overwrite files (no undo)"
+        can be switched in the dialog too (same setting as Settings -> Sync
+        Settings); the space figures, the notes and whether Continue is
+        allowed are worked out again when it is."""
         esc = lambda s: s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
         no_ops = not plan["ops"] and not plan["mkdirs"]
-        problems = []
         left_share, right_share, mismatch = self._sync_mismatch(plan)
-        rows = []
-        for direction, title, src_dir, dest_dir, share, only, total in (
-                (_LR, "Left &rarr; Right", left_dir, right_dir, left_share, plan["left_only"], plan["left_total"]),
-                (_RL, "Right &larr; Left", right_dir, left_dir, right_share, plan["right_only"], plan["right_total"])):
+        directions = []
+        for direction, title, dest_dir, share, only, total, src_root, src_pane in (
+                (_LR, "Left &rarr; Right", right_dir, left_share, plan["left_only"], plan["left_total"],
+                 left_root, self.left),
+                (_RL, "Right &larr; Left", left_dir, right_share, plan["right_only"], plan["right_total"],
+                 right_root, self.right)):
             new, upd = self._sync_totals(plan, direction)
-            folders = _plan_new_dirs(plan, direction)
-            need = sum(op["size"] for op in new + upd)
             try:
                 free = shutil.disk_usage(dest_dir).free
             except OSError:
                 free = None
-            short = free is not None and need > free
-            src_root, src_pane = (left_root, self.left) if direction == _LR else (right_root, self.right)
             hidden = _ignored_item_count(src_root, self._keep_predicate(src_pane),
                                          name_filter.name_passes if name_filter.active else None)
-            rows.append({"title": title, "ratio": f"{share:.0%} ({only} of {total})", "mismatch": mismatch,
-                         "new": len(new), "newer": len(upd), "folders": folders, "hidden": hidden,
-                         "need": fmt(need), "free": fmt(free) if free is not None else "unknown",
-                         "free_known": free is not None, "short": short})
-            if short:
-                problems.append(f"Not enough free space in {esc(dest_dir)}: needs {fmt(need)}, {fmt(free)} free.")
-        trashed = sum(1 for op in plan["ops"] if op["kind"] == "update")
+            directions.append(dict(title=title, dest_dir=dest_dir, share=share, only=only, total=total,
+                                   new=new, upd=upd, folders=_plan_new_dirs(plan, direction),
+                                   free=free, hidden=hidden))
+        updates = sum(1 for op in plan["ops"] if op["kind"] == "update")
 
-        html = [self._sync_banner("WARNING: this changes files in BOTH folders.<br>"
-                                  "Check that these are the right two folders:"),
-                f"<p><b>Left:</b> {esc(left_dir)}<br><b>Right:</b> {esc(right_dir)}</p>"]
-        if mismatch:
-            html.append(self._sync_banner(
-                f"These folders look unrelated: {left_share:.0%} of the files in the left folder and "
-                f"{right_share:.0%} in the right have no counterpart at the same path "
-                f"(warning threshold {getattr(self, '_sync_warn_percent', 50)}%).<br>"
-                "Make sure these are the folders you mean to merge -- this is expected only "
-                "for a first sync."))
-        html.append(self._sync_table(rows))
-        if trashed:
-            html.append(f"<p>{trashed} older file{'' if trashed == 1 else 's'} will be moved to the trash "
-                        "before being replaced. Nothing is deleted otherwise.</p>")
         conflicts_html = ""
         if plan["conflicts"]:
             conflicts_html = (f"<p>{len(plan['conflicts'])} conflict{'' if len(plan['conflicts']) == 1 else 's'} "
                               "will be skipped (see Show Details).</p>")
-            html.append(conflicts_html)
-        if name_filter.active:
-            html.append("<p style='color:#E68C14'><b>The File Filter is ACTIVE</b> (" + esc(", ".join(name_filter.terms))
-                        + (", inverted" if name_filter.invert else "")
-                        + f"): only matching files are synced; {plan['filtered']} otherwise-needed "
-                        f"cop{'y is' if plan['filtered'] == 1 else 'ies are'} left out.</p>")
-        hidden_sides = [side for side, pane in (("left", self.left), ("right", self.right))
-                        if self._pane_hiding(pane)]
-        if hidden_sides:
-            html.append("<p style='color:#E68C14'><b>Items are HIDDEN</b> (\"Hide selected\") in the "
-                        + " and ".join(hidden_sides) + f" pane: only what is shown is synced; "
-                        f"{plan['hidden']} otherwise-needed cop{'y is' if plan['hidden'] == 1 else 'ies are'} "
-                        "left out. Use \"Unhide both\" or \"Show all\" to sync everything.</p>")
-        for problem in problems:
-            html.append(self._sync_banner(problem))
+
+        def build(overwrite: bool):
+            """(html above the option, html below it, problems) for the
+            current "Overwrite files" choice."""
+            fmt = self.format_size
+            problems, rows = [], []
+            for d in directions:
+                need = self._sync_space_needed(d["new"], d["upd"], overwrite)
+                free = d["free"]
+                short = free is not None and need > free
+                need_text = fmt(need) if need >= 0 else f"\u2212{fmt(-need)} (frees)"
+                rows.append({"title": d["title"], "ratio": f"{d['share']:.0%} ({d['only']} of {d['total']})",
+                             "mismatch": mismatch, "new": len(d["new"]), "newer": len(d["upd"]),
+                             "folders": d["folders"], "hidden": d["hidden"], "need": need_text,
+                             "free": fmt(free) if free is not None else "unknown",
+                             "free_known": free is not None, "short": short})
+                if short:
+                    problems.append(f"Not enough free space in {esc(d['dest_dir'])}: needs {fmt(need)}, "
+                                    f"{fmt(free)} free."
+                                    + ("" if overwrite else " (Overwriting files instead of sending "
+                                       "them to the trash may need less.)"))
+            top = [self._sync_banner("WARNING: this changes files in BOTH folders.<br>"
+                                     "Check that these are the right two folders:"),
+                   f"<p><b>Left:</b> {esc(left_dir)}<br><b>Right:</b> {esc(right_dir)}</p>"]
+            if mismatch:
+                top.append(self._sync_banner(
+                    f"These folders look unrelated: {left_share:.0%} of the files in the left folder and "
+                    f"{right_share:.0%} in the right have no counterpart at the same path "
+                    f"(warning threshold {getattr(self, '_sync_warn_percent', 50)}%).<br>"
+                    "Make sure these are the folders you mean to merge -- this is expected only "
+                    "for a first sync."))
+            top.append(self._sync_table(rows))
+            bottom = []
+            if updates and overwrite:
+                bottom.append(self._sync_banner(
+                    f"{updates} older file{'' if updates == 1 else 's'} will be OVERWRITTEN -- "
+                    "no undo is possible (they do not go to the trash)."))
+            elif updates:
+                bottom.append(f"<p>{updates} older file{'' if updates == 1 else 's'} will be moved to the "
+                              "trash before being replaced. Nothing is deleted otherwise.</p>")
+            if conflicts_html:
+                bottom.append(conflicts_html)
+            if name_filter.active:
+                bottom.append("<p style='color:#E68C14'><b>The File Filter is ACTIVE</b> ("
+                              + esc(", ".join(name_filter.terms))
+                              + (", inverted" if name_filter.invert else "")
+                              + f"): only matching files are synced; {plan['filtered']} otherwise-needed "
+                              f"cop{'y is' if plan['filtered'] == 1 else 'ies are'} left out.</p>")
+            hidden_sides = [side for side, pane in (("left", self.left), ("right", self.right))
+                            if self._pane_hiding(pane)]
+            if hidden_sides:
+                bottom.append("<p style='color:#E68C14'><b>Items are HIDDEN</b> (\"Hide selected\") in the "
+                              + " and ".join(hidden_sides) + f" pane: only what is shown is synced; "
+                              f"{plan['hidden']} otherwise-needed cop{'y is' if plan['hidden'] == 1 else 'ies are'} "
+                              "left out. Use \"Unhide both\" or \"Show all\" to sync everything.</p>")
+            for problem in problems:
+                bottom.append(self._sync_banner(problem))
+            if not SEND2TRASH_AVAILABLE and not overwrite:
+                problems.append("send2trash missing")
+                bottom.append(self._sync_banner(
+                    "The 'send2trash' package is not installed, so older files can't go to the "
+                    "trash: turn on \"Overwrite files (no undo)\" to sync anyway."))
+            return "".join(top), "".join(bottom), problems
 
         detail = []
         for op in plan["ops"][:_MAX_DETAIL_LINES]:
@@ -367,11 +413,15 @@ class FolderSyncMixin:
                 + (" (among the items that are shown)" if self._any_pane_hiding() else "") + ".</p>"
                 + conflicts_html,
                 "\n".join(detail), proceed=False, warning=False)
-        return self._sync_dialog("".join(html), "\n".join(detail), proceed=not problems, warning=True)
+        return self._sync_dialog("", "\n".join(detail), proceed=True, warning=True, build=build)
 
-    def _sync_dialog(self, html: str, detail: str, proceed: bool, warning: bool) -> bool:
+    def _sync_dialog(self, html: str, detail: str, proceed: bool, warning: bool, build=None) -> bool:
         """The overview dialog (wide, with a roomy collapsible details list).
-        True = Continue was clicked; Cancel is the default."""
+        True = Continue was clicked; Cancel is the default. With `build`
+        (overwrite -> (html above, html below, problems)), the overview
+        is split around an "Overwrite files (no undo)" checkbox -- the same
+        setting as Settings -> Sync Settings -- and rebuilt when it is
+        toggled; Continue is only enabled while there are no problems."""
         dialog = QDialog(self)
         dialog.setWindowTitle("Sync folders")
         dialog.setMinimumWidth(820)
@@ -383,11 +433,25 @@ class FolderSyncMixin:
             QStyle.SP_MessageBoxWarning if warning else QStyle.SP_MessageBoxInformation).pixmap(40, 40))
         icon.setAlignment(Qt.AlignTop)
         top.addWidget(icon)
-        label = QLabel(html)
-        label.setTextFormat(Qt.RichText)
-        label.setWordWrap(True)
-        label.setMinimumWidth(740)
-        top.addWidget(label, 1)
+        column = QVBoxLayout()
+
+        def rich_label(text):
+            label = QLabel(text)
+            label.setTextFormat(Qt.RichText)
+            label.setWordWrap(True)
+            label.setMinimumWidth(740)
+            return label
+        label = rich_label(html)
+        column.addWidget(label)
+        overwrite_cb = below = None
+        if build is not None:
+            overwrite_cb = QCheckBox("Overwrite files (no undo)")
+            overwrite_cb.setToolTip(self._SYNC_OVERWRITE_TOOLTIP)
+            overwrite_cb.setChecked(bool(getattr(self, "_sync_overwrite", False)))
+            column.addWidget(overwrite_cb)
+            below = rich_label("")
+            column.addWidget(below)
+        top.addLayout(column, 1)
         outer.addLayout(top)
         details = QPlainTextEdit(detail)
         details.setReadOnly(True)
@@ -410,6 +474,7 @@ class FolderSyncMixin:
         buttons.addStretch(1)
         cancel = QPushButton("Cancel" if proceed else "Close")
         cancel.clicked.connect(dialog.reject)
+        go = None
         if proceed:
             go = QPushButton("Continue")
             go.clicked.connect(dialog.accept)
@@ -418,8 +483,40 @@ class FolderSyncMixin:
         cancel.setDefault(True)
         cancel.setAutoDefault(True)
         outer.addLayout(buttons)
+        state = {"ok": proceed}
+        if build is not None:
+            def refresh(overwrite):
+                above_html, below_html, problems = build(bool(overwrite))
+                label.setText(above_html)
+                below.setText(below_html)
+                state["ok"] = not problems
+                go.setEnabled(state["ok"])
+                dialog.adjustSize()
+
+            def on_overwrite(checked):
+                # The real setting (Settings -> Sync Settings) follows.
+                settings_cb = getattr(self, "sync_overwrite_cb", None)
+                if settings_cb is not None:
+                    settings_cb.setChecked(checked)
+                else:
+                    self._on_sync_overwrite_toggled(checked)
+                refresh(checked)
+            overwrite_cb.toggled.connect(on_overwrite)
+            refresh(overwrite_cb.isChecked())
         dialog.adjustSize()
-        return dialog.exec() == QDialog.Accepted and proceed
+        return dialog.exec() == QDialog.Accepted and state["ok"]
+
+    _SYNC_OVERWRITE_TOOLTIP = (
+        "On: Sync replaces older files in place -- they do NOT go to the trash, so there is no "
+        "undo. Needs less free space: only the size difference to the replaced file, instead "
+        "of the whole new file (the trash stays on the same drive).\n"
+        "Off (default): each older file is moved to the trash before being replaced.")
+
+    def _on_sync_overwrite_toggled(self, checked):
+        """Settings -> Sync Settings -> "Overwrite files (no undo)" (also
+        switched from the Sync overview)."""
+        self._sync_overwrite = bool(checked)
+        self._update_sync_button_enabled()
 
     def _sync_table(self, rows) -> str:
         """The per-direction summary: a two-line header row, a header
@@ -471,6 +568,9 @@ class FolderSyncMixin:
         ops = plan["ops"]
         progress = self._start_transfer_progress(label="Syncing...", pane=None)
         errors, copied, pairs = [], 0, []
+        # "Overwrite files (no undo)": older files are replaced in place
+        # (copy2 truncates and rewrites them) instead of going to the trash.
+        overwrite = bool(getattr(self, "_sync_overwrite", False))
         # New/updated files by the pane they landed in (a Left -> Right copy
         # lands in the right pane): selected there afterwards.
         arrived = {self.left: [], self.right: []}
@@ -493,7 +593,7 @@ class FolderSyncMixin:
                     if op["kind"] == "new" and os.path.lexists(dest):
                         raise OSError("appeared since the scan -- skipped")
                     os.makedirs(os.path.dirname(dest), exist_ok=True)
-                    if op["kind"] == "update":
+                    if op["kind"] == "update" and not overwrite:
                         # The old version is kept in the trash.
                         send2trash(dest)
                 except Exception as e:  # send2trash raises several kinds
@@ -502,7 +602,8 @@ class FolderSyncMixin:
                 try:
                     shutil.copy2(src, dest)
                 except OSError as e:
-                    note = " (the previous version is in the trash)" if op["kind"] == "update" else ""
+                    note = (" (the previous version is in the trash)"
+                            if op["kind"] == "update" and not overwrite else "")
                     errors.append(f"{dest}: {e}{note}")
                     continue
                 copied += 1

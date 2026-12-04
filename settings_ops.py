@@ -65,7 +65,7 @@ _SHARED_WIDGET_KEYS = frozenset({
     "folder_counts_include_subfolders",
     "binary_sizes", "context_menu_separator", "context_menu_column_spaces", "context_menu_indent_spaces",
     "context_menu_nice_format",
-    "sync_warn_enabled", "sync_warn_percent", "sync_min_enabled", "sync_min_files",
+    "sync_warn_enabled", "sync_warn_percent", "sync_min_enabled", "sync_min_files", "sync_overwrite",
     "ignore_empty_files", "ignore_hard_links", "scan_expanded_folders", "hash_same_size_files", "extra_copies_keep",
 })
 
@@ -147,6 +147,7 @@ class SettingsMixin:
             "sync_warn_percent": getattr(self, "sync_warn_spin", None),
             "sync_min_enabled": getattr(self, "sync_min_cb", None),
             "sync_min_files": getattr(self, "sync_min_spin", None),
+            "sync_overwrite": getattr(self, "sync_overwrite_cb", None),
         }
         for side in ("left", "right"):
             pane = getattr(self, side, None)

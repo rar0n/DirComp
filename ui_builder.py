@@ -855,7 +855,34 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
                 self._settings_scroll.verticalScrollBar().value()
                 if getattr(self, "_settings_scroll", None) else None
             ),
+            # Every persisted control's current value (SettingsMixin.
+            # _settings_widgets -- the same list Save Settings writes), so
+            # _restore_ui_state can put ALL of them back on the freshly
+            # built widgets, not just a handpicked few: a rebuild recreates
+            # most Settings-tab controls at their hardcoded defaults, which
+            # used to reset e.g. the Statistics View's "Strip most
+            # significant calendar units" options, Bold title boxes, binary
+            # sizes, the Sync warning limits, ... on every mode switch or
+            # Symmetrical GUI toggle.
+            "widget_values": self._rebuild_widget_values(),
         }
+
+    # Settings whose own change is what triggers a rebuild, so the freshly
+    # built widget already shows the new value -- never written back.
+    _REBUILD_TRIGGER_SETTINGS = frozenset({"dual_pane", "symmetrical_buttons"})
+
+    def _rebuild_widget_values(self) -> dict:
+        """name -> value of every persisted control (see _capture_ui_state)."""
+        if not hasattr(self, "_settings_widgets"):
+            return {}
+        values = {}
+        for name, widget in self._settings_widgets().items():
+            if name in self._REBUILD_TRIGGER_SETTINGS:
+                continue
+            value = self._widget_value(widget)
+            if value is not None:
+                values[name] = value
+        return values
 
     def _restore_ui_state(self, state: dict):
         self.file_filter_entry.setText(state["filter_text"])
@@ -911,6 +938,17 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             self.flv_font_size_spin.setValue(state["flv_font_size"])
         if state.get("invert_statistics_zoom") is not None and hasattr(self, "invert_statistics_zoom_cb"):
             self.invert_statistics_zoom_cb.setChecked(state["invert_statistics_zoom"])
+        # Then every other persisted control (see _capture_ui_state's
+        # "widget_values"), through the widgets' own setters like Load
+        # Settings does, so their handlers push the values on to whatever
+        # the rebuild recreated (the TimelineWidgets, ...). Setters that
+        # don't change anything emit nothing, so the controls restored
+        # above (some with signals blocked on purpose) are left alone.
+        widgets = self._settings_widgets()
+        for name, value in state.get("widget_values", {}).items():
+            widget = widgets.get(name)
+            if widget is not None:
+                self._set_widget_value(widget, value)
         self._sync_global_filter_enabled()
 
         # Settings tab scroll position -- deferred a beat via

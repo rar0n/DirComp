@@ -228,7 +228,7 @@ class ThemeOpsMixin:
         self._refresh_select_button_styles()
         self._apply_stats_button_colors()
         self._apply_main_button_colors()
-        self._apply_title_text_style()
+        self._apply_title_style()
         # Each pane's status-line summary (Selected info/Unselected colors).
         self._apply_status_line_colors()
         self._apply_group_borders()
@@ -960,18 +960,38 @@ class ThemeOpsMixin:
         self._title_numeric_bold = checked
         self._refresh_title_numeric_labels()
 
+    def _on_title_label_color_changed(self, hex_color: str):
+        """Title Colors -> "Titles"."""
+        self._title_label_color = hex_color
+        self._apply_title_style()
+
+    def _on_title_label_bold_changed(self, checked: bool):
+        """Title Colors -> "Titles" -> B."""
+        self._title_label_bold = bool(checked)
+        self._apply_title_style()
+
+    def _on_title_font_size_changed(self, value):
+        """Title and overview counts -> Title font size."""
+        self._title_font_pt = int(value)
+        self._apply_title_style()
+
+    def _on_overview_font_size_changed(self, value):
+        """Title and overview counts -> Overview count font size."""
+        self._overview_font_pt = int(value)
+        self._refresh_title_numeric_labels()
+
     def _on_title_text_color_changed(self, hex_color: str):
-        """Misc Colors -> "Title text"."""
+        """Title Colors -> "Overview count text"."""
         self._title_text_color = hex_color
         self._refresh_title_numeric_labels()
 
     def _on_title_text_bold_changed(self, checked: bool):
-        """Misc Colors -> "Title text" -> B."""
+        """Title Colors -> "Overview count text" -> B."""
         self._title_text_bold = checked
         self._refresh_title_numeric_labels()
 
     def _on_hidden_count_color_changed(self, hex_color: str):
-        """Misc Colors -> "Hidden count (Hide selected)"."""
+        """Title Colors -> "Hidden count"."""
         self._hidden_count_color = hex_color
         self._refresh_title_numeric_labels()
 
@@ -986,7 +1006,7 @@ class ThemeOpsMixin:
         a Settings-tab color change can in principle fire before both
         panes' widgets exist (very early load_settings call). Also
         re-applies the Title text color/Bold to the labels themselves."""
-        self._apply_title_text_style()
+        self._apply_title_style()
         for pane in (self.left, self.right):
             if pane is None:
                 continue
@@ -1175,10 +1195,12 @@ class ThemeOpsMixin:
             "selection_tint_color": SELECTION_HIGHLIGHT_COLOR,
             "flv_bg_color": None,
             "title_numeric_color": "#C05A00" if theme == "light" else "#E68C14",
-            # Misc Colors -> "Title text" (None = the GUI text color) and
-            # "Hidden count (Hide selected)".
+            # Title Colors -> "Overview count text" (None = the GUI text
+            # color) and "Hidden count".
             "title_text_color": None,
             "hidden_count_color": "#C05A00" if theme == "light" else "#E68C14",
+            # Title Colors -> "Titles" (None = the GUI text color).
+            "title_label_color": None,
             # Status-line summary colors (Misc Colors): the yellow that used
             # to be hardcoded for "something selected"; None = no color of
             # its own for "nothing selected", i.e. the GUI text color.
@@ -1252,6 +1274,7 @@ class ThemeOpsMixin:
             "title_numeric_color": self._title_numeric_color,
             "title_text_color": self._title_text_color,
             "hidden_count_color": self._hidden_count_color,
+            "title_label_color": self._title_label_color,
             "status_selected_color": self._status_selected_color,
             "status_unselected_color": self._status_unselected_color,
             "status_warning_color": self._status_warning_color,
@@ -1354,6 +1377,7 @@ class ThemeOpsMixin:
         self._title_numeric_color = cs["title_numeric_color"]
         self._title_text_color = cs.get("title_text_color")
         self._hidden_count_color = cs.get("hidden_count_color", "#E68C14")
+        self._title_label_color = cs.get("title_label_color")
         self._status_selected_color = cs.get("status_selected_color", "#F5D400")
         self._status_unselected_color = cs.get("status_unselected_color")
         self._status_warning_color = cs.get("status_warning_color", "#FF5050")

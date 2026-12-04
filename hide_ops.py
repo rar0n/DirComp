@@ -218,30 +218,27 @@ class HideOpsMixin:
 
     def _tree_listable_count(self, pane) -> int:
         """How many items of `pane`'s whole folder tree List Files/
-        Directories and the File Filter let through, every level, Hide
-        selected ignored -- what the file list would hold with everything
-        expanded and nothing hidden. Remembered per snapshot and settings,
-        since it is asked on every expand/collapse."""
+        Directories let through, every level -- what the file list would
+        hold with everything expanded, nothing hidden and no File Filter.
+        Remembered per snapshot and settings, since it is asked on every
+        expand/collapse."""
         if pane.snapshot_root is None:
             return 0
         list_dirs = self.list_directories_cb.isChecked()
         list_files = self.list_files_cb.isChecked()
-        key = (id(pane.snapshot_root), tuple(self._filter_terms()), self._filter_invert(),
-               self._filter_ignore_case(), list_dirs, list_files)
+        key = (id(pane.snapshot_root), list_dirs, list_files)
         cached = getattr(pane, "_listable_count_cache", None)
         if cached is not None and cached[0] == key:
             return cached[1]
-        nf = self._name_filter(pane, hiding=False)
-        nf.recursive = True  # folders are judged by their whole contents here
         count = 0
         stack = list((pane.snapshot_root["children"] or {}).values())
         while stack:
             node = stack.pop()
             if node["is_dir"]:
-                if list_dirs and nf.dir_passes(node):
+                if list_dirs:
                     count += 1
                 stack.extend((node["children"] or {}).values())
-            elif list_files and nf.name_passes(node["name"]):
+            elif list_files:
                 count += 1
         pane._listable_count_cache = (key, count)
         return count
@@ -249,8 +246,9 @@ class HideOpsMixin:
     def _hidden_item_count(self, pane, listed: int) -> int:
         """The "- N hidden" figure: items of the whole folder tree that are
         not in the file list right now (`listed`, the Total count) --
-        hidden by Hide selected, and, with Recursive Folder Selections off,
-        also everything inside collapsed folders."""
+        hidden by Hide selected, filtered away by the File Filter, and,
+        with Recursive Folder Selections off, everything inside collapsed
+        folders. Each item counts once, whatever keeps it out."""
         return max(0, self._tree_listable_count(pane) - listed)
 
     # ---------------------------------------------------------- Colors

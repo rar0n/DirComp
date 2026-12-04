@@ -33,10 +33,11 @@ filter/clear/select-directory actions.
 import os
 
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtGui import QColor, QPalette, QFontMetrics
+from PySide6.QtGui import QColor, QFont, QPalette, QFontMetrics
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QLabel, QLineEdit, QPushButton, QCheckBox,
     QComboBox, QGroupBox, QSplitter, QFileDialog, QProgressBar, QSpinBox, QTabWidget, QButtonGroup, QSizePolicy,
+    QApplication,
 )
 
 # Project-module imports below that this file itself no longer uses are kept
@@ -55,7 +56,7 @@ from custom_widgets import (
     _DEFAULT_MAIN_BUTTON_COLORS, _MAIN_BUTTON_ICON_KINDS,
     _STATS_BUTTON_KEYS, _THEME_DEFAULT_MAIN_BUTTON_KEYS,
     _press_blend, _darken_hex, _bevel_edge_colors, _bevel_button_stylesheet, _mode_button_stylesheet,
-    fitting_button_text,
+    fitting_button_text, PaneTitleRowLayout,
     InvertButton, WidthMatchedComboBox, _SelectionColorDelegate, _ThemedScrollBar, _SelectionMarkerScrollBar,
     install_wrapped_tooltips, set_unnatural_scrolling, is_unnatural_scrolling_enabled,
 )
@@ -398,6 +399,16 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             self._title_text_color = None
         if not hasattr(self, "_title_text_bold"):
             self._title_text_bold = True
+        if not hasattr(self, "_title_label_color"):
+            # Title and overview counts -> Title Colors -> "Titles": the
+            # "File List View" / "Statistics View" titles (and the Duplicate
+            # Finder heading). None = the GUI text color. Per theme.
+            self._title_label_color = None
+            self._title_label_bold = True
+            # Font sizes (pt) of the titles and of the overview counts;
+            # None = the application's own font size.
+            self._title_font_pt = None
+            self._overview_font_pt = None
         if not hasattr(self, "_hidden_count_color"):
             # Misc Colors -> "Hidden count (Hide selected)": the title line's
             # "- N hidden" while Hide selected is in effect in that pane.
@@ -631,8 +642,10 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
 
     def _build_main_tab_top_row(self) -> QWidget:
         """The row above both panes (where each pane's Hash button used to
-        sit): its left half holds the left pane's status line, its right
-        half the right pane's, and centered between them the mode switch --
+        sit): each pane's "File List View" title centered over that pane,
+        the left pane's status line before its title and the right pane's
+        between the mode switch and its title (see PaneTitleRowLayout), and
+        centered in the row the mode switch --
         [Compare Folders] [Duplicate Finder] -- which is not
         mirrored by Symmetrical GUI. The two mode buttons behave like radio
         buttons (exactly one is pressed in, always the current mode) and
@@ -642,11 +655,10 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         setting -- see _build_global_options_group)."""
         _uniform_w, uniform_h = self._uniform_button_size()
         row = QWidget()
-        grid = QGridLayout(row)
         # Same side inset as each pane's own contents, so the status lines
         # line up with the folder entries below them.
-        grid.setContentsMargins(_PANE_SIDE_MARGIN, 0, _PANE_SIDE_MARGIN, 0)
-        grid.setSpacing(6)
+        row_layout = PaneTitleRowLayout(row, _PANE_GAP)
+        row_layout.setContentsMargins(_PANE_SIDE_MARGIN, 0, _PANE_SIDE_MARGIN, 0)
 
         cluster = QWidget()
         cluster_layout = QHBoxLayout(cluster)
@@ -686,17 +698,22 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
 
         self._apply_mode_button_colors()
 
-        for pane, column in ((self.left, 0), (self.right, 2)):
+        # Each pane's "File List View" title, centered over its pane (the
+        # same in both modes and with or without Symmetrical GUI), with the
+        # pane's upper status line beside it -- see PaneTitleRowLayout.
+        for side, pane in (("left", self.left), ("right", self.right)):
+            title = QLabel("File List View", row)
+            title.setToolTip("The File List View (tree view) of this pane, below.")
+            pane.flv_title_label = title
             label = pane.snapshot_info_label
             label.setParent(row)
-            # Ignored: the label's own text length must not shift the
-            # centered cluster -- both halves stay equal, the text elides.
+            # Ignored: the label's own text length must not shift anything --
+            # the text elides.
             label.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
-            grid.addWidget(label, 0, column)
-        grid.addWidget(cluster, 0, 1, Qt.AlignCenter)
-        grid.setColumnStretch(0, 1)
-        grid.setColumnStretch(1, 0)
-        grid.setColumnStretch(2, 1)
+            row_layout.set_widget(f"{side}_status", label)
+            row_layout.set_widget(f"{side}_title", title)
+        row_layout.set_widget("center", cluster)
+        self._apply_title_style()
         return row
 
     def _build_cluster_row(self, filter_frame=None) -> QWidget:
@@ -775,14 +792,13 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         )
         self.swap_pane_button.setFixedSize(uniform_w, uniform_h)
         self.swap_pane_button.clicked.connect(lambda checked=False: self._swap_panes())
-        # One row tall like the rest of the group; on two lines only if
-        # "2-way Sync" doesn't fit the button's width.
+        # One row tall like the rest of the group, always (the group keeps
+        # its four rows); just "Sync" if "2-way Sync" doesn't fit.
         self.sync_button = QPushButton()
         self.sync_button.setStyleSheet(_bevel_button_stylesheet(*self._main_button_color_for("sync")))
-        sync_text = fitting_button_text(self.sync_button, uniform_w, "2-way Sync", "")
-        self.sync_button.setText(sync_text or "2-way\nSync")
+        self.sync_button.setText(fitting_button_text(self.sync_button, uniform_w, "2-way Sync", "Sync"))
         self.sync_button.setToolTip(self._SYNC_TOOLTIP)
-        self.sync_button.setFixedSize(uniform_w, uniform_h if sync_text else uniform_h * 2)
+        self.sync_button.setFixedSize(uniform_w, uniform_h)
         self.sync_button.clicked.connect(lambda checked=False: self._sync_panes())
         # Unhide both (HideOpsMixin): shows every item Hide selected hid, in
         # both panes (File Filter results stay filtered). Greyed out while
@@ -1145,34 +1161,71 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         weight = "font-weight:bold;" if self._title_numeric_bold else "font-weight:normal;"
         return f'<span style="color:{self._title_numeric_color};{weight}">{value}</span>'
 
-    def _title_text_stylesheet(self) -> str:
-        """Stylesheet of the title labels above the file lists and the
-        Statistics Views (Misc Colors -> "Title text" and its Bold box);
+    # The overview count labels: "Total: N items (size)" and "Free: size"
+    # above each File List View, "Files: X - Folders: Y" in each Statistics
+    # View's title line.
+    _OVERVIEW_LABELS = ("total_items_label", "free_space_label", "tl_totals_label")
+    # The titles: "File List View" (row above the panes), "Statistics View".
+    _TITLE_LABELS = ("flv_title_label", "tl_title_label")
+
+    def _overview_text_stylesheet(self) -> str:
+        """Stylesheet of the overview count labels (Title and overview
+        counts -> Title Colors -> "Overview count text" and its Bold box);
         the figures in them carry their own color/weight (_numeric_span)."""
         weight = "bold" if self._title_text_bold else "normal"
         color = f" color: {self._title_text_color};" if self._title_text_color else ""
         return f"font-weight: {weight};{color}"
 
-    def _apply_title_text_style(self):
-        """Re-applies _title_text_stylesheet to every title label, both
-        panes."""
-        sheet = self._title_text_stylesheet()
+    def _title_label_stylesheet(self) -> str:
+        """Stylesheet of the titles (Title Colors -> "Titles" and its Bold
+        box)."""
+        weight = "bold" if self._title_label_bold else "normal"
+        color = f" color: {self._title_label_color};" if self._title_label_color else ""
+        return f"font-weight: {weight};{color}"
+
+    @staticmethod
+    def _set_label_point_size(label, point_size):
+        """`label`'s font at `point_size` (None: the application's)."""
+        font = QFont(label.font())
+        size = point_size or QApplication.font().pointSize()
+        if size > 0 and font.pointSize() != size:
+            font.setPointSize(int(size))
+            label.setFont(font)
+
+    def _apply_title_style(self):
+        """Re-applies the title and overview count look -- colors, Bold and
+        font sizes (Settings -> Global Settings -> Title and overview
+        counts) -- to every such label, both panes, then re-lays out the
+        overview counts (their wrapping depends on the font)."""
+        overview_sheet = self._overview_text_stylesheet()
+        title_sheet = self._title_label_stylesheet()
         for pane in (getattr(self, "left", None), getattr(self, "right", None)):
             if pane is None:
                 continue
-            for attr in ("total_items_label", "free_space_label", "tl_totals_label",
-                         "tl_title_label", "dup_title_label"):
-                label = getattr(pane, attr, None)
-                if label is None:
-                    continue
-                # The big "Duplicate Finder" heading keeps its own bold font.
-                wanted = (f"color: {self._title_text_color};" if self._title_text_color else "") \
-                    if attr == "dup_title_label" else sheet
+            for attrs, sheet, size in ((self._OVERVIEW_LABELS, overview_sheet, self._overview_font_pt),
+                                       (self._TITLE_LABELS, title_sheet, self._title_font_pt)):
+                for attr in attrs:
+                    label = getattr(pane, attr, None)
+                    if label is None:
+                        continue
+                    try:
+                        if label.styleSheet() != sheet:
+                            label.setStyleSheet(sheet)
+                        self._set_label_point_size(label, size)
+                    except RuntimeError:
+                        pass  # from before a UI rebuild
+            # The big "Duplicate Finder" heading keeps its own bold font,
+            # in the Titles color.
+            label = getattr(pane, "dup_title_label", None)
+            if label is not None:
+                wanted = f"color: {self._title_label_color};" if self._title_label_color else ""
                 try:
                     if label.styleSheet() != wanted:
                         label.setStyleSheet(wanted)
                 except RuntimeError:
-                    pass  # from before a UI rebuild
+                    pass
+        if hasattr(self, "_render_toolbar_labels"):
+            self._render_toolbar_labels()
 
     def _status_line_style(self, has_selection: bool) -> str:
         """Stylesheet for a pane's status-line summary label (see
@@ -1289,7 +1342,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         return _mode_button_stylesheet(bg, fg, pressed_bg, pressed_fg)
 
     def _fit_range_stylesheet(self, enabled: bool) -> str:
-        """Stylesheet for a Statistics view's Fit Range button, in its
+        """Stylesheet for a Statistics View's Fit Range button, in its
         own color (Statistics View -> Buttons -> "Fit Range"). It sits
         disabled for as long as Auto Range is on; the disabled look is
         _bevel_button_stylesheet's own :disabled rule (the same one the
@@ -1436,7 +1489,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         return self._view_button_w
 
     def _stats_across_button_size(self, kind: str = "copy") -> tuple[int, int]:
-        """Fixed size for the Statistics view's Copy--> / Move--> buttons
+        """Fixed size for the Statistics View's Copy--> / Move--> buttons
         -- computed from each action's own actual labels (`kind` is
         "copy" or "move"), unlike _uniform_button_size's, which is sized
         for the Select group's much longer "Diff Folders"/"Select All"
@@ -1986,7 +2039,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         self.symmetrical_buttons_cb.setToolTip(
             "When on, the right pane's Select/Clipboard groups and surrounding buttons "
             "mirror the left pane's around the vertical center, and the right pane's "
-            "Statistics view title line mirrors too (title right-aligned, Files/Folders "
+            "Statistics View title line mirrors too (title right-aligned, Files/Folders "
             "swapped). When off, the right pane uses the same left-to-right order as the "
             "left pane instead. Disabled with Compare folders off, since there's no right pane "
             "to mirror against."
@@ -2129,7 +2182,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         # survives a rebuild.
         self.invert_statistics_zoom_cb = QCheckBox("Invert scrollwheel zoom direction", group)
         self.invert_statistics_zoom_cb.setToolTip(
-            "Reverses which way the mouse wheel zooms the Statistics view: scroll "
+            "Reverses which way the mouse wheel zooms the Statistics View: scroll "
             "up to zoom out and down to zoom in, instead of the default. Only "
             "affects zooming there -- see \"Unnatural scrolling\" for scrolling "
             "lists and everything else."

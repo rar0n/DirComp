@@ -349,7 +349,7 @@ class TimelineOpsMixin:
                 self._refresh_pane_timeline(pane)
 
     def _on_timeline_mode_changed(self, pane: DirectoryPane, folder_mode: bool):
-        """Files/Folders toggle next to the Statistics view title (see
+        """Files/Folders toggle next to the Statistics View title (see
         _build_directory_widgets): switches what pane.tl_folder_mode
         means for every other Timeline-related method
         (_pane_timeline_records, _sync_timeline_selection, ...) and

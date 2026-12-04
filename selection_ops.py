@@ -664,15 +664,16 @@ class SelectionMixin:
                 (f"({size_text})", f"({self._numeric_span(size_text)})"),
             ]
             # "- N hidden": what the list doesn't show right now (Hide
-            # selected, and with Recursive Folder Selections off the contents
-            # of collapsed folders). One atom, so it wraps onto a line of
-            # its own as a whole. In the Hide selected highlight color while
-            # the pane has hidden items, otherwise like the other figures.
+            # selected, the File Filter, and with Recursive Folder Selections
+            # off the contents of collapsed folders). One atom, so it wraps
+            # onto a line of its own as a whole. In the Hidden count color
+            # while the pane has hidden items or a File Filter is applied,
+            # otherwise like the other figures.
             hidden = self._hidden_item_count(pane, total_count)
             pane._total_has_hidden = bool(hidden)
             if hidden:
                 plain = f"\u2013{nbsp}{hidden}{nbsp}hidden"
-                if self._pane_hiding(pane):
+                if self._pane_hiding(pane) or getattr(self, "_filter_applied_active", False):
                     color = self._hidden_count_color
                     html = f'<span style="color:{color};">{plain}</span>'
                 else:
@@ -810,13 +811,7 @@ class SelectionMixin:
                 space = metrics.horizontalAdvance(" ")
                 total_w = [metrics.horizontalAdvance(plain) for plain, _html in total_atoms]
                 free_w = [metrics.horizontalAdvance(plain) for plain, _html in free_atoms]
-                buttons = (
-                    pane.up_button, pane.select_button, pane.save_snapshot_button,
-                    pane.pane_refresh_button, pane.hash_button,
-                )
-                fixed = sum(b.sizeHint().width() for b in buttons) + 3 * 6 + 8
-                spacing = pane._toolbar_layout.spacing() if getattr(pane, "_toolbar_layout", None) else 6
-                fixed += 3 * max(0, spacing - 6)
+                fixed = self._toolbar_fixed_width(pane)
                 avail = self._shared_width_for(pane, pane.tree)
                 longest = max(len(total_atoms), len(free_atoms), 1)
                 needed = longest
@@ -854,6 +849,34 @@ class SelectionMixin:
                         label.setMinimumHeight(height)
         except (RuntimeError, AttributeError):
             pass  # widgets from before a UI rebuild, or not built yet
+
+    @staticmethod
+    def _toolbar_fixed_width(pane) -> int:
+        """Width the toolbar row above a file list needs besides the Total
+        and Free labels: every other shown widget's width (buttons, and the
+        Duplicate Finder's list-mode buttons), the gaps between all its
+        items (stretches included, as QBoxLayout spaces them too) and its
+        margins -- measured from the row itself, so a bigger overview
+        font wraps in time instead of being cut off."""
+        layout = getattr(pane, "_toolbar_layout", None)
+        if layout is None:
+            return 0
+        labels = (pane.total_items_label, pane.free_space_label)
+        spacing = layout.spacing()
+        if spacing < 0:
+            spacing = 6
+        width = 0
+        items = 0
+        for i in range(layout.count()):
+            item = layout.itemAt(i)
+            widget = item.widget()
+            if widget is not None and widget.isHidden():
+                continue
+            items += 1
+            if widget is not None and widget not in labels:
+                width += max(widget.sizeHint().width(), widget.minimumWidth())
+        margins = layout.contentsMargins()
+        return width + spacing * max(0, items - 1) + margins.left() + margins.right() + 2
 
     def _total_atoms_split(self, widths: list, lines: int, space: int, hidden_atom: bool):
         """_type_count_split for the "Total:" label: with a "- N hidden"

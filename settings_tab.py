@@ -803,18 +803,8 @@ class SettingsTabMixin:
             ("Busy Bar",
              lambda: self._progress_bar_colors["busy"], None,
              lambda hexc: self._on_progress_bar_color_changed("busy", hexc), None),
-            # Title Numeric moved here from File List View Colors: it colors
-            # the numbers in titles all over the Main tab (item counts, sizes,
-            # the "Free:" figure), not just the file lists. Its Bg cell holds
-            # the Bold checkbox instead of a swatch -- built specially below.
-            # Title text: the words of the titles above the file lists and
-            # the Statistics Views; its Bg cell holds a Bold checkbox too.
-            ("Title text", None, None, None, None),
-            ("Numeric titles", None, None, None, None),
-            # The title line's "- N hidden" while Hide selected is in effect.
-            ("Hidden count (Hide selected)",
-             lambda: self._hidden_count_color, None,
-             self._on_hidden_count_color_changed, None),
+            # (Title text / Numeric titles / Hidden count moved to Title and
+            # overview counts -> Title Colors.)
             # The two colors of each pane's status-line summary at the bottom
             # of the Main tab (see SelectionMixin.update_selection_count) --
             # Fg only. Unselected shows the GUI's own text color until one is
@@ -845,91 +835,36 @@ class SettingsTabMixin:
 
         for i, (label, get_fg, get_bg, on_fg, on_bg) in enumerate(_DEFAULT_COLOR_ROWS):
             default_colors_table.setItem(i, 0, self._table_item(label))
-            if label == "Title text":
-                default_colors_table.setCellWidget(
-                    i, 1,
-                    self._center_in_cell(self._make_color_swatch(
-                        lambda: self._title_text_color or self._effective_gui_colors(self._theme)[0],
-                        self._on_title_text_color_changed,
-                    )),
-                )
-                title_text_bold_cb = QCheckBox("B")
-                title_text_bold_cb.setStyleSheet("font-weight: bold;")
-                title_text_bold_cb.setToolTip(
-                    "Show the title text above the file lists and the Statistics Views "
-                    "in bold (the numbers have their own Bold option, in Numeric titles).")
-                title_text_bold_cb.setChecked(self._title_text_bold)
-                title_text_bold_cb.toggled.connect(self._on_title_text_bold_changed)
-                self.title_text_bold_cb = title_text_bold_cb
-                default_colors_table.setCellWidget(i, 2, self._center_in_cell(title_text_bold_cb))
-                continue
-            if label == "Numeric titles":
-                default_colors_table.setCellWidget(
-                    i, 1,
-                    self._center_in_cell(self._make_color_swatch(
-                        lambda: self._title_numeric_color, self._on_title_numeric_color_changed,
-                    )),
-                )
-                # Just "B" (in bold): the Bg column is only as wide as a swatch.
-                title_numeric_bold_cb = QCheckBox("B")
-                title_numeric_bold_cb.setStyleSheet("font-weight: bold;")
-                title_numeric_bold_cb.setToolTip(
-                    "Show the numeric values in the titles (item counts, sizes, "
-                    "file and folder totals, free space) in bold. When off, they're "
-                    "shown in normal weight."
-                )
-                title_numeric_bold_cb.setChecked(self._title_numeric_bold)
-                title_numeric_bold_cb.toggled.connect(self._on_title_numeric_bold_changed)
-                self.title_numeric_bold_cb = title_numeric_bold_cb
-                default_colors_table.setCellWidget(i, 2, self._center_in_cell(title_numeric_bold_cb))
-                continue
             default_colors_table.setCellWidget(i, 1, self._center_in_cell(self._make_color_swatch(get_fg, on_fg)))
             if on_bg is not None:
                 default_colors_table.setCellWidget(
                     i, 2, self._center_in_cell(self._make_color_swatch(get_bg, on_bg))
                 )
-        default_colors_table.item(0, 0).setToolTip(
-            "Text and background color of the whole GUI, for the current theme "
-            "(the file lists' and text fields' background follows the Bg)."
-        )
-        default_colors_table.item(3, 0).setToolTip(
-            "Color of the words in the titles above the file lists and the Statistics "
-            "Views (\"Total:\", \"items\", \"Free:\", \"Files:\", \"Statistics view\" ...), "
-            "everything but the numbers and their units. Follows the GUI text color until "
-            "you pick one. The Bold option is in the Bg column."
-        )
-        default_colors_table.item(5, 0).setToolTip(
-            "Color of the \"- N hidden\" count in the title above a file list while "
-            "\"Hide selected\" has hidden items in that pane (otherwise the number uses "
-            "Numeric titles)."
-        )
-        default_colors_table.item(4, 0).setToolTip(
-            "Color of the numbers in the titles (item counts, sizes, file and "
-            "folder totals, free space). The Bold option is in the Bg column."
-        )
-        default_colors_table.item(6, 0).setToolTip(
-            "Text color of each pane's status line at the bottom of the window "
-            "while something is selected (\"N selected, X files, Y folders, size\")."
-        )
-        default_colors_table.item(7, 0).setToolTip(
-            "Text color of that status line while nothing is selected, and of "
-            "the operation messages shown there. Follows the GUI text color "
-            "until you pick one."
-        )
-        default_colors_table.item(8, 0).setToolTip(
-            "Text color of a warning in a pane's status line, e.g. when a loaded snapshot "
-            "cannot be compared by hash and the comparison falls back to name, size and date."
-        )
-        default_colors_table.item(9, 0).setToolTip(
-            "Text color of live-folder entries in each pane's folder-history drop-down."
-        )
-        default_colors_table.item(10, 0).setToolTip(
-            "Text color of folder-snapshot (.fss) entries in each pane's folder-history drop-down."
-        )
-        default_colors_table.item(11, 0).setToolTip(
-            "Color of the edge around the Main tab's button groups (Select, File Op, "
-            "Clipboard, Both Panes, Quick Options, Global File Filter)."
-        )
+        _default_color_tips = {
+            "GUI": "Text and background color of the whole GUI, for the current theme "
+                   "(the file lists' and text fields' background follows the Bg).",
+            "Status line Selected info":
+                "Text color of each pane's status line at the bottom of the window "
+                "while something is selected (\"N selected, X files, Y folders, size\").",
+            "Status line Unselected":
+                "Text color of that status line while nothing is selected, and of "
+                "the operation messages shown there. Follows the GUI text color "
+                "until you pick one.",
+            "Status line warning":
+                "Text color of a warning in a pane's status line, e.g. when a loaded snapshot "
+                "cannot be compared by hash and the comparison falls back to name, size and date.",
+            "History: live folder":
+                "Text color of live-folder entries in each pane's folder-history drop-down.",
+            "History: snapshot file":
+                "Text color of folder-snapshot (.fss) entries in each pane's folder-history drop-down.",
+            "Group border":
+                "Color of the edge around the Main tab's button groups (Select, File Op, "
+                "Clipboard, Both Panes, Quick Options, Global File Filter).",
+        }
+        for i, row in enumerate(_DEFAULT_COLOR_ROWS):
+            tip = _default_color_tips.get(row[0])
+            if tip:
+                default_colors_table.item(i, 0).setToolTip(tip)
         # (Default Folder/Default File and Scrollbar used to be rows here --
         # they moved to File List View -> File List View Colors below,
         # since they only color the file lists. Title Numeric started in
@@ -963,6 +898,8 @@ class SettingsTabMixin:
             self._l2_block("File Filter List", self._build_file_filter_group(), "third")
         )
         global_settings_flow.addWidget(self._l2_block("Misc Colors", default_colors_group, "third"))
+        global_settings_flow.addWidget(
+            self._l2_block("Title and overview counts", self._build_title_settings_group(), "half"))
 
         # ---- Misc Buttons (Level 2 of Global Settings, after Misc Colors):
         # colors of the Main tab's mode switch (Duplicate finder / Compare
@@ -982,10 +919,6 @@ class SettingsTabMixin:
             ("filter_clear", "File Filter: Clear"),
             ("filter_clear_active", "File Filter: Clear (active)"),
             ("filter_apply", "File Filter: Apply"),
-            ("unhide_all", "Unhide both"),
-            ("unhide_all_active", "Unhide both (items hidden)"),
-            ("show_all", "Show all"),
-            ("show_all_active", "Show all (filtering active)"),
             ("refresh", "Refresh (global)"),
             ("cancel", "Cancel"),
         ], custom={
@@ -1002,15 +935,6 @@ class SettingsTabMixin:
                       "they are enabled; disabled they fade toward the window color).",
             "filter_clear_active": "The Global File Filter's Clear button while a filter "
                                    "is active (the file lists are incomplete).",
-            "unhide_all": "The Both Panes group's Unhide both button, while "
-                          "nothing is hidden (it is greyed out then).",
-            "unhide_all_active": "Unhide both while \"Hide selected\" has hidden items in "
-                                 "either pane.",
-            "show_all": "The Both Panes group's Show all button, while nothing is "
-                        "filtered (it is greyed out then).",
-            "show_all_active": "Show all while anything is filtered: hidden items, a File "
-                               "Filter, or Recursive Folder Selections / Expand To "
-                               "Selection off.",
         })
         global_settings_flow.addWidget(self._l2_block("Misc Buttons", misc_buttons_group, "third"))
 
@@ -2006,8 +1930,8 @@ class SettingsTabMixin:
         self.file_list_ratio_spin.setValue(self._file_list_ratio)
         self.file_list_ratio_spin.setToolTip(
             "Fraction of each pane's vertical space the File List view gets; the "
-            "rest goes to the Statistics view below it. 0.75 means the File List "
-            "gets 3/4 of the height and Statistics view gets 1/4. Same as dragging "
+            "rest goes to the Statistics View below it. 0.75 means the File List "
+            "gets 3/4 of the height and Statistics View gets 1/4. Same as dragging "
             "the handle between the two views on the Main tab -- either one "
             "updates the other, and both panes stay in sync."
         )
@@ -2085,7 +2009,7 @@ class SettingsTabMixin:
         self.common_font_size_spin.setRange(6, 24)
         self.common_font_size_spin.setValue(DEFAULT_LABEL_FONT_PT)
         self.common_font_size_spin.setToolTip(
-            "Point size for both panes' Statistics view text -- the "
+            "Point size for both panes' Statistics View text -- the "
             "angled date/size labels along the bottom, the vertical-"
             "axis counts, and the upper-left hover/selection readout."
         )
@@ -2118,7 +2042,7 @@ class SettingsTabMixin:
         self.common_tick_angle_spin.setValue(TICK_LABEL_ANGLE_DEG)
         self.common_tick_angle_spin.setToolTip(
             "How far down-right the angled date/size labels along the "
-            "bottom of both panes' Statistics views are rotated from "
+            "bottom of both panes' Statistics Views are rotated from "
             "their tick mark. A shallower angle also needs less room "
             "below the chart -- see TimelineWidget._recompute_bottom_margin."
         )
@@ -2169,7 +2093,7 @@ class SettingsTabMixin:
             "Time axis with Nice bins on: leaves the parts of the x-axis labels that are \n"
             "larger than the bin size out of the labels (the year from month bins, \n"
             "year-month from day bins, the date from hour bins, ...) and shows them \n"
-            "once in the Statistics view's upper-left corner instead, next to the bin \n"
+            "once in the Statistics View's upper-left corner instead, next to the bin \n"
             "size, e.g. \"Bin: 1 hour   Chart: 2024-03-22 - 23\".\n"
             "Filesize labels are never changed."
         )
@@ -2228,7 +2152,7 @@ class SettingsTabMixin:
             self.log_base_combo.addItem(label, key)
         self.log_base_combo.setCurrentIndex(max(0, self.log_base_combo.findData(self._log_base)))
         self.log_base_combo.setToolTip(
-            "Base of every logarithmic axis in both panes' Statistics views:\n"
+            "Base of every logarithmic axis in both panes' Statistics Views:\n"
             "- Log size axis: one bin per power of the base (base 10: 10 B, 100 B, \n"
             "  1 kB, ...; base 2: 2 B, 4 B, 8 B, ...; base e: 3 B, 7 B, 20 B, ...), \n"
             "  and the sub-bins you get when zooming in step by the same powers.\n"
@@ -2261,10 +2185,10 @@ class SettingsTabMixin:
         self.mirror_statistics_buttons_cb = QCheckBox("Include footer buttons/options in Symmetrical (ish) GUI")
         self.mirror_statistics_buttons_cb.setToolTip(
             "Only while the main Symmetrical (ish) GUI setting is also on: mirror the right "
-            "pane's Statistics view footer -- the buttons/options row(s) below the "
+            "pane's Statistics View footer -- the buttons/options row(s) below the "
             "chart -- and its hover/selection text, horizontally -- same left/right "
             "mirroring Symmetrical (ish) GUI already applies to the Select/Clipboard/File Op "
-            "groups. The Statistics view's own title line (above the chart) mirrors "
+            "groups. The Statistics View's own title line (above the chart) mirrors "
             "whenever Symmetrical (ish) GUI is on, regardless of this setting. The axis and "
             "bins themselves are never mirrored, on either pane."
         )
@@ -2603,10 +2527,24 @@ class SettingsTabMixin:
             [("rename", "Rename"), ("new_folder", "New Folder"), ("delete", "Delete")]
         )
 
-        # Both Panes Buttons: the central Both Panes group's Swap and Sync
+        # Both Panes Buttons: the central Both Panes group's buttons
         # (moved here from Misc Buttons).
+        # Unhide both / Show all moved here from Misc Buttons too.
         both_panes_colors_group = self._main_button_color_table(
-            [("swap_pane", "Swap"), ("sync", "Sync")]
+            [("sync", "2-way Sync"), ("swap_pane", "Swap"),
+             ("unhide_all", "Unhide both"), ("unhide_all_active", "Unhide both (items hidden)"),
+             ("show_all", "Show all"), ("show_all_active", "Show all (filtering active)")],
+            tooltips={
+                "unhide_all": "The Both Panes group's Unhide both button, while "
+                              "nothing is hidden (it is greyed out then).",
+                "unhide_all_active": "Unhide both while \"Hide selected\" has hidden items in "
+                                     "either pane.",
+                "show_all": "The Both Panes group's Show all button, while nothing is "
+                            "filtered (it is greyed out then).",
+                "show_all_active": "Show all while anything is filtered: hidden items, a File "
+                                   "Filter, or Recursive Folder Selections / Expand To "
+                                   "Selection off.",
+            },
         )
 
         # "Panel Button Colors" is one section whose frame holds the
@@ -2679,6 +2617,103 @@ class SettingsTabMixin:
         tab_layout.addLayout(save_load_row)
         tab_layout.addWidget(self.settings_status_label)
         return tab_container
+
+    def _build_title_settings_group(self) -> QGroupBox:
+        """Global Settings -> "Title and overview counts": font sizes of the
+        titles ("File List View" above each pane, "Statistics View") and of
+        the overview counts ("Total: N items (size)", "Free:", "Files: X -
+        Folders: Y"), and the Title Colors table. All per theme."""
+        group = QGroupBox("")
+        outer = QVBoxLayout(group)
+        default_pt = self._default_flv_font_pt()
+        # Own two-row grid (not the tab-wide _aligned_option_rows): these
+        # labels are longer than the rest, and line up with each other.
+        sizes_grid = QGridLayout()
+        sizes_grid.setColumnStretch(3, 1)
+        for row_index, (attr, label_attr, text, tip, handler) in enumerate((
+            ("title_font_size_spin", "title_font_size_label", "Title font size:",
+             "Point size of the titles: \"File List View\" above each pane and "
+             "\"Statistics View\" above each Statistics View. The default is the "
+             "application's own font size.",
+             self._on_title_font_size_changed),
+            ("overview_font_size_spin", "overview_font_size_label", "Overview count font size:",
+             "Point size of the overview counts: \"Total: N items (size)\" and "
+             "\"Free:\" above each File List View, and \"Files: X - Folders: Y\" in "
+             "each Statistics View's title line. The default is the application's own "
+             "font size.",
+             self._on_overview_font_size_changed),
+        )):
+            label = QLabel(text)
+            spin = SliderSpinBox()
+            spin.setRange(6, 32)
+            spin.setValue(default_pt)
+            spin.setToolTip(tip)
+            label.setToolTip(tip)
+            spin.valueChanged.connect(handler)
+            setattr(self, attr, spin)
+            setattr(self, label_attr, label)
+            label.setMinimumWidth(label.sizeHint().width())
+            sizes_grid.addWidget(label, row_index, 0, Qt.AlignVCenter)
+            sizes_grid.addWidget(spin, row_index, 1, Qt.AlignVCenter)
+            sizes_grid.addWidget(SpinSlider(spin, live=False), row_index, 2, Qt.AlignVCenter)
+        outer.addLayout(sizes_grid)
+        self._title_font_pt = self.title_font_size_spin.value()
+        self._overview_font_pt = self.overview_font_size_spin.value()
+        # The labels live on the Main tab (rebuilt alone by the mode switch).
+        self._wire_to_main_tab(self._apply_title_style)
+
+        table = QTableWidget(4, 3)
+        self._style_table_widget(table, ["Item", "Fg", "Bg"])
+
+        def bold_box(attr, checked, handler, tip):
+            cb = QCheckBox("B")
+            cb.setStyleSheet("font-weight: bold;")
+            cb.setToolTip(tip)
+            cb.setChecked(checked)
+            cb.toggled.connect(handler)
+            setattr(self, attr, cb)
+            return self._center_in_cell(cb)
+
+        gui_fg = lambda: self._effective_gui_colors(self._theme)[0]
+        rows = [
+            ("Titles",
+             "Color of the titles: \"File List View\" above each pane, \"Statistics View\" "
+             "and the Duplicate Finder heading. Follows the GUI text color until you pick "
+             "one. The Bold option is in the Bg column.",
+             lambda: self._title_label_color or gui_fg(), self._on_title_label_color_changed,
+             bold_box("title_label_bold_cb", self._title_label_bold, self._on_title_label_bold_changed,
+                      "Show the titles in bold.")),
+            ("Overview count text",
+             "Color of the words in the overview counts (\"Total:\", \"items\", \"Free:\", "
+             "\"Files:\", ...) -- everything but the numbers and their units. Follows the GUI "
+             "text color until you pick one. The Bold option is in the Bg column.",
+             lambda: self._title_text_color or gui_fg(), self._on_title_text_color_changed,
+             bold_box("title_text_bold_cb", self._title_text_bold, self._on_title_text_bold_changed,
+                      "Show the words of the overview counts in bold (the numbers have their "
+                      "own Bold option, in Overview count numbers).")),
+            ("Overview count numbers",
+             "Color of the numbers in the overview counts (item counts, sizes, file and "
+             "folder totals, free space). The Bold option is in the Bg column.",
+             lambda: self._title_numeric_color, self._on_title_numeric_color_changed,
+             bold_box("title_numeric_bold_cb", self._title_numeric_bold, self._on_title_numeric_bold_changed,
+                      "Show the numbers in the overview counts in bold. When off, they're "
+                      "shown in normal weight.")),
+            ("Hidden count",
+             "Color of the \"- N hidden\" count above a file list while \"Hide selected\" "
+             "has hidden items in that pane or a File Filter is applied (otherwise it uses "
+             "Overview count numbers).",
+             lambda: self._hidden_count_color, self._on_hidden_count_color_changed, None),
+        ]
+        for i, (label, tip, get_fg, on_fg, bg_widget) in enumerate(rows):
+            item = self._table_item(label)
+            item.setToolTip(tip)
+            table.setItem(i, 0, item)
+            table.setCellWidget(i, 1, self._center_in_cell(self._make_color_swatch(get_fg, on_fg)))
+            if bg_widget is not None:
+                table.setCellWidget(i, 2, bg_widget)
+        self._size_table_to_contents(table)
+        outer.addWidget(self._settings_subsubsection("Title Colors", table))
+        return group
 
     def _build_context_menu_group(self) -> QGroupBox:
         """Global Settings -> Context Menu: "Copy File List formatting",

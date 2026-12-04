@@ -314,7 +314,7 @@ class ComparisonCopyMixin:
         spin.setRange(primary.minimum(), primary.maximum())
         spin.setValue(primary.value())
         spin.setToolTip(
-            "Target number of bins across the Statistics views (same setting "
+            "Target number of bins across the Statistics Views (same setting "
             "as Settings > Statistics View > Bin count).")
 
         def to_primary(value, primary=primary):

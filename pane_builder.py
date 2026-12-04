@@ -414,8 +414,8 @@ class PaneBuilderMixin:
             title_font.setBold(True)
             title.setFont(title_font)
             title.setAlignment(Qt.AlignCenter)
-            if self._title_text_color:
-                title.setStyleSheet(f"color: {self._title_text_color};")
+            if self._title_label_color:
+                title.setStyleSheet(f"color: {self._title_label_color};")
             title.setFixedHeight(entry.sizeHint().height())
             file_list_layout.insertWidget(0, title)
             for widget in (snapshot_info_label, entry):
@@ -423,7 +423,8 @@ class PaneBuilderMixin:
             pane.dup_title_label = title
 
         free_space_label = QLabel("")
-        free_space_label.setStyleSheet(self._title_text_stylesheet())
+        free_space_label.setStyleSheet(self._overview_text_stylesheet())
+        self._set_label_point_size(free_space_label, self._overview_font_pt)
         # Rich text so the size figure can carry the Title Numeric color
         # (see ListingMixin._update_free_space_label), same as the
         # "Total:" label next to it.
@@ -440,7 +441,8 @@ class PaneBuilderMixin:
         # instead (via _numeric_span), leaving this initial "0" plain
         # until the first real count comes in.
         total_items_label = QLabel("Total: 0 items")
-        total_items_label.setStyleSheet(self._title_text_stylesheet())
+        total_items_label.setStyleSheet(self._overview_text_stylesheet())
+        self._set_label_point_size(total_items_label, self._overview_font_pt)
         total_items_label.setTextFormat(Qt.TextFormat.RichText)
         pane.total_items_label = total_items_label
         pane._total_atoms = [("Total:", "Total:"), ("0\u00a0items", "0\u00a0items")]
@@ -596,8 +598,9 @@ class PaneBuilderMixin:
         pane._stats_title_boxes = (title_left_box, title_right_box)
         pane._stats_title_box_layouts = (title_left, title_right)
 
-        timeline_title_label = QLabel("Statistics view")
-        timeline_title_label.setStyleSheet(self._title_text_stylesheet())
+        timeline_title_label = QLabel("Statistics View")
+        timeline_title_label.setStyleSheet(self._title_label_stylesheet())
+        self._set_label_point_size(timeline_title_label, self._title_font_pt)
         pane.tl_title_label = timeline_title_label
         title_left.addWidget(timeline_title_label)
         title_left.addSpacing(10)
@@ -658,7 +661,8 @@ class PaneBuilderMixin:
         title_left.addStretch(1)
 
         timeline_totals_label = QLabel("")
-        timeline_totals_label.setStyleSheet(self._title_text_stylesheet())
+        timeline_totals_label.setStyleSheet(self._overview_text_stylesheet())
+        self._set_label_point_size(timeline_totals_label, self._overview_font_pt)
         timeline_totals_label.setTextFormat(Qt.TextFormat.RichText)
         timeline_totals_label.setAlignment(Qt.AlignHCenter | Qt.AlignVCenter)
         pane.tl_totals_label = timeline_totals_label

@@ -28,6 +28,7 @@ from PySide6.QtWidgets import (
     QAbstractSpinBox, QApplication, QAbstractItemView, QComboBox, QPushButton, QScrollBar, QStyle, QProxyStyle,
     QStyledItemDelegate, QStyleOptionViewItem, QStyleOptionSlider, QStylePainter, QToolTip, QWidget,
     QDoubleSpinBox, QHBoxLayout, QLabel, QLayout, QSizePolicy, QSlider, QSpinBox, QToolButton, QVBoxLayout,
+    QWidgetItem,
 )
 
 import os
@@ -2509,6 +2510,109 @@ class WidthMatchedComboBox(QComboBox):
         view = self.view()
         view.setMinimumWidth(max(self.width(), view.sizeHintForColumn(0) + 24))
         super().showPopup()
+
+
+class PaneTitleRowLayout(QLayout):
+    """The Main tab's row above both panes: the mode switch (`center`)
+    centered in the row, each pane's title centered over its own pane
+    (the panes split the row's width like EqualSplitLayout with `pane_gap`
+    between them), and each pane's upper status line from its start
+    position up to just before that pane's title -- the left one from the
+    left edge (inside the margins), the right one from just right of the
+    mode switch -- eliding whatever doesn't fit. A title that would run
+    into the mode switch is moved outward, away from it."""
+
+    def __init__(self, parent, pane_gap: int, spacing: int = 6):
+        super().__init__(parent)
+        self._gap = pane_gap
+        self._spacing = spacing
+        self._slots = {}  # name -> QWidgetItem
+        self._order = []
+
+    def set_widget(self, name: str, widget):
+        """name: "left_status", "left_title", "center", "right_title" or
+        "right_status"."""
+        self.addChildWidget(widget)
+        item = QWidgetItem(widget)
+        self._slots[name] = item
+        self._order.append(item)
+        self.invalidate()
+
+    def addItem(self, item):
+        self._order.append(item)
+        self.invalidate()
+
+    def count(self):
+        return len(self._order)
+
+    def itemAt(self, index):
+        return self._order[index] if 0 <= index < len(self._order) else None
+
+    def takeAt(self, index):
+        if 0 <= index < len(self._order):
+            item = self._order.pop(index)
+            for name, slot in list(self._slots.items()):
+                if slot is item:
+                    del self._slots[name]
+            self.invalidate()
+            return item
+        return None
+
+    def expandingDirections(self):
+        return Qt.Horizontal
+
+    def _hint(self, name) -> QSize:
+        item = self._slots.get(name)
+        if item is None or item.isEmpty():
+            return QSize(0, 0)
+        return item.sizeHint()
+
+    def sizeHint(self):
+        names = ("left_title", "center", "right_title")
+        width = sum(self._hint(n).width() for n in names) + 4 * self._spacing
+        height = max([self._hint(n).height() for n in self._slots] or [0])
+        m = self.contentsMargins()
+        return QSize(width + m.left() + m.right(), height + m.top() + m.bottom())
+
+    def minimumSize(self):
+        return self.sizeHint()
+
+    def setGeometry(self, rect):
+        super().setGeometry(rect)
+        m = self.contentsMargins()
+        inner = rect.adjusted(m.left(), m.top(), -m.right(), -m.bottom())
+        height = inner.height()
+
+        def place(name, x, width):
+            item = self._slots.get(name)
+            if item is None or item.isEmpty():
+                return
+            h = min(height, item.sizeHint().height())
+            y = inner.y() + (height - h) // 2
+            item.setGeometry(QRect(int(x), y, max(0, int(width)), h))
+
+        sp = self._spacing
+        center = self._hint("center")
+        cx0 = rect.x() + (rect.width() - center.width()) // 2
+        place("center", cx0, center.width())
+        cx1 = cx0 + center.width()
+        quarter = (rect.width() - self._gap) / 4.0
+
+        left_w = self._hint("left_title").width()
+        lx = rect.x() + quarter - left_w / 2.0
+        lx = max(inner.x(), min(lx, cx0 - sp - left_w))
+        place("left_title", lx, left_w)
+
+        right_w = self._hint("right_title").width()
+        rx = rect.x() + rect.width() - quarter - right_w / 2.0
+        rx = min(inner.right() + 1 - right_w, max(rx, cx1 + sp))
+        place("right_title", rx, right_w)
+
+        left_end = (lx - sp) if left_w else (cx0 - sp)
+        place("left_status", inner.x(), left_end - inner.x())
+        right_start = cx1 + sp
+        right_end = (rx - sp) if right_w else (inner.right() + 1)
+        place("right_status", right_start, right_end - right_start)
 
 
 class EqualSplitLayout(QLayout):

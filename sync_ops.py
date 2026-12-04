@@ -44,8 +44,34 @@ from PySide6.QtWidgets import (QDialog, QHBoxLayout, QLabel, QMessageBox, QPlain
 from trash_compat import send2trash, SEND2TRASH_AVAILABLE
 
 _LR, _RL = "lr", "rl"
-_BANNER_RED = "#8B1A1A"  # the warning banners' background (and a too-small free-space cell)
+_BANNER_RED = "#8B1A1A"  # the warning banners' background
 _MAX_DETAIL_LINES = 400
+
+
+def _ignored_item_count(root, keeps=None, name_passes=None) -> int:
+    """Items under `root` (a snapshot tree) that Sync ignores because they
+    are hidden: hidden with Hide selected (`keeps(path)` False -- the item
+    and everything inside it), or files the File Filter (`name_passes`)
+    leaves out. Collapsed folders are not hidden: their contents count as
+    shown. The root itself is never counted."""
+    if root is None or (keeps is None and name_passes is None):
+        return 0
+    count = 0
+    stack = list((root.get("children") or {}).values())
+    while stack:
+        node = stack.pop()
+        if keeps is not None and not keeps(node["full_path"]):
+            inner = [node]
+            while inner:
+                n = inner.pop()
+                count += 1
+                inner.extend((n.get("children") or {}).values())
+            continue
+        if node["is_dir"]:
+            stack.extend((node.get("children") or {}).values())
+        elif name_passes is not None and not name_passes(node["name"]):
+            count += 1
+    return count
 
 
 def build_sync_plan(left_root, right_root, name_passes=None, left_keeps=None, right_keeps=None):
@@ -230,7 +256,7 @@ class FolderSyncMixin:
         finally:
             self._finish_transfer_progress()
 
-        if not self._sync_confirm(plan, left_dir, right_dir, name_filter):
+        if not self._sync_confirm(plan, left_dir, right_dir, name_filter, left_root, right_root):
             return
         self._sync_execute(plan)
 
@@ -259,7 +285,7 @@ class FolderSyncMixin:
         upd = [op for op in plan["ops"] if op["dir"] == direction and op["kind"] == "update"]
         return new, upd
 
-    def _sync_confirm(self, plan, left_dir, right_dir, name_filter) -> bool:
+    def _sync_confirm(self, plan, left_dir, right_dir, name_filter, left_root=None, right_root=None) -> bool:
         """The overview: True = Continue. Shows nothing to confirm (just a
         note) when there is nothing to copy."""
         fmt = self.format_size
@@ -279,8 +305,13 @@ class FolderSyncMixin:
             except OSError:
                 free = None
             short = free is not None and need > free
-            rows.append((title, f"{share:.0%} ({only} of {total})", len(new), len(upd), folders, fmt(need),
-                         (fmt(free) if free is not None else "unknown", short)))
+            src_root, src_pane = (left_root, self.left) if direction == _LR else (right_root, self.right)
+            hidden = _ignored_item_count(src_root, self._keep_predicate(src_pane),
+                                         name_filter.name_passes if name_filter.active else None)
+            rows.append({"title": title, "ratio": f"{share:.0%} ({only} of {total})", "mismatch": mismatch,
+                         "new": len(new), "newer": len(upd), "folders": folders, "hidden": hidden,
+                         "need": fmt(need), "free": fmt(free) if free is not None else "unknown",
+                         "free_known": free is not None, "short": short})
             if short:
                 problems.append(f"Not enough free space in {esc(dest_dir)}: needs {fmt(need)}, {fmt(free)} free.")
         trashed = sum(1 for op in plan["ops"] if op["kind"] == "update")
@@ -390,26 +421,43 @@ class FolderSyncMixin:
         dialog.adjustSize()
         return dialog.exec() == QDialog.Accepted and proceed
 
-    @staticmethod
-    def _sync_table(rows) -> str:
-        """The per-direction summary: a two-line header row, a header column, left-aligned,
-        with a blank line (the dialog's own font size) above it. rows: (title, missing ratio, new files, newer files,
-        new folders, extra size, (free space text, too little)) -- the free-space cell
-        gets the banner's red background when `too little`."""
-        heads = ("Missing<br>ratio", "New<br>Files", "Newer files<br>overwriting older", "New<br>Folders",
-                 "Total extra<br>size needed", "Free space<br>on drive")
+    def _sync_table(self, rows) -> str:
+        """The per-direction summary: a two-line header row, a header
+        column, left-aligned, with a blank line (the dialog's own font
+        size) above it. `rows`: one dict per direction (see _sync_confirm).
+        Only the cells that flag something get colors (Settings -> Sync
+        Settings -> Sync table overview): the Missing ratio while the
+        folders look unrelated, the Free space cell (enough / not enough),
+        and Hidden items while there are any; the header row and every
+        other cell keep the dialog's own colors."""
+        heads = ("Missing<br>ratio", "Newer files<br>overwriting older", "New<br>Files", "New<br>Folders",
+                 "Hidden items<br>(ignored)", "Total extra<br>size needed", "Free space<br>on drive")
+        colors = self._sync_table_colors
+
+        def cell(text, key=None, bold=False):
+            fg, bg = colors[key] if key else (None, None)
+            body = f"<b>{text}</b>" if bold else f"{text}"
+            if fg:
+                body = f"<font color='{fg}'>{body}</font>"
+            bg_attr = f" bgcolor='{bg}'" if bg else ""
+            return f"<td align='center'{bg_attr}>{body}</td>"
+
         pad = "cellpadding='6' cellspacing='0'"
-        out = ["<p style='margin-top:0; margin-bottom:0'>&nbsp;</p>", f"<table border='1' {pad} style='border-color:#808080'>",
+        out = ["<p style='margin-top:0; margin-bottom:0'>&nbsp;</p>",
+               f"<table border='1' {pad} style='border-color:#808080'>",
                "<tr><td></td>" + "".join(f"<td align='center'><b>{h}</b></td>" for h in heads) + "</tr>"]
-        for title, *cells in rows:
-            *plain, (free_text, short) = cells
-            if short:
-                free_cell = (f"<td align='center' bgcolor='{_BANNER_RED}'>"
-                             f"<font color='#FFFFFF'><b>{free_text}</b></font></td>")
-            else:
-                free_cell = f"<td align='center'>{free_text}</td>"
-            out.append(f"<tr><td><b>{title}</b></td>"
-                       + "".join(f"<td align='center'>{c}</td>" for c in plain) + free_cell + "</tr>")
+        for row in rows:
+            free_key = None
+            if row["free_known"]:
+                free_key = "free_short" if row["short"] else "free_ok"
+            out.append(
+                f"<tr><td><b>{row['title']}</b></td>"
+                + cell(row["ratio"], "mismatch" if row["mismatch"] else None, bold=row["mismatch"])
+                + cell(row["newer"]) + cell(row["new"]) + cell(row["folders"])
+                + cell(row["hidden"], "hidden" if row["hidden"] else None, bold=bool(row["hidden"]))
+                + cell(row["need"])
+                + cell(row["free"], free_key, bold=row["short"])
+                + "</tr>")
         out.append("</table><br>")
         return "".join(out)
 

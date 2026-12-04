@@ -960,6 +960,30 @@ class ThemeOpsMixin:
         self._title_numeric_bold = checked
         self._refresh_title_numeric_labels()
 
+    # Sync Settings -> "Sync table overview" rows: key -> label. Colors are
+    # [fg, bg]; a None bg means the dialog's own background.
+    _SYNC_TABLE_COLOR_ROWS = (
+        ("mismatch", "Missing ratio looks unrelated"),
+        ("free_ok", "Free space on drive OK"),
+        ("free_short", "Not enough free space"),
+        ("hidden", "Hidden items exist"),
+    )
+
+    @staticmethod
+    def _default_sync_table_colors(theme: str) -> dict:
+        light = theme == "light"
+        return {
+            "mismatch": ["#FFFFFF", "#8B1A1A"],
+            "free_ok": ["#FFFFFF", "#1E6B2E"],
+            "free_short": ["#FFFFFF", "#8B1A1A"],
+            "hidden": ["#D00000" if light else "#FF5050", None],
+        }
+
+    def _on_sync_table_color_changed(self, key: str, is_bg: bool, hex_color: str):
+        """Sync Settings -> "Sync table overview" (used the next time the
+        Sync overview opens)."""
+        self._sync_table_colors[key][1 if is_bg else 0] = hex_color
+
     def _on_title_label_color_changed(self, hex_color: str):
         """Title Colors -> "Titles"."""
         self._title_label_color = hex_color
@@ -1206,6 +1230,8 @@ class ThemeOpsMixin:
             "hidden_count_color": "#C05A00" if theme == "light" else "#E68C14",
             # Title Colors -> "Titles" (None = the GUI text color).
             "title_label_color": None,
+            # Sync Settings -> "Sync table overview".
+            "sync_table_colors": self._default_sync_table_colors(theme),
             # Status-line summary colors (Misc Colors): the yellow that used
             # to be hardcoded for "something selected"; None = no color of
             # its own for "nothing selected", i.e. the GUI text color.
@@ -1280,6 +1306,7 @@ class ThemeOpsMixin:
             "title_text_color": self._title_text_color,
             "hidden_count_color": self._hidden_count_color,
             "title_label_color": self._title_label_color,
+            "sync_table_colors": {k: list(v) for k, v in self._sync_table_colors.items()},
             "status_selected_color": self._status_selected_color,
             "status_unselected_color": self._status_unselected_color,
             "status_warning_color": self._status_warning_color,
@@ -1383,6 +1410,10 @@ class ThemeOpsMixin:
         self._title_text_color = cs.get("title_text_color")
         self._hidden_count_color = cs.get("hidden_count_color", "#E68C14")
         self._title_label_color = cs.get("title_label_color")
+        sync_colors = self._default_sync_table_colors(self._theme)
+        sync_colors.update({k: list(v) for k, v in (cs.get("sync_table_colors") or {}).items()
+                            if k in sync_colors})
+        self._sync_table_colors = sync_colors
         self._status_selected_color = cs.get("status_selected_color", "#F5D400")
         self._status_unselected_color = cs.get("status_unselected_color")
         self._status_warning_color = cs.get("status_warning_color", "#FF5050")

@@ -407,6 +407,11 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             self._title_label_bold = True
             # Title Colors -> "Hidden count" -> B.
             self._hidden_count_bold = True
+        if not hasattr(self, "_sync_table_colors"):
+            # Sync Settings -> "Sync table overview": [fg, bg] of the Sync
+            # overview table's warning cells (None = the dialog's own).
+            # Per theme (see ThemeOpsMixin._builtin_color_set).
+            self._sync_table_colors = self._default_sync_table_colors(getattr(self, "_theme", "dark"))
             # Font sizes (pt) of the titles and of the overview counts;
             # None = the application's own font size.
             self._title_font_pt = None

@@ -2866,6 +2866,34 @@ class SettingsTabMixin:
         update_enabled()
 
         outer.addWidget(box)
+
+        # "Sync table overview": the colors of the overview's table cells
+        # that flag something (only those cells; the header row and the
+        # rest keep the dialog's own colors). Per theme.
+        tips = {
+            "mismatch": "The Missing ratio cells while the folders look unrelated (see the "
+                        "warning threshold above). Otherwise they keep the default colors.",
+            "free_ok": "The Free space on drive cell when there is enough room for the copies.",
+            "free_short": "The Free space on drive cell when there is not enough room.",
+            "hidden": "The Hidden items (ignored) cell when that folder has items Sync ignores "
+                      "(hidden with Hide, or left out by the File Filter). Otherwise it keeps "
+                      "the default colors. The Bg follows the theme until you pick one.",
+        }
+        table = QTableWidget(len(self._SYNC_TABLE_COLOR_ROWS), 3)
+        self._style_table_widget(table, ["Item", "Fg", "Bg"])
+        gui_bg = lambda: self._effective_gui_colors(self._theme)[1]
+        for i, (key, label) in enumerate(self._SYNC_TABLE_COLOR_ROWS):
+            item = self._table_item(label)
+            item.setToolTip(tips[key])
+            table.setItem(i, 0, item)
+            table.setCellWidget(i, 1, self._center_in_cell(self._make_color_swatch(
+                lambda k=key: self._sync_table_colors[k][0],
+                lambda hexc, k=key: self._on_sync_table_color_changed(k, False, hexc))))
+            table.setCellWidget(i, 2, self._center_in_cell(self._make_color_swatch(
+                lambda k=key: self._sync_table_colors[k][1] or gui_bg(),
+                lambda hexc, k=key: self._on_sync_table_color_changed(k, True, hexc))))
+        self._size_table_to_contents(table)
+        outer.addWidget(self._settings_subsubsection("Sync table overview", table))
         return group
 
     @staticmethod

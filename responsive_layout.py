@@ -107,7 +107,7 @@ _ALL_STACKED = 6
 # otherwise be an empty 2 x 2 at the bottom centre:
 #   Select All / Duplicates / Sel. dups
 #   Invert / Extra copies / Sel. extras
-#   Hide unsel. / All Parents / Item Parent
+#   Hide selected / All Parents / Item Parent
 #   Clear / All Childs / Item Childs
 _DUP_SELECT_CELLS = {
     0: (0, 0), 1: (0, 1), 2: (0, 2),
@@ -160,7 +160,7 @@ class ResponsiveLayoutMixin:
         """The group's buttons in the order they wrap in. Select's list is
         its 4 x 4 grid read row by row (so with 4 columns it reads
         Select All/Missing/Newer/Smaller, Invert/Matching/Older/Larger,
-        Hide unsel./Diff Items/All Parents/Item Parent, Clear/-/All Childs/Item Childs --
+        Hide selected/Diff Items/All Parents/Item Parent, Clear/-/All Childs/Item Childs --
         Clear in the lower left corner; see _cell_positions for how fewer
         columns wrap)."""
         if key == "select":

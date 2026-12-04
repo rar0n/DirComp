@@ -12,7 +12,7 @@ dircomp_settings.json  -   n/a - your saved settings file (local copy, gitignore
 dnd_widgets.py         -   956 - drag-and-drop widgets: folder entry combo box, file list tree
 duplicate_ops.py       -   696 - Duplicate Finder mode: duplicate groups, colors, the right-pane list (DuplicateFinderMixin)
 file_filter_tab.py     -   249 - File Filter List (Settings tab) behind the Global File Filter drop-down (FileFilterTabMixin)
-hide_ops.py            -   300 - "Hide unsel." (Select group) / "Unhide all" (Both Panes): per-pane kept paths that hide the rest (HideOpsMixin)
+hide_ops.py            -   310 - "Hide selected" (Select group) / "Unhide both" / "Show all" (Both Panes): per-pane hidden paths (HideOpsMixin)
 hash_cache_store.py    -   384 - persistent hash cache: one SQLite file (HashCacheStore), no Qt
 hash_ops.py            -   693 - per-pane Hash button: hashing, RAM + persistent cache, progress (HashOpsMixin)
 listing_ops.py         -  1968 - populating, refreshing and sorting each pane's file list (ListingMixin)
@@ -214,16 +214,17 @@ for the current comparison/snapshot state.
 
 hide_ops.py
 ----------------------
-"Hide unsel." keeps what is selected in a pane (selected folders with all
-their contents, plus the folders on the way down) and hides everything
-else; pressing it again narrows further (each press adds a layer, an item
-must pass every layer). "Unhide all" drops every layer in both panes.
+"Hide selected" hides what is selected in a pane (a selected folder with
+everything inside it, selected or not); pressing it again hides more.
+"Unhide both" shows every hidden item in both panes again. "Show all"
+removes all filtering: unhides both panes, clears the File Filter, turns
+Recursive Folder Selections and Expand To Selection on.
 Works as a second gate inside NameFilter, so the File List View, folder
 counts, Select searches, Statistics View and Duplicate Finder all follow
-it; the Sync button leaves hidden paths alone. Layers are stored as paths
-on the pane: kept through Refresh/filter changes, dropped when the root
+it; the Sync button leaves hidden paths alone. Hidden paths are stored on
+the pane: kept through Refresh/filter changes, dropped when the root
 folder changes, swapped with Swap. With Synchronize Views on, the other
-pane keeps the same relative paths.
+pane hides the same relative paths.
 
 hash_cache_store.py
 ----------------------

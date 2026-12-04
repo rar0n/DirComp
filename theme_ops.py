@@ -191,7 +191,7 @@ class ThemeOpsMixin:
                 btn = pane.select_toggle_buttons.get(key) or pane.select_plain_buttons.get(key)
                 if btn:
                     btn.setStyleSheet(stylesheet)
-        self._update_hide_controls()  # Hide unsel.: normal or highlighted
+        self._update_hide_controls()  # Hide selected: normal or highlighted
 
     def _refresh_color_dependent_widgets(self):
         """Every live-update call an individual color-swatch/theme
@@ -350,7 +350,7 @@ class ThemeOpsMixin:
             btn = pane.select_toggle_buttons.get(key) or pane.select_plain_buttons.get(key)
             if btn:
                 btn.setStyleSheet(stylesheet)
-        self._update_hide_controls()  # Hide unsel.: normal or highlighted
+        self._update_hide_controls()  # Hide selected: normal or highlighted
 
     def _on_summary_color_changed(self, key: str, hex_color: str):
         """Comparison Type Colors table -> Summary Text Color swatch."""
@@ -971,7 +971,7 @@ class ThemeOpsMixin:
         self._refresh_title_numeric_labels()
 
     def _on_hidden_count_color_changed(self, hex_color: str):
-        """Misc Colors -> "Hidden count (Hide unsel.)"."""
+        """Misc Colors -> "Hidden count (Hide selected)"."""
         self._hidden_count_color = hex_color
         self._refresh_title_numeric_labels()
 
@@ -1176,7 +1176,7 @@ class ThemeOpsMixin:
             "flv_bg_color": None,
             "title_numeric_color": "#C05A00" if theme == "light" else "#E68C14",
             # Misc Colors -> "Title text" (None = the GUI text color) and
-            # "Hidden count (Hide unsel.)".
+            # "Hidden count (Hide selected)".
             "title_text_color": None,
             "hidden_count_color": "#C05A00" if theme == "light" else "#E68C14",
             # Status-line summary colors (Misc Colors): the yellow that used

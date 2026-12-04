@@ -25,7 +25,7 @@ takes the stashed folder, and the old left folder becomes the stashed one
 _FOLDER_STATE_ATTRS = (
     "snapshot_file", "snapshot_meta", "snapshot_full_root", "snapshot_full_index",
     "snapshot_hash_key", "folder_history", "saved_folder_history", "sync_anchor",
-    "item_count", "upper_status", "hide_layers", "hide_root",
+    "item_count", "upper_status", "hidden_paths", "hide_root",
 )
 
 

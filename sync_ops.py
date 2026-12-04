@@ -23,13 +23,13 @@ Rules (build_sync_plan, a plain function on two snapshot trees, no Qt):
    pass it (existence on the other side is judged without the filter, so a
    filtered-out file is never mistaken for a missing one); folders
    that would only receive filtered-out files are not created.
- - Items hidden with "Hide unsel." (HideOpsMixin) are left alone: a file is
+ - Items hidden with "Hide selected" (HideOpsMixin) are left alone: a file is
    synced only if its path is shown in both panes -- where it exists, and,
    in the pane it doesn't exist in yet, where it would land (so nothing is
    copied over a hidden file or into a hidden folder). Hiding counts
    as an active filter for empty folders (none are created). Collapsed is
-   not hidden: the contents of a collapsed, shown folder are synced. Files
-   Sync copies into a pane with hidden items are shown there afterwards.
+   not hidden: the contents of a collapsed, shown folder are synced. (What
+   Sync copies lands only where it is shown, so it is shown afterwards.)
  - Both folders are scanned afresh when Sync is pressed, so the plan never
    rests on a stale listing.
 """
@@ -52,7 +52,7 @@ def build_sync_plan(left_root, right_root, name_passes=None, left_keeps=None, ri
     """Plan syncing two snapshot trees (see DiffEngineMixin._build_snapshot).
     `name_passes(file_name) -> bool` is the File Filter (None = no filter).
     `left_keeps`/`right_keeps(path) -> bool`: is the path shown in that pane
-    as far as Hide unsel. goes (None = nothing hidden there).
+    as far as Hide selected goes (None = nothing hidden there).
 
     Returns {"ops": [...], "mkdirs": [...], "conflicts": [...], "filtered": n}:
       ops       {"src", "dest", "size", "kind": "new"|"update", "dir": "lr"|"rl"}
@@ -312,10 +312,10 @@ class FolderSyncMixin:
         hidden_sides = [side for side, pane in (("left", self.left), ("right", self.right))
                         if self._pane_hiding(pane)]
         if hidden_sides:
-            html.append("<p style='color:#E68C14'><b>Items are HIDDEN</b> (\"Hide unsel.\") in the "
+            html.append("<p style='color:#E68C14'><b>Items are HIDDEN</b> (\"Hide selected\") in the "
                         + " and ".join(hidden_sides) + f" pane: only what is shown is synced; "
                         f"{plan['hidden']} otherwise-needed cop{'y is' if plan['hidden'] == 1 else 'ies are'} "
-                        "left out. Use \"Unhide all\" to sync everything.</p>")
+                        "left out. Use \"Unhide both\" or \"Show all\" to sync everything.</p>")
         for problem in problems:
             html.append(self._sync_banner(problem))
 
@@ -462,13 +462,6 @@ class FolderSyncMixin:
                 arrived[self.right if op["dir"] == _LR else self.left].append(dest)
             if pairs:
                 self._cache_files_copied(pairs)
-            # A pane with hidden items shows what Sync just put into it.
-            for pane, paths in arrived.items():
-                if paths and self._pane_hiding(pane):
-                    pane.hide_layers.add_paths(paths)
-            if any(paths and self._pane_hiding(pane) for pane, paths in arrived.items()):
-                self._bump_hide_generation()
-                self._name_filter_memo = None
             self._update_listings_after_transfer(progress)
             # Each pane now selects exactly what the sync put into it (the
             # earlier selection is replaced, or just cleared when nothing

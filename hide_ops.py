@@ -1,33 +1,30 @@
 """
-HideOpsMixin: "Hide unsel." (Select group, per pane) and "Unhide all"
-(Both Panes group, under Swap; both panes).
+HideOpsMixin: "Hide selected" (Select group, per pane), "Unhide both" and
+"Show all" (Both Panes group).
 
-Hide unsel. keeps what is selected in a pane and hides everything else:
-  - a selected file stays;
-  - a selected folder stays with everything inside it;
-  - the folders on the way down to a kept item stay too (only as the path
-    to it -- the rest of their contents is hidden), the same "keep the path
-    to matches" rule the File Filter uses.
+Hide selected hides what is selected in a pane: a selected file, and a
+selected folder with everything inside it (whether or not anything inside
+is selected). Pressing it again hides more: each press adds to the pane's
+hidden set (HiddenPaths), so nothing hidden comes back until Unhide both.
 
-With Synchronize Views on, the other pane keeps the same paths, relative
-to its own root (see hide_unselected).
-
-Pressing it again narrows further: each press adds a layer (KeepLayers),
-and an item is shown only if every layer keeps it -- so selecting a
-partly hidden folder and hiding again never brings its hidden contents
-back. Unhide all drops every layer in both panes.
+With Synchronize Views on, the other pane hides the same paths, relative to
+its own root (see hide_selected).
 
 Hiding works like the File Filter: rows that are hidden are never created
 (ListingMixin._build_entries asks NameFilter, which asks the pane's
-KeepLayers), so everything that follows the filter -- the File List View,
+HiddenPaths), so everything that follows the filter -- the File List View,
 folder "N items" counts, the Select group's searches, the Statistics View,
 the Duplicate Finder's scope -- follows hiding too, and a hidden item can
 never be selected. The Sync button leaves hidden items alone (sync_ops).
 
-The layers are stored as paths on the DirectoryPane (pane.hide_layers,
+The hidden paths are stored on the DirectoryPane (pane.hidden_paths,
 pane.hide_root), so they survive Refresh, filter changes and UI rebuilds;
 they are dropped when the pane's root folder changes (another folder is
 opened, Up one folder, Clear view) and go along with Swap.
+
+Show all (show_all) removes every kind of filtering at once: unhides both
+panes, clears the File Filter, and turns Recursive Folder Selections and
+Expand To Selection on.
 """
 
 import os
@@ -41,89 +38,55 @@ def _norm(path: str) -> str:
     return os.path.normpath(path)
 
 
-class KeepLayers:
-    """The Hide unsel. layers of one pane: a list of (kept, path_to) path
-    sets. `kept`: selected items, kept with everything under them;
-    `path_to`: their ancestor folders, kept as rows only."""
+class HiddenPaths:
+    """The hidden items of one pane: a set of paths, each hidden with
+    everything under it."""
 
     def __init__(self):
-        self.layers = []
+        self.paths = set()
         self._memo = {}
 
     def __bool__(self):
-        return bool(self.layers)
+        return bool(self.paths)
 
-    def add_layer(self, selected_paths, root):
-        kept, path_to = set(), set()
-        root = _norm(root) if root else None
-        for path in selected_paths:
-            p = _norm(path)
-            kept.add(p)
-            parent = os.path.dirname(p)
-            while parent and parent not in path_to:
-                path_to.add(parent)
-                if parent == root:
-                    break
-                up = os.path.dirname(parent)
-                if up == parent:
-                    break
-                parent = up
-        self.layers.append((kept, path_to))
-        self._memo.clear()
-
-    def add_paths(self, paths):
-        """Make `paths` (and the way down to them) visible in every layer
-        -- for files the Sync button just copied into this pane."""
-        for kept, path_to in self.layers:
-            for path in paths:
-                p = _norm(path)
-                kept.add(p)
-                parent = os.path.dirname(p)
-                while parent and parent not in path_to:
-                    path_to.add(parent)
-                    up = os.path.dirname(parent)
-                    if up == parent:
-                        break
-                    parent = up
+    def add(self, paths):
+        self.paths.update(_norm(p) for p in paths)
         self._memo.clear()
 
     def keeps(self, path: str) -> bool:
-        if not self.layers:
+        """Is `path` shown -- neither it nor any folder above it hidden."""
+        if not self.paths:
             return True
         p = _norm(path)
         hit = self._memo.get(p)
         if hit is None:
-            hit = all(self._layer_keeps(kept, path_to, p) for kept, path_to in self.layers)
+            hit = True
+            current = p
+            while True:
+                if current in self.paths:
+                    hit = False
+                    break
+                up = os.path.dirname(current)
+                if up == current:
+                    break
+                current = up
             self._memo[p] = hit
         return hit
-
-    @staticmethod
-    def _layer_keeps(kept, path_to, p) -> bool:
-        if p in path_to:
-            return True
-        current = p
-        while True:
-            if current in kept:
-                return True
-            up = os.path.dirname(current)
-            if up == current:
-                return False
-            current = up
 
 
 class HideOpsMixin:
     # ------------------------------------------------------------ State
 
     @staticmethod
-    def _pane_keep_layers(pane):
-        """The pane's KeepLayers (created on first use)."""
-        layers = getattr(pane, "hide_layers", None)
-        if layers is None:
-            layers = pane.hide_layers = KeepLayers()
-        return layers
+    def _pane_hidden_paths(pane):
+        """The pane's HiddenPaths (created on first use)."""
+        hidden = getattr(pane, "hidden_paths", None)
+        if hidden is None:
+            hidden = pane.hidden_paths = HiddenPaths()
+        return hidden
 
     def _pane_hiding(self, pane) -> bool:
-        return pane is not None and bool(getattr(pane, "hide_layers", None))
+        return pane is not None and bool(getattr(pane, "hidden_paths", None))
 
     def _any_pane_hiding(self) -> bool:
         return any(self._pane_hiding(p) for p in (getattr(self, "left", None), getattr(self, "right", None)))
@@ -143,7 +106,7 @@ class HideOpsMixin:
         (the one whose snapshot holds it, left first -- the same order
         DiffEngineMixin._snapshot_lookup uses)."""
         if pane is not None:
-            return pane.hide_layers.keeps if self._pane_hiding(pane) else None
+            return pane.hidden_paths.keeps if self._pane_hiding(pane) else None
         panes = [p for p in (getattr(self, "left", None), getattr(self, "right", None)) if self._pane_hiding(p)]
         if not panes:
             return None
@@ -154,7 +117,7 @@ class HideOpsMixin:
             for p in candidates:
                 index = getattr(p, "snapshot_index", None)
                 if index and norm in index:
-                    return p.hide_layers.keeps(norm) if self._pane_hiding(p) else True
+                    return p.hidden_paths.keeps(norm) if self._pane_hiding(p) else True
             return True
         return keeps
 
@@ -164,26 +127,24 @@ class HideOpsMixin:
         if not self._pane_hiding(pane):
             return
         if not directory or _norm(directory) != getattr(pane, "hide_root", None):
-            pane.hide_layers = KeepLayers()
+            pane.hidden_paths = HiddenPaths()
             pane.hide_root = None
             self._bump_hide_generation()
             self._update_hide_controls()
 
     # ---------------------------------------------------------- Buttons
 
-    def hide_unselected(self, pane):
-        """Hide unsel.: keep the selection of `pane` and hide the rest. With
-        Synchronize Views on, the other pane keeps the same paths (relative
-        to its own root) -- the counterparts of what is kept here, and, for
-        items it lacks (Missing), the place they would go, so Sync can still
-        copy them there."""
+    def hide_selected(self, pane):
+        """Hide selected: hide the selection of `pane` (a selected folder
+        with everything inside it). With Synchronize Views on, the other
+        pane hides the same paths, relative to its own root."""
         if getattr(self, "active_transfer_progress", None) is not None:
             return
         if pane.tree is None or not pane.entry.text().strip():
             return
         selected = self._collect_selected_paths(pane.tree)
         if not selected:
-            self._set_transfer_label("Hide unsel.: nothing selected to keep", pane=pane)
+            self._set_transfer_label("Hide selected: nothing selected", pane=pane)
             return
         targets = [(pane, selected)]
         if self._synchronize_views_enabled() and not self._duplicate_mode_active():
@@ -194,25 +155,58 @@ class HideOpsMixin:
                 mapped = set()
                 for path in selected:
                     rel = os.path.relpath(_norm(path), root)
-                    if not rel.startswith(os.pardir):
+                    if rel != os.curdir and not rel.startswith(os.pardir):
                         mapped.add(os.path.join(other_root, rel))
                 targets.append((other, mapped))
         for target, paths in targets:
+            if not paths:
+                continue
             root = target.entry.text().strip()
-            self._pane_keep_layers(target).add_layer(paths, root)
+            self._pane_hidden_paths(target).add(paths)
             target.hide_root = _norm(root)
         self._after_hide_change()
 
     def unhide_all(self):
-        """Unhide all: show every hidden item again, both panes."""
+        """Unhide both: show every hidden item again, both panes."""
         if getattr(self, "active_transfer_progress", None) is not None:
             return
         if not self._any_pane_hiding():
             return
         for pane in (self.left, self.right):
-            pane.hide_layers = KeepLayers()
+            pane.hidden_paths = HiddenPaths()
             pane.hide_root = None
         self._after_hide_change()
+
+    def _filtering_active(self) -> bool:
+        """Anything Show all would undo: hidden items, an applied File
+        Filter, Recursive Folder Selections or Expand To Selection off."""
+        if self._any_pane_hiding() or getattr(self, "_filter_applied_active", False):
+            return True
+        for attr in ("recursive_folder_contents_cb", "expand_matching_cb"):
+            cb = getattr(self, attr, None)
+            if cb is not None and not cb.isChecked():
+                return True
+        return False
+
+    def show_all(self):
+        """Show all: remove every kind of filtering in one go -- unhide both
+        panes, clear the File Filter, and turn Recursive Folder Selections
+        and Expand To Selection on (each through its own normal handler)."""
+        if getattr(self, "active_transfer_progress", None) is not None:
+            return
+        if self._any_pane_hiding():
+            for pane in (self.left, self.right):
+                pane.hidden_paths = HiddenPaths()
+                pane.hide_root = None
+            self._bump_hide_generation()
+            self._name_filter_memo = None
+        if not self.recursive_folder_contents_cb.isChecked():
+            self.recursive_folder_contents_cb.setChecked(True)
+        if not self.expand_matching_cb.isChecked():
+            self.expand_matching_cb.setChecked(True)
+        # Relists (deferred), which also picks up the unhiding above.
+        self.clear_filter()
+        self._update_hide_controls()
 
     def _after_hide_change(self):
         self._bump_hide_generation()
@@ -225,7 +219,7 @@ class HideOpsMixin:
     def _tree_listable_count(self, pane) -> int:
         """How many items of `pane`'s whole folder tree List Files/
         Directories and the File Filter let through, every level, Hide
-        unsel. ignored -- what the file list would hold with everything
+        selected ignored -- what the file list would hold with everything
         expanded and nothing hidden. Remembered per snapshot and settings,
         since it is asked on every expand/collapse."""
         if pane.snapshot_root is None:
@@ -255,21 +249,22 @@ class HideOpsMixin:
     def _hidden_item_count(self, pane, listed: int) -> int:
         """The "- N hidden" figure: items of the whole folder tree that are
         not in the file list right now (`listed`, the Total count) --
-        hidden by Hide unsel., and, with Recursive Folder Selections off,
+        hidden by Hide selected, and, with Recursive Folder Selections off,
         also everything inside collapsed folders."""
         return max(0, self._tree_listable_count(pane) - listed)
 
     # ---------------------------------------------------------- Colors
 
     def _hide_button_colors(self, pane) -> tuple:
-        """(fg, bg) of pane's Hide unsel. button -- the highlight colors
+        """(fg, bg) of pane's Hide selected button -- the highlight colors
         while the pane has hidden items."""
         key = "hide_unsel_active" if self._pane_hiding(pane) else "hide_unsel"
         return self._select_colors[key]
 
     def _update_hide_controls(self):
-        """Colors/enabled state of both Hide unsel. buttons, Unhide all and
-        the File Filter's Clear (highlighted while a filter is active)."""
+        """Colors/enabled state of both Hide selected buttons, Unhide both,
+        Show all and the File Filter's Clear (highlighted while a filter is
+        active)."""
         for pane in (getattr(self, "left", None), getattr(self, "right", None)):
             btn = getattr(pane, "hide_unsel_button", None) if pane is not None else None
             if btn is None:
@@ -286,6 +281,15 @@ class HideOpsMixin:
                 key = "unhide_all_active" if hiding else "unhide_all"
                 unhide.setStyleSheet(_bevel_button_stylesheet(*self._main_button_color_for(key)))
                 unhide.setEnabled(hiding)
+            except RuntimeError:
+                pass
+        show_all = getattr(self, "show_all_button", None)
+        if show_all is not None:
+            try:
+                active = self._filtering_active()
+                key = "show_all_active" if active else "show_all"
+                show_all.setStyleSheet(_bevel_button_stylesheet(*self._main_button_color_for(key)))
+                show_all.setEnabled(active)
             except RuntimeError:
                 pass
         clear = getattr(self, "clear_filter_button", None)

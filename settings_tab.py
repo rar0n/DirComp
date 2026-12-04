@@ -811,8 +811,8 @@ class SettingsTabMixin:
             # the Statistics Views; its Bg cell holds a Bold checkbox too.
             ("Title text", None, None, None, None),
             ("Numeric titles", None, None, None, None),
-            # The title line's "- N hidden" while Hide unsel. is in effect.
-            ("Hidden count (Hide unsel.)",
+            # The title line's "- N hidden" while Hide selected is in effect.
+            ("Hidden count (Hide selected)",
              lambda: self._hidden_count_color, None,
              self._on_hidden_count_color_changed, None),
             # The two colors of each pane's status-line summary at the bottom
@@ -900,7 +900,7 @@ class SettingsTabMixin:
         )
         default_colors_table.item(5, 0).setToolTip(
             "Color of the \"- N hidden\" count in the title above a file list while "
-            "\"Hide unsel.\" has hidden items in that pane (otherwise the number uses "
+            "\"Hide selected\" has hidden items in that pane (otherwise the number uses "
             "Numeric titles)."
         )
         default_colors_table.item(4, 0).setToolTip(
@@ -982,8 +982,10 @@ class SettingsTabMixin:
             ("filter_clear", "File Filter: Clear"),
             ("filter_clear_active", "File Filter: Clear (active)"),
             ("filter_apply", "File Filter: Apply"),
-            ("unhide_all", "Unhide all"),
-            ("unhide_all_active", "Unhide all (items hidden)"),
+            ("unhide_all", "Unhide both"),
+            ("unhide_all_active", "Unhide both (items hidden)"),
+            ("show_all", "Show all"),
+            ("show_all_active", "Show all (filtering active)"),
             ("refresh", "Refresh (global)"),
             ("cancel", "Cancel"),
         ], custom={
@@ -1000,10 +1002,15 @@ class SettingsTabMixin:
                       "they are enabled; disabled they fade toward the window color).",
             "filter_clear_active": "The Global File Filter's Clear button while a filter "
                                    "is active (the file lists are incomplete).",
-            "unhide_all": "The Both Panes group's Unhide all button, while "
+            "unhide_all": "The Both Panes group's Unhide both button, while "
                           "nothing is hidden (it is greyed out then).",
-            "unhide_all_active": "Unhide all while \"Hide unsel.\" has hidden items in "
+            "unhide_all_active": "Unhide both while \"Hide selected\" has hidden items in "
                                  "either pane.",
+            "show_all": "The Both Panes group's Show all button, while nothing is "
+                        "filtered (it is greyed out then).",
+            "show_all_active": "Show all while anything is filtered: hidden items, a File "
+                               "Filter, or Recursive Folder Selections / Expand To "
+                               "Selection off.",
         })
         global_settings_flow.addWidget(self._l2_block("Misc Buttons", misc_buttons_group, "third"))
 
@@ -2555,7 +2562,7 @@ class SettingsTabMixin:
             "dup_sel": "Duplicates of selection", "dup_sel_extra": "Extra copies of selection",
             "file_parent": "Item Parent", "all_parents": "All Parents",
             "item_childs": "Item Childs", "all_childs": "All Childs",
-            "hide_unsel": "Hide unsel.", "hide_unsel_active": "Hide unsel. (items hidden)",
+            "hide_unsel": "Hide selected", "hide_unsel_active": "Hide selected (items hidden)",
         }
         select_colors_table = QTableWidget(len(_DEFAULT_SELECT_COLORS) + 1, 3)
         self._style_table_widget(select_colors_table, ["Button", "Fg", "Bg"])

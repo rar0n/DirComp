@@ -51,7 +51,7 @@ class DuplicateFinderMixin:
 
     def _dup_file_passes_filter(self, node) -> bool:
         """The file filter / List Files rules ListingMixin._build_entries
-        applies to a file row -- Hide unsel. included, so duplicates are
+        applies to a file row -- Hide selected included, so duplicates are
         only looked for among the files that are shown."""
         list_files = getattr(self, "list_files_cb", None)
         if list_files is not None and not list_files.isChecked():

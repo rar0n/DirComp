@@ -62,9 +62,9 @@ class DirectoryPane:
         # (text, tooltip) shown there while no snapshot is loaded: hash cache
         # read/write messages -- see SnapshotOpsMixin._set_upper_status.
         self.upper_status = ("", "")
-        # Hide unsel. (HideOpsMixin): the pane's KeepLayers (None/empty =
-        # nothing hidden), the root folder they belong to, and the button.
-        self.hide_layers = None
+        # Hide selected (HideOpsMixin): the pane's HiddenPaths (None/empty
+        # = nothing hidden), the root folder they belong to, and the button.
+        self.hidden_paths = None
         self.hide_root = None
         self.hide_unsel_button = None
         self.hash_button = None

@@ -664,9 +664,9 @@ class SelectionMixin:
                 (f"({size_text})", f"({self._numeric_span(size_text)})"),
             ]
             # "- N hidden": what the list doesn't show right now (Hide
-            # unsel., and with Recursive Folder Selections off the contents
+            # selected, and with Recursive Folder Selections off the contents
             # of collapsed folders). One atom, so it wraps onto a line of
-            # its own as a whole. In the Hide unsel. highlight color while
+            # its own as a whole. In the Hide selected highlight color while
             # the pane has hidden items, otherwise like the other figures.
             hidden = self._hidden_item_count(pane, total_count)
             pane._total_has_hidden = bool(hidden)

@@ -288,9 +288,9 @@ Each pane (left and right) shows files or folders in 2 different views
      - All Childs - The reverse of the above, selects everything inside a folder
      - Item Parent - Select an item's (file or folder) parent folder
      - Item Child - Select a folders content, but only one level down
-     - Hide unsel. (Hide unselected) - hides all items not currently selected
+     - Hide selected - hides the selected items (a selected folder is hidden with everything inside it)
        - Similar to File Filter, it hides items from the File List View (the top Treeview) in the pane.
-       - It's a separate hide mechanic, needs to be cleared from the "Unhide all" button in the "Both Panes" group.
+       - It's a separate hide mechanic, cleared with the "Unhide both" (or "Show all") button in the "Both Panes" group.
        - This can be used to refine a file / folder set you want to work on or exclude (In case you don't want to sync certain folders for example)
 
 
@@ -308,12 +308,13 @@ Each pane (left and right) shows files or folders in 2 different views
     Self explanatory, rudimentary implemented for now.
 
   - #### Both Panes buttons
-    Just two functions for now:
+    Functions that act on both panes:
     - Sync - A powerful button, be very careful!! That is, be **SURE** that the left and right folders should be copies of each other! Newest file wins if the same file exists in both panes.
     - Swap - Just swaps left and right. If done in "Duplicate Finder", swaps the hidden right side with the visible left, for finding duplicate files.
-    - Unhide all - Unhides any items previously hidden with the "Hide unsel." button (both panes)
+    - Unhide both - Unhides any items previously hidden with the "Hide selected" button (both panes)
       - Does not clear the File Filter setting
       - This only shows items previously hidden by your selection
+    - Show all - Removes all filtering at once: unhides both panes, clears the File Filter, and turns "Recursive Folder Selections" and "Expand To Selection" on
 
 
   - ### Global File Filter

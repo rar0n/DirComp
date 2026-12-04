@@ -55,6 +55,7 @@ from custom_widgets import (
     _DEFAULT_MAIN_BUTTON_COLORS, _MAIN_BUTTON_ICON_KINDS,
     _STATS_BUTTON_KEYS, _THEME_DEFAULT_MAIN_BUTTON_KEYS,
     _press_blend, _darken_hex, _bevel_edge_colors, _bevel_button_stylesheet, _mode_button_stylesheet,
+    fitting_button_text,
     InvertButton, WidthMatchedComboBox, _SelectionColorDelegate, _ThemedScrollBar, _SelectionMarkerScrollBar,
     install_wrapped_tooltips, set_unnatural_scrolling, is_unnatural_scrolling_enabled,
 )
@@ -398,8 +399,8 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         if not hasattr(self, "_title_text_bold"):
             self._title_text_bold = True
         if not hasattr(self, "_hidden_count_color"):
-            # Misc Colors -> "Hidden count (Hide unsel.)": the title line's
-            # "- N hidden" while Hide unsel. is in effect in that pane.
+            # Misc Colors -> "Hidden count (Hide selected)": the title line's
+            # "- N hidden" while Hide selected is in effect in that pane.
             self._hidden_count_color = "#E68C14"
         if not hasattr(self, "_status_selected_color"):
             # Settings tab -> Global Settings -> "Misc Colors" -> "Status
@@ -774,20 +775,38 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         )
         self.swap_pane_button.setFixedSize(uniform_w, uniform_h)
         self.swap_pane_button.clicked.connect(lambda checked=False: self._swap_panes())
-        self.sync_button = QPushButton("2-way\nSync")
+        # One row tall like the rest of the group; on two lines only if
+        # "2-way Sync" doesn't fit the button's width.
+        self.sync_button = QPushButton()
+        self.sync_button.setStyleSheet(_bevel_button_stylesheet(*self._main_button_color_for("sync")))
+        sync_text = fitting_button_text(self.sync_button, uniform_w, "2-way Sync", "")
+        self.sync_button.setText(sync_text or "2-way\nSync")
         self.sync_button.setToolTip(self._SYNC_TOOLTIP)
-        self.sync_button.setFixedSize(uniform_w, uniform_h * 2)
+        self.sync_button.setFixedSize(uniform_w, uniform_h if sync_text else uniform_h * 2)
         self.sync_button.clicked.connect(lambda checked=False: self._sync_panes())
-        # Unhide all (HideOpsMixin): shows every item Hide unsel. hid, in
+        # Unhide both (HideOpsMixin): shows every item Hide selected hid, in
         # both panes (File Filter results stay filtered). Greyed out while
         # nothing is hidden, highlighted while something is.
-        self.unhide_all_button = QPushButton("Unhide all")
+        self.unhide_all_button = QPushButton()
+        self.unhide_all_button.setStyleSheet(_bevel_button_stylesheet(*self._main_button_color_for("unhide_all")))
+        self.unhide_all_button.setText(fitting_button_text(self.unhide_all_button, uniform_w, "Unhide both", "Unhide"))
         self.unhide_all_button.setToolTip(
-            "Show every item \"Hide unsel.\" hid, in both panes (what the File Filter "
-            "leaves out stays out). Highlighted while anything is hidden.")
+            "Unhide both: show every item \"Hide selected\" hid, in both panes (what "
+            "the File Filter leaves out stays out). Highlighted while anything is hidden.")
         self.unhide_all_button.setFixedSize(uniform_w, uniform_h)
         self.unhide_all_button.clicked.connect(self.unhide_all)
-        self._both_panes_buttons = [self.sync_button, self.swap_pane_button, self.unhide_all_button]
+        # Show all (HideOpsMixin.show_all): removes every kind of filtering
+        # at once. Greyed out while there's nothing to undo, highlighted
+        # while there is.
+        self.show_all_button = QPushButton("Show all")
+        self.show_all_button.setToolTip(
+            "Show all: remove all filtering -- unhide both panes, clear the File "
+            "Filter, and turn Recursive Folder Selections and Expand To Selection "
+            "on. Highlighted while any of these is in effect.")
+        self.show_all_button.setFixedSize(uniform_w, uniform_h)
+        self.show_all_button.clicked.connect(self.show_all)
+        self._both_panes_buttons = [self.sync_button, self.swap_pane_button, self.unhide_all_button,
+                                    self.show_all_button]
         for row, button in enumerate(self._both_panes_buttons):
             grid.addWidget(button, row, 0, alignment=Qt.AlignHCenter)
         self.both_panes_group = group
@@ -1348,7 +1367,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         button = getattr(self, "apply_filter_button", None)
         if button is not None:
             button.setStyleSheet(_bevel_button_stylesheet(*self._main_button_color_for("filter_apply")))
-        # The File Filter's Clear, Unhide all and both Hide unsel. buttons:
+        # The File Filter's Clear, Unhide both, Show all and both Hide selected buttons:
         # their colors depend on whether anything is filtered/hidden.
         self._update_hide_controls()
         for pane in (self.left, self.right):
@@ -2009,6 +2028,9 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         self.expand_matching_cb.setEnabled(self.recursive_folder_contents_cb.isChecked())
         self.recursive_folder_contents_cb.toggled.connect(self.expand_matching_cb.setEnabled)
         self.expand_matching_cb.setStyleSheet(_DISABLED_CHECKBOX_STYLE)
+        # Show all (Both Panes) is highlighted while either of these is off.
+        for cb in (self.recursive_folder_contents_cb, self.expand_matching_cb):
+            cb.toggled.connect(lambda _checked=False: self._update_hide_controls())
 
         if one_line:
             # Filled in once the Settings tab exists (it needs a copy of one

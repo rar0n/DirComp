@@ -19,7 +19,7 @@ from PySide6.QtWidgets import (
 from constants import CHANGED_FIELD_LABEL, TIMELINE_SCROLLBAR_RANGE, _CLUSTER_GROUP_PAD, _CLUSTER_V_GAP, _PANE_SIDE_MARGIN, _DISABLED_CHECKBOX_STYLE
 from custom_widgets import (
     ElidedLabel, InvertButton, ResizeNotifyWidget, _MAIN_BUTTON_ICON_KINDS, _SelectionColorDelegate, _SelectionMarkerScrollBar,
-    _ThemedScrollBar, _bevel_button_stylesheet,
+    _ThemedScrollBar, _bevel_button_stylesheet, fitting_button_text,
 )
 from dnd_widgets import DirDropComboBox, DirDropTreeWidget
 from panes import DirectoryPane
@@ -829,22 +829,24 @@ class PaneBuilderMixin:
         invert_button.setFixedSize(_select_button_width, _select_button_height)
         pane.invert_button = invert_button
 
-        # Hide unsel. (HideOpsMixin): keep what's selected, hide the rest --
-        # sits under Invert. Highlighted (Select button colors -> "Hide
-        # unsel. (items hidden)") while this pane has hidden items; the
-        # Both Panes group's Unhide all shows everything again.
-        hide_button = QPushButton("Hide unsel.")
+        # Hide selected (HideOpsMixin): hide what's selected -- sits under
+        # Invert. Highlighted (Select button colors -> "Hide selected (items
+        # hidden)") while this pane has hidden items; the Both Panes group's
+        # Unhide both / Show all show everything again. "Hide selected" if
+        # it fits the button, else "Hide".
+        hide_button = QPushButton()
         hide_button.setToolTip(
-            "Hide everything that is not selected in this pane: selected files and "
-            "folders (with all their contents) stay, plus the folders on the way down "
-            "to them. Hidden items are left out of every later selection, the "
-            "Statistics View and the Sync button. Press again to narrow further; "
-            "\"Unhide all\" (Both Panes) shows everything again. With "
-            "Synchronize Views on, both panes keep their own selection.")
-        hide_button.clicked.connect(lambda checked=False, p=pane: self.hide_unselected(p))
+            "Hide selected: hide what is selected in this pane -- a selected folder "
+            "with everything inside it, selected or not. Hidden items are left out of "
+            "every later selection, the Statistics View and the Sync button. Press "
+            "again to hide more; \"Unhide both\" or \"Show all\" (Both Panes) show "
+            "everything again. With Synchronize Views on, the other pane hides the "
+            "same items too.")
+        hide_button.clicked.connect(lambda checked=False, p=pane: self.hide_selected(p))
         hide_button.setFixedSize(_select_button_width, _select_button_height)
         fg, bg = self._hide_button_colors(pane)
         hide_button.setStyleSheet(_bevel_button_stylesheet(bg, fg))
+        hide_button.setText(fitting_button_text(hide_button, _select_button_width, "Hide selected", "Hide"))
         pane.hide_unsel_button = hide_button
 
         # Checkable, type-driven buttons -- pressing one selects every

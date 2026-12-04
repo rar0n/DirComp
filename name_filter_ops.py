@@ -23,7 +23,7 @@ Everything that used to compare file extensions (ListingMixin._build_entries,
 the Statistics View's visibility check, the Duplicate Finder's scope) asks
 this module instead. The matching of a single term is _compile_term.
 
-Hide unsel. (HideOpsMixin) is a second gate in the same place: a NameFilter
+Hide selected (HideOpsMixin) is a second gate in the same place: a NameFilter
 carries the pane's `keeps(path)` predicate (None while nothing is hidden),
 and file_passes/dir_passes apply it on top of the name rules. name_passes
 stays name-only (Sync and the hidden-item count need it that way).
@@ -72,7 +72,7 @@ class NameFilter:
 
     @property
     def hiding(self) -> bool:
-        """Hide unsel. has hidden something in this filter's pane(s)."""
+        """Hide selected has hidden something in this filter's pane(s)."""
         return self.keeps is not None
 
     def file_passes(self, node) -> bool:
@@ -200,7 +200,7 @@ class NameFilterMixin:
 
     def _name_filter(self, pane=None, hiding=True) -> NameFilter:
         """The current filter settings as a NameFilter -- with `pane`'s
-        Hide unsel. gate (with `pane` None: each path's own pane's, see
+        Hide selected gate (with `pane` None: each path's own pane's, see
         HideOpsMixin._keep_predicate) unless `hiding` is False."""
         terms = self._filter_terms()
         invert = self._filter_invert()

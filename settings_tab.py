@@ -2543,8 +2543,7 @@ class SettingsTabMixin:
                 "show_all": "The Both Panes group's Show all button, while nothing is "
                             "filtered (it is greyed out then).",
                 "show_all_active": "Show all while anything is filtered: hidden items, a File "
-                                   "Filter, or Recursive Folder Selections / Expand To "
-                                   "Selection off.",
+                                   "Filter, or Recursive Folder Selections off.",
             },
         )
 

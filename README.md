@@ -314,7 +314,7 @@ Each pane (left and right) shows files or folders in 2 different views
     - Unhide both - Unhides any items previously hidden with the "Hide selected" button (both panes)
       - Does not clear the File Filter setting
       - This only shows items previously hidden by your selection
-    - Show all - Removes all filtering at once: unhides both panes, clears the File Filter, and turns "Recursive Folder Selections" and "Expand To Selection" on
+    - Show all - Removes all filtering at once: unhides both panes, clears the File Filter, and turns "Recursive Folder Selections" on ("Expand To Selection" is left as it is)
 
 
   - ### Global File Filter

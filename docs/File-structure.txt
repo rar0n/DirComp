@@ -218,7 +218,7 @@ hide_ops.py
 everything inside it, selected or not); pressing it again hides more.
 "Unhide both" shows every hidden item in both panes again. "Show all"
 removes all filtering: unhides both panes, clears the File Filter, turns
-Recursive Folder Selections and Expand To Selection on.
+Recursive Folder Selections on (Expand To Selection is left as it is).
 Works as a second gate inside NameFilter, so the File List View, folder
 counts, Select searches, Statistics View and Duplicate Finder all follow
 it; the Sync button leaves hidden paths alone. Hidden paths are stored on

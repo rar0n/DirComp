@@ -819,8 +819,8 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         self.show_all_button = QPushButton("Show all")
         self.show_all_button.setToolTip(
             "Show all: remove all filtering -- unhide both panes, clear the File "
-            "Filter, and turn Recursive Folder Selections and Expand To Selection "
-            "on. Highlighted while any of these is in effect.")
+            "Filter, and turn Recursive Folder Selections on (Expand To Selection "
+            "is left as it is). Highlighted while any of these is in effect.")
         self.show_all_button.setFixedSize(uniform_w, uniform_h)
         self.show_all_button.clicked.connect(self.show_all)
         self._both_panes_buttons = [self.sync_button, self.swap_pane_button, self.unhide_all_button,
@@ -2083,9 +2083,8 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         self.expand_matching_cb.setEnabled(self.recursive_folder_contents_cb.isChecked())
         self.recursive_folder_contents_cb.toggled.connect(self.expand_matching_cb.setEnabled)
         self.expand_matching_cb.setStyleSheet(_DISABLED_CHECKBOX_STYLE)
-        # Show all (Both Panes) is highlighted while either of these is off.
-        for cb in (self.recursive_folder_contents_cb, self.expand_matching_cb):
-            cb.toggled.connect(lambda _checked=False: self._update_hide_controls())
+        # Show all (Both Panes) is highlighted while this is off.
+        self.recursive_folder_contents_cb.toggled.connect(lambda _checked=False: self._update_hide_controls())
 
         if one_line:
             # Filled in once the Settings tab exists (it needs a copy of one

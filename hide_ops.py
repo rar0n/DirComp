@@ -23,8 +23,8 @@ they are dropped when the pane's root folder changes (another folder is
 opened, Up one folder, Clear view) and go along with Swap.
 
 Show all (show_all) removes every kind of filtering at once: unhides both
-panes, clears the File Filter, and turns Recursive Folder Selections and
-Expand To Selection on.
+panes, clears the File Filter, and turns Recursive Folder Selections on
+(Expand To Selection is left as it is).
 """
 
 import os
@@ -179,19 +179,19 @@ class HideOpsMixin:
 
     def _filtering_active(self) -> bool:
         """Anything Show all would undo: hidden items, an applied File
-        Filter, Recursive Folder Selections or Expand To Selection off."""
+        Filter, or Recursive Folder Selections off. (Expand To Selection is
+        left alone: with it off nothing is kept from being selected, only
+        from being expanded open.)"""
         if self._any_pane_hiding() or getattr(self, "_filter_applied_active", False):
             return True
-        for attr in ("recursive_folder_contents_cb", "expand_matching_cb"):
-            cb = getattr(self, attr, None)
-            if cb is not None and not cb.isChecked():
-                return True
-        return False
+        cb = getattr(self, "recursive_folder_contents_cb", None)
+        return cb is not None and not cb.isChecked()
 
     def show_all(self):
         """Show all: remove every kind of filtering in one go -- unhide both
         panes, clear the File Filter, and turn Recursive Folder Selections
-        and Expand To Selection on (each through its own normal handler)."""
+        on (through its own normal handler). Expand To Selection is left as
+        it is."""
         if getattr(self, "active_transfer_progress", None) is not None:
             return
         if self._any_pane_hiding():
@@ -202,8 +202,6 @@ class HideOpsMixin:
             self._name_filter_memo = None
         if not self.recursive_folder_contents_cb.isChecked():
             self.recursive_folder_contents_cb.setChecked(True)
-        if not self.expand_matching_cb.isChecked():
-            self.expand_matching_cb.setChecked(True)
         # Relists (deferred), which also picks up the unhiding above.
         self.clear_filter()
         self._update_hide_controls()

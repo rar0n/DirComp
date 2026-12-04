@@ -458,9 +458,32 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             setattr(self, stale, None)
         self.tabs = QTabWidget()
         self.setCentralWidget(self.tabs)
-        self.tabs.addTab(self._build_main_tab(), "Main")
+        # The Main tab's page is a plain holder, so the mode switch can swap
+        # what's inside it without touching the tab widget itself (see
+        # _rebuild_main_tab).
+        main_page = QWidget()
+        main_page_layout = QVBoxLayout(main_page)
+        main_page_layout.setContentsMargins(0, 0, 0, 0)
+        self._main_tab_content = self._build_main_tab()
+        main_page_layout.addWidget(self._main_tab_content)
+        self._main_tab_page_layout = main_page_layout
+        self.tabs.addTab(main_page, "Main")
         self.tabs.addTab(self._build_settings_tab(), "Settings")
         self.tabs.setCurrentIndex(previous_tab)
+        self._finish_main_tab()
+
+        if not hasattr(self, "_widget_defaults"):
+            # The per-theme widgets' values exactly as this very first
+            # build created them -- i.e. the built-in defaults, before
+            # any settings file is loaded. Seeds both themes' sets, and
+            # is what Reload Defaults puts back.
+            self._widget_defaults = self._capture_theme_widget_values()
+            for color_set in self._color_sets.values():
+                color_set["widgets"] = dict(self._widget_defaults)
+
+    def _finish_main_tab(self):
+        """What a freshly built Main tab needs once the Settings tab exists
+        (both a full _build_ui and a Main-tab-only _rebuild_main_tab)."""
         if not self._dual_pane_enabled:
             self._fill_comparison_copy_holder()
         else:
@@ -476,14 +499,29 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         self._update_responsive_layout(force=True)
         self._apply_group_borders()
 
-        if not hasattr(self, "_widget_defaults"):
-            # The per-theme widgets' values exactly as this very first
-            # build created them -- i.e. the built-in defaults, before
-            # any settings file is loaded. Seeds both themes' sets, and
-            # is what Reload Defaults puts back.
-            self._widget_defaults = self._capture_theme_widget_values()
-            for color_set in self._color_sets.values():
-                color_set["widgets"] = dict(self._widget_defaults)
+    def _rebuild_main_tab(self):
+        """Rebuild only the Main tab, in place, leaving the Settings tab
+        (by far the slower of the two to build, and nothing on it depends
+        on the mode) exactly as it is -- used by the mode switch. What the
+        Settings tab connects to Main-tab widgets is wired to the new ones
+        again (SettingsTabMixin._wire_to_main_tab)."""
+        old_main = self._main_tab_content
+        for stale in ("comparison_copy_group", "filter_frame_group", "global_options_group", "both_panes_group"):
+            setattr(self, stale, None)
+        page = old_main.parentWidget()
+        page.setUpdatesEnabled(False)
+        try:
+            self._main_tab_content = self._build_main_tab()
+            self._main_tab_page_layout.replaceWidget(old_main, self._main_tab_content)
+            old_main.hide()
+            # Deleted later, not now: the mode switch is running from a
+            # signal of a checkbox inside it.
+            old_main.deleteLater()
+        finally:
+            page.setUpdatesEnabled(True)
+        for wire in self._main_tab_wires:
+            wire()
+        self._finish_main_tab()
 
     def _apply_right_pane_drops(self):
         """Dropping a folder on the right pane means nothing in Duplicate
@@ -1039,11 +1077,9 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         left_tree = self.left.tree if getattr(self.left, "tree", None) is not None else None
         kept_expanded = self._collect_expanded_paths(left_tree) if left_tree is not None else set()
         kept_selected = self._collect_selected_paths(left_tree) if left_tree is not None else set()
-        current_tab = self.tabs.currentIndex() if getattr(self, "tabs", None) else 0
-        self._build_ui()
-        # Before _restore_ui_state, whose listing work can pump events and so
-        # paint the new tab widget's default tab (Main) -- see _rebuild_ui.
-        self.tabs.setCurrentIndex(current_tab)
+        # Only the Main tab depends on the mode: the Settings tab stays as
+        # it is (rebuilding it too is what made the switch slow).
+        self._rebuild_main_tab()
         self._restore_ui_state(state)
         if kept_expanded or kept_selected:
             # Left pane only: with Synchronize Views the selection must not

@@ -11,6 +11,7 @@ Split out of ui_builder.py unchanged -- same methods, still reached as
 """
 
 from PySide6.QtCore import Qt
+from shiboken6 import isValid as shiboken_is_valid
 from PySide6.QtGui import QColor, QFont, QFontMetrics
 from PySide6.QtWidgets import (
     QAbstractItemView, QAbstractScrollArea, QButtonGroup, QCheckBox, QColorDialog, QComboBox,
@@ -41,6 +42,53 @@ class SettingsTabMixin:
 
     # -------------------------------------------------------------- Settings tab
 
+    def _wire_to_main_tab(self, wire):
+        """Run `wire()` now, and again every time the Main tab is rebuilt
+        on its own (see UiBuilderMixin._rebuild_main_tab -- the mode
+        switch). For whatever the Settings tab connects to a Main-tab
+        widget: `wire` must look that widget up afresh each call (never
+        hold the object), connect to it, and bring the Settings side in
+        step with it. The list is started fresh with each Settings tab
+        build."""
+        self._main_tab_wires.append(wire)
+        wire()
+
+    def _link_main_checkbox(self, primary_getter, secondary: QCheckBox):
+        """_link_checkboxes for a Main-tab primary (`primary_getter()`
+        returns the live one) and its Settings-tab copy: survives the Main
+        tab being rebuilt without the Settings tab -- see _wire_to_main_tab."""
+        def sync_to_secondary(checked, secondary=secondary):
+            if secondary.isChecked() != checked:
+                secondary.blockSignals(True)
+                secondary.setChecked(checked)
+                secondary.blockSignals(False)
+
+        def sync_to_primary(checked):
+            primary = primary_getter()
+            if primary.isChecked() != checked:
+                primary.setChecked(checked)
+
+        secondary.toggled.connect(sync_to_primary)
+
+        def wire():
+            primary = primary_getter()
+            primary.toggled.connect(sync_to_secondary)
+            sync_to_secondary(primary.isChecked())
+
+        self._wire_to_main_tab(wire)
+
+    def _connect_main_toggled(self, primary_getter, slot):
+        """`primary_getter().toggled.connect(slot)`, kept across a Main-tab
+        rebuild (see _wire_to_main_tab); `slot` is also called with the
+        primary's current state each time, so e.g. an enabled-state
+        follower is right from the start."""
+        def wire():
+            primary = primary_getter()
+            primary.toggled.connect(slot)
+            slot(primary.isChecked())
+
+        self._wire_to_main_tab(wire)
+
     def _link_checkboxes(self, primary: QCheckBox, secondary: QCheckBox):
         """Bidirectionally sync two checkboxes representing the same
         underlying setting -- a Main-tab control and its Settings-tab
@@ -55,6 +103,15 @@ class SettingsTabMixin:
         actually change anything (e.g. the primary's own handler setting
         it right back) doesn't recurse further than one hop."""
         def sync_to_secondary(checked, secondary=secondary):
+            if not shiboken_is_valid(secondary):
+                # A Main-tab copy of a Settings-tab primary (Quick Options,
+                # the Comparison Options copy), gone with a Main-tab-only
+                # rebuild: let go of it.
+                try:
+                    primary.toggled.disconnect(sync_to_secondary)
+                except (RuntimeError, TypeError):
+                    pass
+                return
             if secondary.isChecked() != checked:
                 secondary.blockSignals(True)
                 secondary.setChecked(checked)
@@ -220,6 +277,9 @@ class SettingsTabMixin:
         # Cleared and rebuilt fresh every time this tab is (re)built --
         # see _make_color_swatch/_refresh_color_swatches.
         self._color_swatches = []
+        # Everything this tab connects to Main-tab widgets, re-run when the
+        # Main tab is rebuilt on its own -- see _wire_to_main_tab.
+        self._main_tab_wires = []
 
         # Every plain "[option label][spin box][slider]" row on this tab
         # (Global Options' thresholds, Indentation Line's Indentation/
@@ -324,11 +384,14 @@ class SettingsTabMixin:
         comparison_grid.setColumnMinimumWidth(1, 20)
         comparison_grid.setColumnStretch(6, 1)
 
-        def _add_synced(primary, label, row, col, indent=0):
+        def _add_synced(primary_attr, label, row, col, indent=0):
+            # By attribute name: the primary lives on the Main tab, which
+            # the mode switch rebuilds without this tab (_link_main_checkbox).
+            primary = getattr(self, primary_attr)
             secondary = QCheckBox(label)
             if primary.toolTip():
                 secondary.setToolTip(primary.toolTip())
-            self._link_checkboxes(primary, secondary)
+            self._link_main_checkbox(lambda a=primary_attr: getattr(self, a), secondary)
             if indent:
                 wrapper = QHBoxLayout()
                 wrapper.setContentsMargins(0, 0, 0, 0)
@@ -340,10 +403,10 @@ class SettingsTabMixin:
             return secondary
 
         # Row 1: independent/decider options.
-        _add_synced(self.dual_pane_cb, "Compare folders", 0, 0)
-        _add_synced(self.recursive_folder_contents_cb, "Recursive Folder Selections", 0, 2)
-        _add_synced(self.list_directories_cb, "List Directories", 0, 3)
-        _add_synced(self.list_files_cb, "List Files", 0, 4)
+        _add_synced("dual_pane_cb", "Compare folders", 0, 0)
+        _add_synced("recursive_folder_contents_cb", "Recursive Folder Selections", 0, 2)
+        _add_synced("list_directories_cb", "List Directories", 0, 3)
+        _add_synced("list_files_cb", "List Files", 0, 4)
 
         # Row 1, column 4 (under List Files, not indented): "Use Binary
         # sizes". Only exists on this tab (no Main-tab primary).
@@ -364,17 +427,15 @@ class SettingsTabMixin:
         # their Main-tab primaries where they have one, just applied to
         # these secondary copies too (_link_checkboxes only mirrors
         # checked state, not enabled state).
-        symmetrical_secondary = _add_synced(self.symmetrical_buttons_cb, "Symmetrical (ish) GUI", 2, 0)
+        symmetrical_secondary = _add_synced("symmetrical_buttons_cb", "Symmetrical (ish) GUI", 2, 0)
         symmetrical_secondary.setStyleSheet(_DISABLED_CHECKBOX_STYLE)
 
-        expand_secondary = _add_synced(self.expand_matching_cb, "Expand To Selection", 1, 2, indent=20)
-        expand_secondary.setEnabled(self.recursive_folder_contents_cb.isChecked())
-        self.recursive_folder_contents_cb.toggled.connect(expand_secondary.setEnabled)
+        expand_secondary = _add_synced("expand_matching_cb", "Expand To Selection", 1, 2, indent=20)
+        self._connect_main_toggled(lambda: self.recursive_folder_contents_cb, expand_secondary.setEnabled)
         expand_secondary.setStyleSheet(_DISABLED_CHECKBOX_STYLE)
 
-        sort_dirs_secondary = _add_synced(self.sort_directories_first_cb, "Sort Directories First", 1, 3, indent=20)
-        sort_dirs_secondary.setEnabled(self.list_directories_cb.isChecked())
-        self.list_directories_cb.toggled.connect(sort_dirs_secondary.setEnabled)
+        sort_dirs_secondary = _add_synced("sort_directories_first_cb", "Sort Directories First", 1, 3, indent=20)
+        self._connect_main_toggled(lambda: self.list_directories_cb, sort_dirs_secondary.setEnabled)
         sort_dirs_secondary.setStyleSheet(_DISABLED_CHECKBOX_STYLE)
 
         # Duplicate Finder options (DuplicateFinderMixin). No Main-tab
@@ -392,8 +453,8 @@ class SettingsTabMixin:
             "Off: the search keeps the folders that were expanded at the last "
             "Refresh / Hash / folder load, until the next one."
         )
-        self.scan_expanded_cb.setEnabled(not self.recursive_folder_contents_cb.isChecked())
-        self.recursive_folder_contents_cb.toggled.connect(lambda on: self.scan_expanded_cb.setEnabled(not on))
+        self._connect_main_toggled(lambda: self.recursive_folder_contents_cb,
+                                   lambda on, cb=self.scan_expanded_cb: cb.setEnabled(not on))
         self.scan_expanded_cb.setStyleSheet(_DISABLED_CHECKBOX_STYLE)
         scan_wrapper = QHBoxLayout()
         scan_wrapper.setContentsMargins(0, 0, 0, 0)
@@ -419,8 +480,8 @@ class SettingsTabMixin:
         global_grid.addLayout(folder_counts_wrapper, 2, 3)
         # Folder rows only exist while List Directories is on -- same
         # enable-wiring and dim-when-disabled style as Sort Directories First.
-        self.folder_counts_include_subfolders_cb.setEnabled(self.list_directories_cb.isChecked())
-        self.list_directories_cb.toggled.connect(self.folder_counts_include_subfolders_cb.setEnabled)
+        self._connect_main_toggled(lambda: self.list_directories_cb,
+                                   self.folder_counts_include_subfolders_cb.setEnabled)
         self.folder_counts_include_subfolders_cb.setStyleSheet(_DISABLED_CHECKBOX_STYLE)
 
         self.hash_same_size_cb = QCheckBox("Hash only same-size files")
@@ -440,9 +501,8 @@ class SettingsTabMixin:
 
         # Row 2, column 0: Synchronize Views (indented under Compare
         # folders); Symmetrical (ish) GUI sits below it, not indented.
-        sync_secondary = _add_synced(self.synchronize_views_cb, "Synchronize Views", 1, 0, indent=20)
-        sync_secondary.setEnabled(self.dual_pane_cb.isChecked())
-        self.dual_pane_cb.toggled.connect(sync_secondary.setEnabled)
+        sync_secondary = _add_synced("synchronize_views_cb", "Synchronize Views", 1, 0, indent=20)
+        self._connect_main_toggled(lambda: self.dual_pane_cb, sync_secondary.setEnabled)
         sync_secondary.setStyleSheet(_DISABLED_CHECKBOX_STYLE)
 
         # Row 4: Unnatural scrolling -- its own independent option, not
@@ -457,8 +517,8 @@ class SettingsTabMixin:
         scroll_gap = QWidget()
         scroll_gap.setFixedHeight(QFontMetrics(self.font()).height())
         global_grid.addWidget(scroll_gap, 3, 0, 1, 7)
-        _add_synced(self.unnatural_scrolling_cb, "Unnatural scrolling", 4, 0)
-        _add_synced(self.invert_statistics_zoom_cb, "Invert scrollwheel zoom direction", 4, 2)
+        _add_synced("unnatural_scrolling_cb", "Unnatural scrolling", 4, 0)
+        _add_synced("invert_statistics_zoom_cb", "Invert scrollwheel zoom direction", 4, 2)
 
         # Row 7: File List View folder-open history -- how many entries
         # each pane's entry combo box keeps (see panes.DirectoryPane.
@@ -982,8 +1042,8 @@ class SettingsTabMixin:
         # The trees were built before this spin box existed, at the
         # application's own size -- bring them to whatever it holds now
         # (same as the Statistics View's font size is applied further
-        # down).
-        self._apply_flv_font(self.flv_font_size_spin.value())
+        # down). Again whenever the Main tab is rebuilt alone (new trees).
+        self._wire_to_main_tab(lambda: self._apply_flv_font(self.flv_font_size_spin.value()))
 
         # Row 2
         date_col_row = QHBoxLayout()
@@ -2222,28 +2282,9 @@ class SettingsTabMixin:
         # away, and point pane.tl_font_size_spin/tl_nice_bins_cb/
         # tl_bin_count_spin/tl_tick_angle_spin at these same shared
         # widgets so anything that still looks for them there finds the
-        # real, live controls.
-        for pane in (self.left, self.right):
-            pane.timeline.set_label_font_size(self.common_font_size_spin.value())
-            pane.timeline.set_nice_bins(self.common_nice_bins_cb.isChecked())
-            pane.timeline.set_bin_count(self.common_bin_count_spin.value())
-            pane.timeline.set_tick_label_angle(self.common_tick_angle_spin.value())
-            pane.timeline.set_auto_tick_angle(self.common_auto_tick_angle_cb.isChecked())
-            pane.timeline.set_strip_calendar_units(self.common_strip_units_cb.isChecked())
-            pane.timeline.set_strip_use_names(self.common_strip_names_cb.isChecked())
-            pane.timeline.set_strip_abbreviate_names(self.common_strip_abbreviate_cb.isChecked())
-            pane.timeline.set_strip_use_week_number(self.common_strip_week_number_cb.isChecked())
-            pane.timeline.set_subdivide_log_grid(self._subdivide_log_grid)
-            pane.timeline.set_log_base(self._log_base)
-            pane.tl_strip_units_cb = self.common_strip_units_cb
-            pane.tl_strip_names_cb = self.common_strip_names_cb
-            pane.tl_strip_abbreviate_cb = self.common_strip_abbreviate_cb
-            pane.tl_strip_week_number_cb = self.common_strip_week_number_cb
-            pane.tl_font_size_spin = self.common_font_size_spin
-            pane.tl_nice_bins_cb = self.common_nice_bins_cb
-            pane.tl_bin_count_spin = self.common_bin_count_spin
-            pane.tl_tick_angle_spin = self.common_tick_angle_spin
-            pane.tl_auto_tick_angle_cb = self.common_auto_tick_angle_cb
+        # real, live controls. Again after every Main-tab-only rebuild,
+        # which brings new Statistics views (_wire_to_main_tab).
+        self._wire_to_main_tab(self._bind_common_statistics_settings)
 
         # ---- Specific options (still individual, synced copies): one
         # Level 2 block holding the left pane's column and the right
@@ -2260,15 +2301,17 @@ class SettingsTabMixin:
             view_col_widget = QWidget()
             view_col = QVBoxLayout(view_col_widget)
             view_col.setContentsMargins(0, 0, 0, 0)
-            for primary, label in (
-                (pane.tl_log_scale_cb, "Log height"),
-                (pane.tl_log_size_axis_cb, "Log (Filesize only)"),
-                (pane.tl_auto_vrange_cb, "Auto Range"),
+            for attr, label in (
+                ("tl_log_scale_cb", "Log height"),
+                ("tl_log_size_axis_cb", "Log (Filesize only)"),
+                ("tl_auto_vrange_cb", "Auto Range"),
             ):
+                primary = getattr(pane, attr)
                 secondary = QCheckBox(label)
                 if primary.toolTip():
                     secondary.setToolTip(primary.toolTip())
-                self._link_checkboxes(primary, secondary)
+                # By name: the pane's own checkbox is rebuilt with the Main tab.
+                self._link_main_checkbox(lambda p=pane, a=attr: getattr(p, a), secondary)
                 view_col.addWidget(secondary)
             view_flow.addWidget(self._settings_subsubsection(side_label, view_col_widget))
         stats_flow.addWidget(self._l2_block("Specific options", view_group, "third"))
@@ -2937,6 +2980,32 @@ class SettingsTabMixin:
     def _on_common_font_size_changed(self, value):
         for pane in (self.left, self.right):
             pane.timeline.set_label_font_size(value)
+
+    def _bind_common_statistics_settings(self):
+        """Push the Settings tab's common Statistics View values onto both
+        panes' (current) views, and point each pane's tl_* attributes at
+        the shared controls -- see _build_settings_tab."""
+        for pane in (self.left, self.right):
+            pane.timeline.set_label_font_size(self.common_font_size_spin.value())
+            pane.timeline.set_nice_bins(self.common_nice_bins_cb.isChecked())
+            pane.timeline.set_bin_count(self.common_bin_count_spin.value())
+            pane.timeline.set_tick_label_angle(self.common_tick_angle_spin.value())
+            pane.timeline.set_auto_tick_angle(self.common_auto_tick_angle_cb.isChecked())
+            pane.timeline.set_strip_calendar_units(self.common_strip_units_cb.isChecked())
+            pane.timeline.set_strip_use_names(self.common_strip_names_cb.isChecked())
+            pane.timeline.set_strip_abbreviate_names(self.common_strip_abbreviate_cb.isChecked())
+            pane.timeline.set_strip_use_week_number(self.common_strip_week_number_cb.isChecked())
+            pane.timeline.set_subdivide_log_grid(self._subdivide_log_grid)
+            pane.timeline.set_log_base(self._log_base)
+            pane.tl_strip_units_cb = self.common_strip_units_cb
+            pane.tl_strip_names_cb = self.common_strip_names_cb
+            pane.tl_strip_abbreviate_cb = self.common_strip_abbreviate_cb
+            pane.tl_strip_week_number_cb = self.common_strip_week_number_cb
+            pane.tl_font_size_spin = self.common_font_size_spin
+            pane.tl_nice_bins_cb = self.common_nice_bins_cb
+            pane.tl_bin_count_spin = self.common_bin_count_spin
+            pane.tl_tick_angle_spin = self.common_tick_angle_spin
+            pane.tl_auto_tick_angle_cb = self.common_auto_tick_angle_cb
 
     def _on_common_nice_bins_changed(self, checked):
         for pane in (self.left, self.right):

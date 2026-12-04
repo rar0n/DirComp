@@ -34,6 +34,8 @@ Used for: full listing rebuild, expand/collapse all, Select All/Matching/Invert,
 - `retag_only`: if the directory contents are identical and only the diff status changed, re-color and re-tag the existing items in place. It skips `_build_entries` and the tree teardown. It reads the data roles already stored on the items (name, IS_DIR_ROLE, etc.). One trap: a pane whose own contents didn't change still needs its tags refreshed when the other pane changed, otherwise the change is silently invisible.
 - Reuse the snapshot: filters work from the cached snapshot (`refresh_snapshot=False`) instead of rescanning the disk.
 - Non-recursive load is fast because it lists a single directory and defers subfolders.
+- The mode switch rebuilds only the Main tab (`_rebuild_main_tab`), swapping it inside a holder page so the QTabWidget itself is untouched. Building the Settings tab, and re-running its FlowLayout searches, was about 80% of a full rebuild. Anything on the Settings tab that connects to, or pushes values onto, a Main-tab widget must go through `_wire_to_main_tab` (or `_link_main_checkbox` / `_connect_main_toggled`). Then it is redone for the new widgets.
+- Any full rebuild (`_capture_ui_state` / `_restore_ui_state`) carries over every control in `_settings_widgets()`. Freshly built widgets start at hardcoded defaults, so without this a rebuild silently resets settings.
 
 **Progress and cancel.** `_CancellableProgress` has `tick()`, which returns False on cancel, plus `pump()` (processEvents, throttled) and `flush_to_max()`. Tick from inside the loops. Use one shared active token so nested operations don't stack dialogs. Long copy/paste enumerates once, then confirms, then works.
 

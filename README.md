@@ -76,8 +76,8 @@ Python program that works in Windows and Linux (Tested Windows 10 and Linux Mint
 - Manual Snapshop of folders (see what was there, can also be used for comparisons, selections)
 
 ### Nice-to-have
- - Save selected items as a plain text list
-
+- Save selected items as a plain text list
+- Custom colors saved per-theme
 
 ### Road map / planned wish list / Maybe
 

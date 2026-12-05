@@ -259,8 +259,8 @@ right after creating it, before building the window
   scrolls only after it's clicked or tabbed into. Make it opt-in per view (a
   dynamic property such as `wheelNeedsFocus`, checked in the same filter on
   the view and its viewport), because the app's main content views must keep
-  scrolling freely. DirComp doesn't do this yet; it guards only spin boxes,
-  combo boxes and sliders;
+  scrolling freely (DirComp: `set_wheel_needs_focus`, used on the File Filter
+  List and, in `_style_table_widget`, on every Settings table);
 - **settings tables should not scroll at all**: a fixed table (color tables,
   option tables) is sized to show every row, with its scrollbars off
   (DirComp: `_size_table_to_contents`). Only a table or list that can hold

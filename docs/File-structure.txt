@@ -21,7 +21,7 @@ pane_builder.py        - 1490 - one pane's widgets, Statistics panel, splitter (
 name_filter_ops.py     -   190 - Global File Filter matching: terms with * / ? wildcards, any part of a file/folder name, Invert, ignore case, filtered folder counts (NameFilterMixin)
 panes.py               -   169 - a plain state holder for DirectoryPane
 progress.py            -   187 - cancellable progress-bar helper
-responsive_layout.py   - 479 - resize-driven layout of the button groups and columns (ResponsiveLayoutMixin)
+responsive_layout.py   - 479 - resize-driven arrangement of the button groups (least height for the pane width) and date columns (ResponsiveLayoutMixin)
 selection_ops.py       - 2279 - Select group buttons and the recursive search behind them (SelectionMixin)
 settings_ops.py        -   662 - Save / Load Settings to the JSON settings file (SettingsMixin)
 settings_tab.py        - 2886 - Settings tab construction and helpers (SettingsTabMixin)
@@ -312,7 +312,7 @@ buttons, the central move/paste bar, and the item-recount that runs when "Recurs
 responsive_layout.py 
 ----------------------
 The resize-driven part of the UI -- resizeEvent/showEvent,
-_update_responsive_layout (wide vs narrow switching) and the per-group
+_update_responsive_layout (the group arrangement for the current width) and the per-group
 layout helpers it drives (_layout_pane_cluster, _layout_controls_group,
 _layout_select_group/_layout_file_op_group/_layout_clipboard_group,
 _relayout_shared_controls, _update_pane_date_columns).
@@ -619,7 +619,7 @@ UiBuilderMixin inherits the mixins below:
   - settings_tab.py      Settings tab construction (SettingsTabMixin)
   - theme_ops.py         color/theme handlers, palette, color sets (ThemeOpsMixin)
   - pane_builder.py      one pane's widgets + Statistics panel (PaneBuilderMixin)
-  - responsive_layout.py wide/narrow layout switching (ResponsiveLayoutMixin)
+  - responsive_layout.py resize-driven group arrangement (ResponsiveLayoutMixin)
   - constants.py         layout/style constants shared by all of the above
                          (last section; the date-column ones live in responsive_layout.py)
 What stays in this file: the window skeleton (_build_ui/_build_main_tab/

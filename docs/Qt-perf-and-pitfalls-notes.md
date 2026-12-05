@@ -2,6 +2,8 @@
 
 Stack: PySide6 6.11, Python 3.10, Linux Mint 21.3. Most items come from comments in `listing_ops.py`, `selection_ops.py`, `pane_builder.py` and `theme_ops.py`.
 
+Updated 2026-12-05. For GUI conventions (theming, the Settings tab layout, wheel guard, persistence) see `New-project-GUI-conventions.md`; for workflow and git see `New-project-workflow-and-git.md`.
+
 ## 1. Big trees (QTreeWidget) - speed
 
 **Hide the tree during any bulk work.** `setUpdatesEnabled(False)` is not enough. While the widget is visible, `QTreeWidgetItem.setData()`, `tree.clear()`, `setExpanded()` and selection changes do per-row bookkeeping that `setUpdatesEnabled(False)` does not suppress. The pattern:
@@ -97,10 +99,14 @@ Also: restore the scroll position after a rebuild (`scroll_value` captured befor
 
 - Force the **Fusion** style, otherwise native styles ignore palette and stylesheet colors.
 - `QPalette` changes are not propagated synchronously to children. Compute a `_theme_window_color` yourself instead of reading it back from the widget.
-- Per-theme color sets: `_builtin_color_set`, `_capture_color_set`, `_load_color_set_into_live`. Each color key must be added in every one of those plus the bulk-refresh call, or it leaks between themes.
+- Per-theme color sets: `_builtin_color_set`, `_merged_color_set`, `_capture_color_set`, `_load_color_set_into_live`. Each color key must be added in every one of those plus the bulk-refresh call, or it leaks between themes.
+- Apply the palette before building widgets: stylesheets computed at build time read it.
+- Windows title bar: set the DWM dark-mode attribute yourself on theme change, or it lags one switch behind.
 - **QGridLayout spreads stretch** across all rows and columns. Box the grid in a QHBoxLayout with a trailing stretch to keep the buttons compact.
 - Implicit versus explicit hide in tab pages: a widget hidden explicitly stays hidden when its parent is shown, so track your own visibility state.
-- Narrow and wide layouts are built by re-gridding the same widgets (`responsive_layout.py`), not by rebuilding them. Remember the wide-mode margins so you can restore them.
+- Resize-driven layouts re-arrange the same widgets, never rebuild them. (DirComp's old narrow/wide switch is gone: `responsive_layout.py` now picks, per pane width, the group arrangement and column counts with the least height. That one is DirComp-specific; the Settings tab's `FlowLayout` is the general version.)
+- Height-for-width layouts: don't trust `sizeHint().height()` through nested `QVBoxLayout`/`QGroupBox` chains; ask `heightForWidth()` at the width actually being tried. A reflowable block must be allowed to narrow to the space left beside its neighbor, not only placed at full width or wrapped whole.
+- The wheel guard and the tooltip wrapper are app-wide event filters on the `QApplication`. Install them right after creating it, before any window is built, so every widget gets polished through them.
 
 ## 4. Linux file-manager features
 

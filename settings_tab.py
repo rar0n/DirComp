@@ -1920,7 +1920,7 @@ class SettingsTabMixin:
         split_section_outer = QVBoxLayout(split_section_group)
         split_group = QGroupBox("")
         split_row = QHBoxLayout(split_group)
-        split_row.addWidget(QLabel("File List share:"))
+        self.file_list_ratio_label = QLabel("File List share:")
         self.file_list_ratio_spin = SliderDoubleSpinBox()
         self.file_list_ratio_spin.setRange(0.05, 0.95)
         self.file_list_ratio_spin.setSingleStep(0.05)
@@ -1934,10 +1934,13 @@ class SettingsTabMixin:
             "updates the other, and both panes stay in sync."
         )
         self.file_list_ratio_spin.valueChanged.connect(self._on_file_list_ratio_spin_changed)
-        split_row.addWidget(self.file_list_ratio_spin)
-        split_row.addSpacing(12)
-        split_row.addWidget(SpinSlider(self.file_list_ratio_spin))
+        split_row.addWidget(spin_slider_inline(
+            self.file_list_ratio_label, self.file_list_ratio_spin,
+            SpinSlider(self.file_list_ratio_spin),
+        ), 0, Qt.AlignVCenter)
         split_row.addStretch(1)
+        # Lines up with Scrollbar Tweaks (and every other aligned row).
+        self._aligned_option_rows.append((self.file_list_ratio_label, self.file_list_ratio_spin))
 
         # Misc colors: same Item | Fg | Bg table as File List View ->
         # Default / Misc colors, where its one row (for now) used to be.

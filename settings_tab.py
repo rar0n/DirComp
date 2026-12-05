@@ -32,7 +32,7 @@ from custom_widgets import (
     _SCROLLBAR_STYLE, FlowLayout,
     _SELECT_KEY_TO_TAG_COLOR_KEYS, _bevel_button_stylesheet, _press_blend,
     SliderDoubleSpinBox, SliderSpinBox, SpinSlider,
-    spin_slider_inline,
+    spin_slider_inline, set_wheel_needs_focus,
 )
 from statistics_widget import DEFAULT_BIN_COUNT, DEFAULT_LABEL_FONT_PT, TICK_LABEL_ANGLE_DEG
 from theme_ops import _THEMES
@@ -3257,6 +3257,9 @@ class SettingsTabMixin:
         table.verticalHeader().setVisible(False)
         table.setSelectionMode(QAbstractItemView.NoSelection)
         table.setFocusPolicy(Qt.NoFocus)
+        # Never scrolls by wheel, even if a pixel or two of it were clipped:
+        # the wheel always goes to the Settings page.
+        set_wheel_needs_focus(table)
         table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         table.setShowGrid(True)
         table.setStyleSheet(

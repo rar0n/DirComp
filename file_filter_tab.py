@@ -24,7 +24,7 @@ from PySide6.QtWidgets import (
 )
 
 from constants import DEFAULT_FILE_FILTER_TYPES, FILTER_SEPARATOR
-from custom_widgets import _bevel_button_stylesheet
+from custom_widgets import _bevel_button_stylesheet, set_wheel_needs_focus
 
 
 def _clean_types(types) -> list:
@@ -79,6 +79,9 @@ class FileFilterTabMixin:
         )
         self._file_filter_list.setSelectionMode(QAbstractItemView.ExtendedSelection)
         self._file_filter_list.setMinimumHeight(260)
+        # Scrolls only once clicked/tabbed into, so the Settings page
+        # scrolls past it otherwise.
+        set_wheel_needs_focus(self._file_filter_list)
         self._file_filter_list.setMinimumWidth(90)
         self._ff_fill_list(self._file_filter_working)
         # Edits (typing in an item) and everything else both end up here.

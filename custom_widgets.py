@@ -1803,7 +1803,12 @@ class _SpinBoxWheelGuard(QObject):
     it on to the parent -- so the page scrolls instead.
 
     Drop-down lists (QComboBox, editable ones like the folder history
-    included) follow the same rule, on every tab."""
+    included) follow the same rule, on every tab.
+
+    So do lists and tables marked with set_wheel_needs_focus (the
+    File Filter List and every Settings-tab table): views that sit
+    inside a scrolling page. That one is opt-in, because the main views
+    (the File List View trees) must keep scrolling on hover."""
 
     @staticmethod
     def _owning_spin(obj):
@@ -1817,7 +1822,21 @@ class _SpinBoxWheelGuard(QObject):
         for candidate in (obj, parent):
             if isinstance(candidate, QComboBox):
                 return candidate
+        # A marked list/table: the wheel arrives at its viewport (or at a
+        # widget inside a cell, then bubbles to the viewport).
+        for candidate in (obj, parent):
+            if isinstance(candidate, QAbstractItemView) and candidate.property(_WHEEL_NEEDS_FOCUS):
+                return candidate
         return None
+
+    @staticmethod
+    def _has_focus(widget) -> bool:
+        """True while `widget` or anything inside it (a spin box's line
+        edit, a list's open item editor) has keyboard focus."""
+        if widget.hasFocus():
+            return True
+        focused = QApplication.focusWidget()
+        return focused is not None and widget.isAncestorOf(focused)
 
     def eventFilter(self, obj, event):
         kind = event.type()
@@ -1825,15 +1844,31 @@ class _SpinBoxWheelGuard(QObject):
             obj.setFocusPolicy(Qt.StrongFocus)
         elif kind == QEvent.Wheel:
             spin = self._owning_spin(obj)
-            # hasFocus() also covers the inner line edit (the spin box's
-            # focus proxy), so a box being typed into keeps its wheel.
-            if spin is not None and not spin.hasFocus():
+            # Focus anywhere inside counts (the spin box's inner line
+            # edit, a list item being edited), so a control being used
+            # keeps its wheel.
+            if spin is not None and not self._has_focus(spin):
                 event.ignore()
                 return True
         return False
 
 
 _spinbox_wheel_guard = None
+
+# Dynamic property that opts a list/table into the wheel guard.
+_WHEEL_NEEDS_FOCUS = "wheelNeedsFocus"
+
+
+def set_wheel_needs_focus(view):
+    """Marks a list or table that sits inside a scrolling page (Settings
+    tab) so it takes the mouse wheel only while it has focus (click or
+    Tab into it); unfocused, the wheel scrolls the page instead -- see
+    _SpinBoxWheelGuard. Qt's WheelFocus would let the first wheel tick
+    hand it focus, so that is lowered to StrongFocus; NoFocus (display
+    tables) is left alone, and such a view then never takes the wheel."""
+    view.setProperty(_WHEEL_NEEDS_FOCUS, True)
+    if view.focusPolicy() == Qt.WheelFocus:
+        view.setFocusPolicy(Qt.StrongFocus)
 
 
 def install_spinbox_wheel_guard():

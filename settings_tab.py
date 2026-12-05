@@ -2085,20 +2085,21 @@ class SettingsTabMixin:
 
         stats_options_outer.addLayout(stats_top_grid)
 
-        # Depends on Nice bins (greyed out with it off -- see
-        # _on_common_nice_bins_changed), so indented under it.
+        # Works with Nice bins on or off; indented under it as before.
         stats_strip_row = QHBoxLayout()
         stats_strip_row.addSpacing(20)
         self.common_strip_units_cb = QCheckBox("Strip most significant calendar units from horizontal labels")
         self.common_strip_units_cb.setToolTip(
-            "Time axis with Nice bins on: leaves the parts of the x-axis labels that are \n"
+            "Time axis: leaves the parts of the x-axis labels that are \n"
             "larger than the bin size out of the labels (the year from month bins, \n"
             "year-month from day bins, the date from hour bins, ...) and shows them \n"
             "once in the Statistics View's upper-left corner instead, next to the bin \n"
             "size, e.g. \"Bin: 1 hour   Chart: 2024-03-22 - 23\".\n"
-            "Filesize labels are never changed."
+            "Filesize labels are never changed.\n"
+            "With Nice bins off, bins start at odd times, so a label shows the unit \n"
+            "its bin starts in, and a larger unit changing mid-view (a new month, \n"
+            "say) only shows in the upper-left text."
         )
-        self.common_strip_units_cb.setEnabled(self.common_nice_bins_cb.isChecked())
         self.common_strip_units_cb.toggled.connect(self._on_common_strip_units_changed)
         stats_strip_row.addWidget(self.common_strip_units_cb, 0, Qt.AlignVCenter)
         stats_strip_row.addStretch(1)
@@ -3093,9 +3094,6 @@ class SettingsTabMixin:
         for pane in (self.left, self.right):
             pane.timeline.set_nice_bins(checked)
             self._update_statistics_bin_size_label(pane)
-        # Stripping calendar units only makes sense with nice bins (the
-        # value itself is kept while greyed out).
-        self.common_strip_units_cb.setEnabled(checked)
 
     def _on_common_strip_units_changed(self, checked):
         for pane in (self.left, self.right):

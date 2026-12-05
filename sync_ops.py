@@ -571,16 +571,31 @@ class FolderSyncMixin:
         # "Overwrite files (no undo)": older files are replaced in place
         # (copy2 truncates and rewrites them) instead of going to the trash.
         overwrite = bool(getattr(self, "_sync_overwrite", False))
-        # New/updated files by the pane they landed in (a Left -> Right copy
-        # lands in the right pane): selected there afterwards.
+        # Everything the sync put into a pane -- new and updated files, and
+        # every folder it created -- by the pane it landed in (a Left ->
+        # Right copy lands in the right pane): selected there afterwards.
+        # A created folder is selected whole (its contents are all new).
         arrived = {self.left: [], self.right: []}
+
+        def make_dirs(path, direction):
+            """os.makedirs, noting each folder that didn't exist before."""
+            missing, parent = [], path
+            while parent and not os.path.isdir(parent):
+                missing.append(parent)
+                up = os.path.dirname(parent)
+                if up == parent:
+                    break
+                parent = up
+            os.makedirs(path, exist_ok=True)
+            arrived[self.right if direction == _LR else self.left].extend(missing)
+
         try:
             progress.start_phase(len(ops) + len(plan["mkdirs"]))
-            for path, _direction in plan["mkdirs"]:
+            for path, direction in plan["mkdirs"]:
                 if not progress.tick():
                     break
                 try:
-                    os.makedirs(path, exist_ok=True)
+                    make_dirs(path, direction)
                 except OSError as e:
                     errors.append(f"{path}: {e}")
             for op in ops:
@@ -592,7 +607,7 @@ class FolderSyncMixin:
                         raise OSError("source no longer exists")
                     if op["kind"] == "new" and os.path.lexists(dest):
                         raise OSError("appeared since the scan -- skipped")
-                    os.makedirs(os.path.dirname(dest), exist_ok=True)
+                    make_dirs(os.path.dirname(dest), op["dir"])
                     if op["kind"] == "update" and not overwrite:
                         # The old version is kept in the trash.
                         send2trash(dest)
@@ -612,9 +627,9 @@ class FolderSyncMixin:
             if pairs:
                 self._cache_files_copied(pairs)
             self._update_listings_after_transfer(progress)
-            # Each pane now selects exactly what the sync put into it (the
-            # earlier selection is replaced, or just cleared when nothing
-            # arrived there).
+            # Each pane now selects exactly what the sync put into it, files
+            # and created folders (the earlier selection is replaced, or just
+            # cleared when nothing arrived there).
             if not progress.cancelled:
                 self._set_transfer_label("Selecting...")
                 progress.start_phase(sum(1 for pane in arrived for _ in self._iter_items(pane.tree)) or None)

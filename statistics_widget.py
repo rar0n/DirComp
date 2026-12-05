@@ -417,7 +417,7 @@ class TimelineWidget(QWidget):
         self.auto_tick_angle: bool = False
         #: "Strip most significant calendar units from horizontal
         #: labels" (see set_strip_calendar_units): only takes effect
-        #: while nice_bins is on and the axis has something to strip
+        #: while the axis has something to strip
         #: (TimeAxis) -- see _strip_active. The three below only matter
         #: while this is on (the Settings tab greys their checkboxes out
         #: otherwise) -- see TimeAxis.format_tick_stripped/strip_context
@@ -653,7 +653,7 @@ class TimelineWidget(QWidget):
         self.invert_zoom_direction = bool(enabled)
 
     def set_strip_calendar_units(self, enabled: bool):
-        """Time axis + nice bins only: drop the parts of each x-axis
+        """Time axis only (Nice bins on or off): drop the parts of each x-axis
         label that are larger than the bin size (the year from month
         bins, year-month from day bins, the date from hour bins, ...)
         and show them once in the upper-left readout instead -- see
@@ -679,7 +679,11 @@ class TimelineWidget(QWidget):
         self.update()
 
     def _strip_active(self) -> bool:
-        return self.strip_calendar_units and self._nice()
+        """Stripping works with and without Nice bins. Without them the
+        labels use a step derived from the bin width (_label_tick_step),
+        so bins start at odd times and a stripped unit that changes
+        mid-view is only visible in the "Chart: ..." readout."""
+        return self.strip_calendar_units
 
     def _format_x_tick(self, value: float, step) -> str:
         """The x-axis label text for a bin boundary -- stripped of its
@@ -2031,9 +2035,10 @@ class TimelineWidget(QWidget):
         if not bins:
             return None
         first, last = self.bin_edges[bins[0][0]], self.bin_edges[bins[-1][0]]
-        if self._strip_active() and self._current_step is not None:
+        label_step = self._label_tick_step()
+        if self._strip_active() and label_step is not None:
             context = self.axis.strip_context(
-                first, last, self._current_step,
+                first, last, label_step,
                 use_names=self.strip_use_names, abbreviate=self.strip_abbreviate_names,
             )
             if context:

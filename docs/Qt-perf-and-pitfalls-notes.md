@@ -97,16 +97,27 @@ Also: restore the scroll position after a rebuild (`scroll_value` captured befor
 
 ## 3. Theming and layout quirks
 
-- Force the **Fusion** style, otherwise native styles ignore palette and stylesheet colors.
-- `QPalette` changes are not propagated synchronously to children. Compute a `_theme_window_color` yourself instead of reading it back from the widget.
+**Theming**
+- Force the **Fusion** style (`QApplication.setStyle("Fusion")`, once). Native styles, the Windows ones especially, draw from the OS light/dark setting and ignore the palette, so a Dark theme stayed light on Windows.
+- **Apply the palette before building widgets.** Stylesheets computed at build time read the palette; building first and theming afterwards leaves them in the wrong colors until the next full rebuild.
+- `QApplication.setPalette` reaches top-level widgets **asynchronously**. Reading `self.palette()` right after a theme switch can still give the previous theme's color, which made button colors lag one toggle behind. Keep the current window color in your own attribute (`_theme_window_color`) and read that.
+- **Windows title bar**: Qt's automatic dark/light title bar runs off the same delayed palette handling, so it lagged one switch behind (until minimize/restore). Set `DWMWA_USE_IMMERSIVE_DARK_MODE` yourself through `ctypes` on every theme change: attribute 20, then 19 for older Windows 10 builds; best effort, swallow failures, no-op on other platforms (`_sync_windows_titlebar_theme`).
 - Per-theme color sets: `_builtin_color_set`, `_merged_color_set`, `_capture_color_set`, `_load_color_set_into_live`. Each color key must be added in every one of those plus the bulk-refresh call, or it leaks between themes.
-- Apply the palette before building widgets: stylesheets computed at build time read it.
-- Windows title bar: set the DWM dark-mode attribute yourself on theme change, or it lags one switch behind.
+- **Stylesheet colors hide the disabled state.** A widget with a stylesheet background looks the same enabled or disabled. Give it an explicit `:disabled` rule that fades the color toward the window background (`set_disabled_fade_target`, `_press_blend`); for sliders, tint the groove in `paintEvent`.
+- `setStyleSheet()` replaces the whole string. When refreshing one property (a swatch's color), repeat every other rule (border, margin) in the same call, or they silently drop.
+- **Color dialog**: `QColorDialog.getColor()` opens the native GTK chooser on GTK desktops, whose custom-color editor always starts from a fixed color. Construct `QColorDialog(current, parent)` with `DontUseNativeDialog` instead: it starts from the current color and has "Pick Screen Color".
+- A handler that can trigger a full UI rebuild may destroy the widget that called it. Wrap follow-up work on that widget in `try/except RuntimeError` (the C++ object is gone).
+
+**Layout**
 - **QGridLayout spreads stretch** across all rows and columns. Box the grid in a QHBoxLayout with a trailing stretch to keep the buttons compact.
 - Implicit versus explicit hide in tab pages: a widget hidden explicitly stays hidden when its parent is shown, so track your own visibility state.
 - Resize-driven layouts re-arrange the same widgets, never rebuild them. (DirComp's old narrow/wide switch is gone: `responsive_layout.py` now picks, per pane width, the group arrangement and column counts with the least height. That one is DirComp-specific; the Settings tab's `FlowLayout` is the general version.)
-- Height-for-width layouts: don't trust `sizeHint().height()` through nested `QVBoxLayout`/`QGroupBox` chains; ask `heightForWidth()` at the width actually being tried. A reflowable block must be allowed to narrow to the space left beside its neighbor, not only placed at full width or wrapped whole.
-- The wheel guard and the tooltip wrapper are app-wide event filters on the `QApplication`. Install them right after creating it, before any window is built, so every widget gets polished through them.
+- **Height-for-width layouts**: `sizeHint().height()` through nested `QVBoxLayout`/`QGroupBox` chains is unreliable (it gave too-big gaps under titles). Ask `heightForWidth()` at the width actually being tried, and let a reflowable block narrow to the space left beside its neighbor instead of only placing it at full width or wrapping it whole.
+
+**Input**
+- **Wheel on unfocused controls**: Qt's default `WheelFocus` lets the first wheel tick over a spin box or combo box take focus and the next one change it. Polish them to `StrongFocus` and ignore wheel events while unfocused; an ignored wheel event bubbles to the parent, so the page scrolls.
+- App-wide event filters (wheel guard, tooltip wrapper) go on the `QApplication` right after creating it, before any window is built, so every widget is polished through them.
+- A table that should show everything: size it to its contents and turn its scrollbars off, so it has nothing to scroll and the wheel passes to the page.
 
 ## 4. Linux file-manager features
 

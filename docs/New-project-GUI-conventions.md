@@ -221,10 +221,32 @@ Level 2 blocks come in fixed width classes so they stack in tidy columns
 - Keep a backward-compatibility branch when the file format changes, so an old
   user file still loads.
 
+**Making or updating the shipped defaults.** `default_settings.json` has the
+same format as the user's settings file, so it's made from one:
+1. In the app, set every theme the way it should ship (switch theme, adjust,
+   repeat), and the global options too, then **Save Settings**.
+2. Copy the user file to the defaults name, clearing the per-user parts
+   (DirComp: the two folder histories) on the way. In DirComp's folder:
+   ```bash
+   python3 -c "import json; d=json.load(open('dircomp_settings.json')); d['left_folder_history']=d['right_folder_history']=[]; json.dump(d, open('default_settings.json','w'), indent=2)"
+   ```
+   A plain copy-and-rename also works, but then your recent folders ship too.
+3. Commit `default_settings.json` on a branch as usual.
+
+Who reads what: a first run (no user file) loads the whole defaults file, the
+global options included. **Reload Defaults** takes only the active theme's
+part (its color set, its per-theme control values and GUI colors) and leaves
+the global options and the other themes alone. For a new app, list the
+per-user keys to strip in the settings module's docstring; if they grow
+beyond a couple, add a small `make_defaults.py` script next to `main.py`
+instead of the one-liner.
+
 ## 5. App-wide input behavior
 
-**Mouse wheel only acts on a focused control.** Install event filters on the
-`QApplication` right after creating it, before building the window
+**Mouse wheel only acts on a focused control.** On a page that scrolls (the
+Settings tab above all), the wheel must scroll the page, not whatever control
+happens to be under the cursor. Install event filters on the `QApplication`
+right after creating it, before building the window
 (DirComp: `install_spinbox_wheel_guard`, `_FocusWheelSlider`):
 - spin boxes and combo boxes (editable ones too) are polished to
   `Qt.StrongFocus` (the default `WheelFocus` lets the first wheel tick take
@@ -232,9 +254,22 @@ Level 2 blocks come in fixed width classes so they stack in tidy columns
 - a wheel event over an unfocused one is ignored, so it passes on to the parent
   and the page scrolls;
 - sliders use a subclass with the same rule;
-- exempt: scrollbars, scroll areas, list/tree/table views, chart zoom, and an
-  open combo popup list. Anything else that changes a value on wheel (custom
-  dials, tab bars if they matter) gets the same guard.
+- **embedded lists and tables** follow the same rule: a list or table that sits
+  inside a scrolling page (e.g. the File Filter List in Global Settings)
+  scrolls only after it's clicked or tabbed into. Make it opt-in per view (a
+  dynamic property such as `wheelNeedsFocus`, checked in the same filter on
+  the view and its viewport), because the app's main content views must keep
+  scrolling freely. DirComp doesn't do this yet; it guards only spin boxes,
+  combo boxes and sliders;
+- **settings tables should not scroll at all**: a fixed table (color tables,
+  option tables) is sized to show every row, with its scrollbars off
+  (DirComp: `_size_table_to_contents`). Only a table or list that can hold
+  many rows (editable, or loaded from a file) gets a fixed height with a
+  scrollbar, and then the focus rule above;
+- exempt: the main content views (file lists, the chart's wheel zoom),
+  scrollbars and scroll areas themselves, and an open combo popup list.
+  Anything else that changes a value on wheel (custom dials, tab bars if they
+  matter) gets the same guard.
 
 **Optional reversed scrolling** ("Unnatural scrolling" global option): a
 `QWheelEvent` is read-only, so the filter swallows it, builds a negated copy,

@@ -2238,18 +2238,18 @@ class SettingsTabMixin:
 
         # ---- Specific options (still individual, synced copies): one
         # Level 2 block holding the left pane's column and the right
-        # pane's, each its own Level 3 block ("Left pane"/"Right pane"),
-        # always side by side (a plain row, not a flow, so they never
-        # stack), Left pane on the left. ----
+        # pane's, each its own framed Level 3 block ("Left pane"/"Right
+        # pane"), always side by side (a plain row, not a flow, so they
+        # never stack), Left pane on the left, each taking half the
+        # block's width (equal stretch). ----
         view_group = QGroupBox("")
         view_group_outer = QVBoxLayout(view_group)
         view_row = QHBoxLayout()
         view_row.setSpacing(_SUBSECTION_GAP)
         view_group_outer.addLayout(view_row)
         for pane, side_label in ((self.left, "Left pane"), (self.right, "Right pane")):
-            view_col_widget = QWidget()
+            view_col_widget = QGroupBox("")  # framed like the other Level 3 blocks
             view_col = QVBoxLayout(view_col_widget)
-            view_col.setContentsMargins(0, 0, 0, 0)
             for attr, label in (
                 ("tl_log_scale_cb", "Log height"),
                 ("tl_log_size_axis_cb", "Log (Filesize only)"),
@@ -2262,8 +2262,7 @@ class SettingsTabMixin:
                 # By name: the pane's own checkbox is rebuilt with the Main tab.
                 self._link_main_checkbox(lambda p=pane, a=attr: getattr(p, a), secondary)
                 view_col.addWidget(secondary)
-            view_row.addWidget(self._settings_subsubsection(side_label, view_col_widget), 0, Qt.AlignTop)
-        view_row.addStretch(1)
+            view_row.addWidget(self._settings_subsubsection(side_label, view_col_widget), 1, Qt.AlignTop)
         stats_flow.addWidget(self._l2_block("Specific options", view_group, "half"))
 
         # ---- Statistics View Colors -- Background/Selection/Bins/Grid/

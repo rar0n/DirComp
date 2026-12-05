@@ -2238,15 +2238,14 @@ class SettingsTabMixin:
 
         # ---- Specific options (still individual, synced copies): one
         # Level 2 block holding the left pane's column and the right
-        # pane's next to it, each its own Level 3 block ("Left pane"/
-        # "Right pane") -- normal space_above spacing, same as any other
-        # Level 3 pair, so they stack with the usual gap between them
-        # rather than sitting flush when there's no room side by side. ----
+        # pane's, each its own Level 3 block ("Left pane"/"Right pane"),
+        # always side by side (a plain row, not a flow, so they never
+        # stack), Left pane on the left. ----
         view_group = QGroupBox("")
         view_group_outer = QVBoxLayout(view_group)
-        # Left pane before Right pane, always -- see reorder.
-        view_flow = self._settings_subsection_flow(reorder=False)
-        view_group_outer.addLayout(view_flow)
+        view_row = QHBoxLayout()
+        view_row.setSpacing(_SUBSECTION_GAP)
+        view_group_outer.addLayout(view_row)
         for pane, side_label in ((self.left, "Left pane"), (self.right, "Right pane")):
             view_col_widget = QWidget()
             view_col = QVBoxLayout(view_col_widget)
@@ -2263,8 +2262,9 @@ class SettingsTabMixin:
                 # By name: the pane's own checkbox is rebuilt with the Main tab.
                 self._link_main_checkbox(lambda p=pane, a=attr: getattr(p, a), secondary)
                 view_col.addWidget(secondary)
-            view_flow.addWidget(self._settings_subsubsection(side_label, view_col_widget))
-        stats_flow.addWidget(self._l2_block("Specific options", view_group, "third"))
+            view_row.addWidget(self._settings_subsubsection(side_label, view_col_widget), 0, Qt.AlignTop)
+        view_row.addStretch(1)
+        stats_flow.addWidget(self._l2_block("Specific options", view_group, "half"))
 
         # ---- Statistics View Colors -- Background/Selection/Bins/Grid/
         # Axis Labels/Hover Info/Selection Info, split by mode (file/

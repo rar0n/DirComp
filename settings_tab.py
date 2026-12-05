@@ -2124,8 +2124,8 @@ class SettingsTabMixin:
         self.common_strip_abbreviate_cb = QCheckBox("Abbreviate names")
         self.common_strip_abbreviate_cb.setToolTip(
             "Shorten the names the option to its left uses, e.g. \"January\" -> \"Jan\", \n"
-            "\"Monday\" -> \"Mon\". With \"Use week nr.\" it also drops the \"W\" \n"
-            "(\"12\" rather than \"W12\"). Greyed out when neither of those two is on, \n"
+            "\"Monday\" -> \"Mon\". With \"Use week nr.\" it also shortens \"Week 12\" \n"
+            "to \"W12\". Greyed out when neither of those two is on, \n"
             "since it then changes nothing."
         )
         self.common_strip_abbreviate_cb.toggled.connect(self._on_common_strip_abbreviate_changed)
@@ -2138,9 +2138,8 @@ class SettingsTabMixin:
         self.common_strip_week_number_cb = QCheckBox("Use week nr. for 1 week bins")
         self.common_strip_week_number_cb.setToolTip(
             "With \"Strip most significant calendar units...\" on: for week bins, \n"
-            "label each with the week number of the year it starts on (\"W12\") \n"
-            "instead of its month and day. \"W\" is dropped if Abbreviate names \n"
-            "is also on (\"12\")."
+            "label each with the week number of the year it starts on (\"Week 12\") \n"
+            "instead of its month and day; \"W12\" with Abbreviate names on."
         )
         self.common_strip_week_number_cb.setEnabled(self.common_strip_units_cb.isChecked())
         self.common_strip_week_number_cb.toggled.connect(self._on_common_strip_week_number_changed)
@@ -2152,7 +2151,7 @@ class SettingsTabMixin:
             "is shown in full, and a label whose larger units differ from the \n"
             "label before it gets them back, from the largest changed unit down. \n"
             "Day bins: 29, 30, 12-01, 02. With names: Mon, Tue (Dec), Wed. \n"
-            "Week nr.: W52, 2027 W1, W2."
+            "Week nr.: Week 52, 2027 Week 1, Week 2 (W52, 2027 W1, W2 abbreviated)."
         )
         self.common_strip_transitions_cb.setEnabled(self.common_strip_units_cb.isChecked())
         self.common_strip_transitions_cb.toggled.connect(self._on_common_strip_transitions_changed)
@@ -3115,7 +3114,7 @@ class SettingsTabMixin:
         """The options under "Strip most significant calendar units..." are
         only clickable while it is on; "Abbreviate names" additionally needs
         "Use calendar unit names" or "Use week nr." (it shortens names, and
-        drops the "W" of week numbers -- otherwise it changes nothing). The
+        shortens "Week 12" to "W12" -- otherwise it changes nothing). The
         values themselves are kept while greyed out."""
         strip = self.common_strip_units_cb.isChecked()
         for cb in (self.common_strip_names_cb, self.common_strip_week_number_cb,

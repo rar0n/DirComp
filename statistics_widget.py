@@ -430,7 +430,7 @@ class TimelineWidget(QWidget):
         #: "Abbreviate names" -- "Jan"/"Mon" rather than "January"/
         #: "Monday", wherever strip_use_names is putting a name.
         self.strip_abbreviate_names: bool = False
-        #: "Use week nr. for 1 week bins" -- e.g. "W12" instead of the
+        #: "Use week nr. for 1 week bins" -- e.g. "Week 12" ("W12") instead of the
         #: bin's month-day, only for bins exactly 1 week wide.
         self.strip_use_week_number: bool = False
         #: "Show larger units at transitions": with stripping on, a label

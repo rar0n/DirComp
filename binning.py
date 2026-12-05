@@ -349,11 +349,10 @@ class TimeAxis(BinAxis):
                 # The week the bin *starts* on (its Monday, per floor())
                 # -- same "number/name of whatever unit it starts on"
                 # treatment every other stripped unit gets regardless of
-                # its own multiple (n). With Abbreviate names on too,
-                # the "W" is dropped -- a bare number reads fine once
-                # the setting itself already says "week nr.".
+                # its own multiple (n). "Week 12", or "W12" with
+                # Abbreviate names on.
                 week = dt.isocalendar()[1]
-                return f"{week}" if abbreviate else f"W{week}"
+                return f"W{week}" if abbreviate else f"Week {week}"
             return f"{month_name} {dt.day}" if use_names else dt.strftime("%m-%d")
         if unit == "day":
             return dt.strftime("%a" if abbreviate else "%A") if use_names else dt.strftime("%d")
@@ -377,7 +376,7 @@ class TimeAxis(BinAxis):
                   "30 14:00", "12-01 02:00", first "2026-11-29 14:00".
         Names:    the changed fields as a postfix, "Tue (Dec)",
                   "Fri (2027 Jan)", "January (2027)", "14:00 (Tue)".
-        Week nr.: the ISO year as a prefix, "2027 W1"."""
+        Week nr.: the ISO year as a prefix, "2027 Week 1" ("2027 W1")."""
         unit, _n = step
         count = self._STRIPPED_DATE_FIELDS.get(unit, 0)
         base = self.format_tick_stripped(value, step, use_names, abbreviate, use_week_number)

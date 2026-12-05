@@ -183,6 +183,17 @@ Level 2 blocks come in fixed width classes so they stack in tidy columns
 - **Master "Enable" checkbox** first in a block that can be switched off; when
   off, everything else in the block is disabled and visibly greyed (sliders
   tint their track, swatches fade, labels grey).
+- **Grid-like alignment:** when several rows of checkboxes or controls sit in
+  one block, line them up in columns (a `QGridLayout`, boxed in a
+  `QHBoxLayout` with a trailing stretch so the columns keep their natural
+  width), e.g. "Abbreviate names" right above "Show larger units at
+  transitions". It looks much neater than rows that each run on freely.
+- **Dependent options** can sit indented under the option they depend on,
+  greyed out while it's off (their values are kept). Grey out an option
+  whenever it would change nothing, also when that depends on more than one
+  other option (DirComp: "Abbreviate names" needs "Use calendar unit names"
+  or "Use week nr.", see `_sync_strip_option_enabled`). Indenting is a choice,
+  not a rule: use it where the dependency isn't obvious from the layout.
 - **Naming:** lead with the keyword so a column of labels is easy to scan:
   "Selection (Default)", not "Default Selection". Rename freely when a better
   name comes up; renames are cheap early.

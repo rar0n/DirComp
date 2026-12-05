@@ -168,9 +168,12 @@ Level 2 blocks come in fixed width classes so they stack in tidy columns
 - **Spin box + slider** for every numeric setting: `SliderSpinBox` /
   `SliderDoubleSpinBox` + `SpinSlider` (a slider with a step button at each
   end, as tall as the spin box, because the spin box arrows are tiny).
-  - Every slider's slide area is the same width (`_SPIN_SLIDER_WIDTH`, 160 px
-    now; it has been 200), and every spin box on the page gets one standard
-    width, so columns line up across rows.
+  - Every slider's slide area is the same width (`_SPIN_SLIDER_WIDTH`, 200 px),
+    and every spin box on the page gets one standard width, so columns line up
+    across rows. The standard is what "100%" needs (three digits and a unit);
+    a spin box whose values need more ("1024 kB") gets its own width, rather
+    than making every box that wide (`_apply_l2_widths`). Keep units
+    consistent ("%", not sometimes " %").
   - Placement: the spin box alone at the end of its row gets the slider beside
     it (`spin_slider_inline`); when other controls share the row, the slider
     goes on its own line below, aligned with the title, no indent

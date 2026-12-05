@@ -2106,10 +2106,14 @@ class SettingsTabMixin:
         stats_options_outer.addLayout(stats_strip_row)
 
         # Only meaningful (and only clickable) while the option above is
-        # on -- see _on_common_strip_units_changed, which flips these
-        # two's enabled state the same way Nice bins flips the row above.
-        stats_names_row = QHBoxLayout()
-        stats_names_row.addSpacing(20)
+        # on -- see _sync_strip_option_enabled. Two columns in a grid, so
+        # "Abbreviate names" sits right above "Show larger units at
+        # transitions"; boxed in an HBox with a trailing stretch so the grid
+        # keeps its natural column widths instead of spreading them.
+        stats_strip_grid = QGridLayout()
+        stats_strip_grid.setContentsMargins(0, 0, 0, 0)
+        stats_strip_grid.setHorizontalSpacing(12)
+        stats_strip_grid.setVerticalSpacing(stats_options_outer.spacing())
         self.common_strip_names_cb = QCheckBox("Use calendar unit names")
         self.common_strip_names_cb.setToolTip(
             "With the option above on: weekday names for day bins (\"Friday\" rather \n"
@@ -2119,8 +2123,7 @@ class SettingsTabMixin:
         )
         self.common_strip_names_cb.setEnabled(self.common_strip_units_cb.isChecked())
         self.common_strip_names_cb.toggled.connect(self._on_common_strip_names_changed)
-        stats_names_row.addWidget(self.common_strip_names_cb, 0, Qt.AlignVCenter)
-        stats_names_row.addSpacing(12)
+        stats_strip_grid.addWidget(self.common_strip_names_cb, 0, 0, Qt.AlignVCenter)
         self.common_strip_abbreviate_cb = QCheckBox("Abbreviate names")
         self.common_strip_abbreviate_cb.setToolTip(
             "Shorten the names the option to its left uses, e.g. \"January\" -> \"Jan\", \n"
@@ -2129,12 +2132,8 @@ class SettingsTabMixin:
             "since it then changes nothing."
         )
         self.common_strip_abbreviate_cb.toggled.connect(self._on_common_strip_abbreviate_changed)
-        stats_names_row.addWidget(self.common_strip_abbreviate_cb, 0, Qt.AlignVCenter)
-        stats_names_row.addStretch(1)
-        stats_options_outer.addLayout(stats_names_row)
+        stats_strip_grid.addWidget(self.common_strip_abbreviate_cb, 0, 1, Qt.AlignVCenter)
 
-        stats_week_row = QHBoxLayout()
-        stats_week_row.addSpacing(20)
         self.common_strip_week_number_cb = QCheckBox("Use week nr. for 1 week bins")
         self.common_strip_week_number_cb.setToolTip(
             "With \"Strip most significant calendar units...\" on: for week bins, \n"
@@ -2143,8 +2142,7 @@ class SettingsTabMixin:
         )
         self.common_strip_week_number_cb.setEnabled(self.common_strip_units_cb.isChecked())
         self.common_strip_week_number_cb.toggled.connect(self._on_common_strip_week_number_changed)
-        stats_week_row.addWidget(self.common_strip_week_number_cb, 0, Qt.AlignVCenter)
-        stats_week_row.addSpacing(12)
+        stats_strip_grid.addWidget(self.common_strip_week_number_cb, 1, 0, Qt.AlignVCenter)
         self.common_strip_transitions_cb = QCheckBox("Show larger units at transitions")
         self.common_strip_transitions_cb.setToolTip(
             "With \"Strip most significant calendar units...\" on: the first label \n"
@@ -2155,10 +2153,13 @@ class SettingsTabMixin:
         )
         self.common_strip_transitions_cb.setEnabled(self.common_strip_units_cb.isChecked())
         self.common_strip_transitions_cb.toggled.connect(self._on_common_strip_transitions_changed)
-        stats_week_row.addWidget(self.common_strip_transitions_cb, 0, Qt.AlignVCenter)
-        stats_week_row.addStretch(1)
+        stats_strip_grid.addWidget(self.common_strip_transitions_cb, 1, 1, Qt.AlignVCenter)
         self._sync_strip_option_enabled()
-        stats_options_outer.addLayout(stats_week_row)
+        stats_strip_box = QHBoxLayout()
+        stats_strip_box.addSpacing(20)
+        stats_strip_box.addLayout(stats_strip_grid)
+        stats_strip_box.addStretch(1)
+        stats_options_outer.addLayout(stats_strip_box)
 
         stats_subgrid_row = QHBoxLayout()
         stats_subgrid_row.addWidget(QLabel("Log base:"), 0, Qt.AlignVCenter)

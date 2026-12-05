@@ -20,6 +20,11 @@ Written 2026-12-05 for Claude, at the start of a new project with Ragnar
 - **His bug reports are precise observations** ("one side switches before the
   other", "lags one toggle behind"). Take them literally and reproduce them
   headless where possible.
+- **Say when something is only a safety net.** If a change also covers a case
+  that the normal path already handles (e.g. making settings tables ignore the
+  wheel although they already show all their rows), say so in the report and
+  in the code comment, and say why the normal path covers it. Otherwise it
+  reads as if the normal path were broken, which raises doubt.
 - **Ask when it's genuinely unclear**, and offer suggestions when asked for
   them (naming, layout options), but don't push extras he didn't ask for.
 - **Don't push merging.** Never offer or prompt to merge a branch into `main`

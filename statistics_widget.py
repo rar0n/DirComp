@@ -423,7 +423,7 @@ class TimelineWidget(QWidget):
         #: otherwise) -- see TimeAxis.format_tick_stripped/strip_context
         #: for exactly what each one changes.
         self.strip_calendar_units: bool = False
-        #: "Use calendar unit names instead of numbers" -- month/weekday
+        #: "Use calendar unit names" -- month/weekday
         #: names in place of month/weekday numbers, both in the x-axis
         #: labels and in the upper-left "Chart: ..." readout.
         self.strip_use_names: bool = False

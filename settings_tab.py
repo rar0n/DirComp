@@ -2110,7 +2110,7 @@ class SettingsTabMixin:
         # two's enabled state the same way Nice bins flips the row above.
         stats_names_row = QHBoxLayout()
         stats_names_row.addSpacing(20)
-        self.common_strip_names_cb = QCheckBox("Use calendar unit names instead of numbers")
+        self.common_strip_names_cb = QCheckBox("Use calendar unit names")
         self.common_strip_names_cb.setToolTip(
             "With the option above on: weekday names for day bins (\"Friday\" rather \n"
             "than \"22\"), month names for month bins and for the month part of week \n"
@@ -2124,9 +2124,10 @@ class SettingsTabMixin:
         self.common_strip_abbreviate_cb = QCheckBox("Abbreviate names")
         self.common_strip_abbreviate_cb.setToolTip(
             "Shorten the names the option to its left uses, e.g. \"January\" -> \"Jan\", \n"
-            "\"Monday\" -> \"Mon\"."
+            "\"Monday\" -> \"Mon\". With \"Use week nr.\" it also drops the \"W\" \n"
+            "(\"12\" rather than \"W12\"). Greyed out when neither of those two is on, \n"
+            "since it then changes nothing."
         )
-        self.common_strip_abbreviate_cb.setEnabled(self.common_strip_units_cb.isChecked())
         self.common_strip_abbreviate_cb.toggled.connect(self._on_common_strip_abbreviate_changed)
         stats_names_row.addWidget(self.common_strip_abbreviate_cb, 0, Qt.AlignVCenter)
         stats_names_row.addStretch(1)
@@ -2157,6 +2158,7 @@ class SettingsTabMixin:
         self.common_strip_transitions_cb.toggled.connect(self._on_common_strip_transitions_changed)
         stats_week_row.addWidget(self.common_strip_transitions_cb, 0, Qt.AlignVCenter)
         stats_week_row.addStretch(1)
+        self._sync_strip_option_enabled()
         stats_options_outer.addLayout(stats_week_row)
 
         stats_subgrid_row = QHBoxLayout()
@@ -3109,16 +3111,30 @@ class SettingsTabMixin:
             pane.timeline.set_nice_bins(checked)
             self._update_statistics_bin_size_label(pane)
 
+    def _sync_strip_option_enabled(self):
+        """The options under "Strip most significant calendar units..." are
+        only clickable while it is on; "Abbreviate names" additionally needs
+        "Use calendar unit names" or "Use week nr." (it shortens names, and
+        drops the "W" of week numbers -- otherwise it changes nothing). The
+        values themselves are kept while greyed out."""
+        strip = self.common_strip_units_cb.isChecked()
+        for cb in (self.common_strip_names_cb, self.common_strip_week_number_cb,
+                   self.common_strip_transitions_cb):
+            cb.setEnabled(strip)
+        self.common_strip_abbreviate_cb.setEnabled(
+            strip and (self.common_strip_names_cb.isChecked()
+                       or self.common_strip_week_number_cb.isChecked())
+        )
+
     def _on_common_strip_units_changed(self, checked):
         for pane in (self.left, self.right):
             pane.timeline.set_strip_calendar_units(checked)
-        for cb in (self.common_strip_names_cb, self.common_strip_abbreviate_cb,
-                   self.common_strip_week_number_cb, self.common_strip_transitions_cb):
-            cb.setEnabled(checked)
+        self._sync_strip_option_enabled()
 
     def _on_common_strip_names_changed(self, checked):
         for pane in (self.left, self.right):
             pane.timeline.set_strip_use_names(checked)
+        self._sync_strip_option_enabled()
 
     def _on_common_strip_abbreviate_changed(self, checked):
         for pane in (self.left, self.right):
@@ -3131,6 +3147,7 @@ class SettingsTabMixin:
     def _on_common_strip_week_number_changed(self, checked):
         for pane in (self.left, self.right):
             pane.timeline.set_strip_use_week_number(checked)
+        self._sync_strip_option_enabled()
 
     def _on_common_bin_count_changed(self, value):
         for pane in (self.left, self.right):

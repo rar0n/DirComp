@@ -2843,7 +2843,7 @@ class SettingsTabMixin:
 
         self.sync_warn_spin = SliderSpinBox()
         self.sync_warn_spin.setRange(0, 100)
-        self.sync_warn_spin.setSuffix(" %")
+        self.sync_warn_spin.setSuffix("%")
         self.sync_warn_spin.setValue(self._sync_warn_percent)
         self.sync_warn_spin.valueChanged.connect(lambda v: setattr(self, "_sync_warn_percent", int(v)))
         warn_label = QLabel("Mismatch warning threshold:")
@@ -2953,13 +2953,21 @@ class SettingsTabMixin:
         fractions of it, with the flow's gap taken out so that, e.g.,
         2/3 + 1/3, 1/2 + 1/2 or three 1/3 blocks fill one full-width row
         exactly:  third = (B - 2g)/3,  half = (B - g)/2,  2/3 = 2*third + g.
-        Every spin box on the page also gets the one standard width (the
-        widest any of them needs)."""
+        Every spin box on the page also gets one standard width -- the width a
+        spin box needs for "100%" (three digits and a unit), so a column of
+        them lines up. A spin box whose values need more ("1024 kB",
+        "100 px") is the exception and gets its own width instead."""
         spins = page.findChildren(SliderSpinBox) + page.findChildren(SliderDoubleSpinBox)
         if spins:
-            spin_w = max(spin.sizeHint().width() for spin in spins)
+            reference = SliderSpinBox(page)
+            reference.setRange(0, 100)
+            reference.setSuffix("%")
+            reference.ensurePolished()
+            standard = reference.sizeHint().width()
+            reference.deleteLater()
             for spin in spins:
-                spin.setFixedWidth(spin_w)
+                spin.ensurePolished()
+                spin.setFixedWidth(max(standard, spin.sizeHint().width()))
         base = self._l2_base_block
         if base is None or not self._l2_blocks:
             return

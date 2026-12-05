@@ -1334,7 +1334,7 @@ class SettingsTabMixin:
         # inverted, so e.g. a black row on a dark track stays visible
         # (custom_widgets._contrasting_marker_color). 0 = off. Per theme. ----
         marker_luma_row = QHBoxLayout()
-        self.scrollbar_marker_luma_label = QLabel("Marker Δ luminance threshold:")
+        self.scrollbar_marker_luma_label = QLabel("Marker Δ luminance thr.:")
         self.scrollbar_marker_luma_spin = SliderSpinBox()
         self.scrollbar_marker_luma_spin.setRange(0, 255)
         self.scrollbar_marker_luma_spin.setValue(_SCROLLBAR_STYLE["marker_luma_threshold"])
@@ -1969,13 +1969,13 @@ class SettingsTabMixin:
         QVBoxLayout(views_colors_group).addWidget(views_colors_table)
 
         # Level 2 blocks: Title and overview counts, General (the File List
-        # share), then the scrollbar ones. Half width: a third is too narrow for the
-        # share's label + spin box + slider.
+        # share, 2/3 wide so its label + spin box + slider fit with room), then
+        # the scrollbar ones.
         # "Title and overview counts" always comes first (a flow keeps its
         # first block top-left).
         split_section_outer.addLayout(self._settings_subsection_flow(
             self._l2_block("Title and overview counts", self._build_title_settings_group(), "half"),
-            self._l2_block("General", split_group, "half"),
+            self._l2_block("General", split_group, "two_thirds"),
             flv_scrollbar_block,
             self._l2_block("Misc colors", views_colors_group, "third"),
         ))
@@ -2588,11 +2588,9 @@ class SettingsTabMixin:
         self._align_sibling_groups(self._sibling_aligned_rows, (context_menu_block, sync_settings_block))
         if self._aligned_option_rows:
             aligned_label_w = max(label.sizeHint().width() for label, _ in self._aligned_option_rows)
-            aligned_spin_w = max(spin.sizeHint().width() for _, spin in self._aligned_option_rows)
-            for label, spin in self._aligned_option_rows:
+            for label, _spin in self._aligned_option_rows:
                 label.setFixedWidth(aligned_label_w)
-                spin.setFixedWidth(aligned_spin_w)
-        self._apply_l2_widths(page)
+        self._apply_l2_widths(page)  # also gives the aligned rows one spin width
 
         outer.addStretch(1)
 
@@ -2968,6 +2966,14 @@ class SettingsTabMixin:
             for spin in spins:
                 spin.ensurePolished()
                 spin.setFixedWidth(max(standard, spin.sizeHint().width()))
+            # The tab-wide aligned "[label][spin box][slider]" rows (see
+            # _aligned_option_rows) share one spin width -- the widest among
+            # them -- so their sliders stay in one column.
+            aligned = [spin for _, spin in getattr(self, "_aligned_option_rows", ())]
+            if aligned:
+                aligned_w = max(spin.width() for spin in aligned)
+                for spin in aligned:
+                    spin.setFixedWidth(aligned_w)
         base = self._l2_base_block
         if base is None or not self._l2_blocks:
             return

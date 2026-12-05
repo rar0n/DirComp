@@ -118,6 +118,7 @@ Also: restore the scroll position after a rebuild (`scroll_value` captured befor
 - **Wheel on unfocused controls**: Qt's default `WheelFocus` lets the first wheel tick over a spin box or combo box take focus and the next one change it. Polish them to `StrongFocus` and ignore wheel events while unfocused; an ignored wheel event bubbles to the parent, so the page scrolls.
 - App-wide event filters (wheel guard, tooltip wrapper) go on the `QApplication` right after creating it, before any window is built, so every widget is polished through them.
 - A table that should show everything: size it to its contents and turn its scrollbars off, so it has nothing to scroll and the wheel passes to the page.
+- **Testing wheel behavior headless**: `QApplication.sendEvent(widget, QWheelEvent(...))` is not spontaneous, so an ignored event does NOT bubble to the parent and the page seems not to scroll. Use `QTest.wheelEvent(window.windowHandle(), pos, QPoint(0, -120))`, which goes through the window system like a real wheel.
 
 ## 4. Linux file-manager features
 

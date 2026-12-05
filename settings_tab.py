@@ -2144,6 +2144,18 @@ class SettingsTabMixin:
         self.common_strip_week_number_cb.setEnabled(self.common_strip_units_cb.isChecked())
         self.common_strip_week_number_cb.toggled.connect(self._on_common_strip_week_number_changed)
         stats_week_row.addWidget(self.common_strip_week_number_cb, 0, Qt.AlignVCenter)
+        stats_week_row.addSpacing(12)
+        self.common_strip_transitions_cb = QCheckBox("Show larger units at transitions")
+        self.common_strip_transitions_cb.setToolTip(
+            "With \"Strip most significant calendar units...\" on: the first label \n"
+            "is shown in full, and a label whose larger units differ from the \n"
+            "label before it gets them back, from the largest changed unit down. \n"
+            "Day bins: 29, 30, 12-01, 02. With names: Mon, Tue (Dec), Wed. \n"
+            "Week nr.: W52, 2027 W1, W2."
+        )
+        self.common_strip_transitions_cb.setEnabled(self.common_strip_units_cb.isChecked())
+        self.common_strip_transitions_cb.toggled.connect(self._on_common_strip_transitions_changed)
+        stats_week_row.addWidget(self.common_strip_transitions_cb, 0, Qt.AlignVCenter)
         stats_week_row.addStretch(1)
         stats_options_outer.addLayout(stats_week_row)
 
@@ -3078,12 +3090,14 @@ class SettingsTabMixin:
             pane.timeline.set_strip_use_names(self.common_strip_names_cb.isChecked())
             pane.timeline.set_strip_abbreviate_names(self.common_strip_abbreviate_cb.isChecked())
             pane.timeline.set_strip_use_week_number(self.common_strip_week_number_cb.isChecked())
+            pane.timeline.set_strip_show_transitions(self.common_strip_transitions_cb.isChecked())
             pane.timeline.set_subdivide_log_grid(self._subdivide_log_grid)
             pane.timeline.set_log_base(self._log_base)
             pane.tl_strip_units_cb = self.common_strip_units_cb
             pane.tl_strip_names_cb = self.common_strip_names_cb
             pane.tl_strip_abbreviate_cb = self.common_strip_abbreviate_cb
             pane.tl_strip_week_number_cb = self.common_strip_week_number_cb
+            pane.tl_strip_transitions_cb = self.common_strip_transitions_cb
             pane.tl_font_size_spin = self.common_font_size_spin
             pane.tl_nice_bins_cb = self.common_nice_bins_cb
             pane.tl_bin_count_spin = self.common_bin_count_spin
@@ -3099,7 +3113,7 @@ class SettingsTabMixin:
         for pane in (self.left, self.right):
             pane.timeline.set_strip_calendar_units(checked)
         for cb in (self.common_strip_names_cb, self.common_strip_abbreviate_cb,
-                   self.common_strip_week_number_cb):
+                   self.common_strip_week_number_cb, self.common_strip_transitions_cb):
             cb.setEnabled(checked)
 
     def _on_common_strip_names_changed(self, checked):
@@ -3109,6 +3123,10 @@ class SettingsTabMixin:
     def _on_common_strip_abbreviate_changed(self, checked):
         for pane in (self.left, self.right):
             pane.timeline.set_strip_abbreviate_names(checked)
+
+    def _on_common_strip_transitions_changed(self, checked):
+        for pane in (self.left, self.right):
+            pane.timeline.set_strip_show_transitions(checked)
 
     def _on_common_strip_week_number_changed(self, checked):
         for pane in (self.left, self.right):

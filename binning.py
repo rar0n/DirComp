@@ -150,6 +150,16 @@ class BinAxis(ABC):
         strip."""
         return self.format_tick(value, step)
 
+    def format_tick_transition(
+        self, value: float, prev: Optional[float], step: Any,
+        use_names: bool = False, abbreviate: bool = False, use_week_number: bool = False,
+    ) -> str:
+        """format_tick_stripped, plus the stripped units that changed since
+        the previous drawn label at `prev` (None: the first label, which
+        gets them all) -- "Show larger units at transitions". Default:
+        nothing to strip, so the plain label."""
+        return self.format_tick_stripped(value, step, use_names, abbreviate, use_week_number)
+
     def strip_context(
         self, first: float, last: float, step: Any,
         use_names: bool = False, abbreviate: bool = False,
@@ -352,6 +362,58 @@ class TimeAxis(BinAxis):
         # year (nothing larger to strip), minute, second: the ordinary
         # label already is the year-only / time-only form.
         return self.format_tick(value, step)
+
+    def format_tick_transition(
+        self, value: float, prev: Optional[float], step: Any,
+        use_names: bool = False, abbreviate: bool = False, use_week_number: bool = False,
+    ) -> str:
+        """The stripped label, with the stripped date fields added back from
+        the largest one that differs from the previous drawn label (`prev`)
+        down to the label's own unit; `prev` None (the first label) adds
+        them all. Nothing changed: just the stripped label.
+
+        Numbers:  day bins "29", "30", "12-01", "02"; New Year "2027-01-01";
+                  month bins "2027-01"; hour (minute, second) bins
+                  "30 14:00", "12-01 02:00", first "2026-11-29 14:00".
+        Names:    the changed fields as a postfix, "Tue (Dec)",
+                  "Fri (2027 Jan)", "January (2027)", "14:00 (Tue)".
+        Week nr.: the ISO year as a prefix, "2027 W1"."""
+        unit, _n = step
+        count = self._STRIPPED_DATE_FIELDS.get(unit, 0)
+        base = self.format_tick_stripped(value, step, use_names, abbreviate, use_week_number)
+        if count <= 0:
+            return base
+        dt = datetime.fromtimestamp(value)
+        if unit == "week" and use_week_number:
+            year = dt.isocalendar()[0]
+            if prev is None or datetime.fromtimestamp(prev).isocalendar()[0] != year:
+                return f"{year} {base}"
+            return base
+        fields = [dt.year, dt.month, dt.day][:count]
+        if prev is None:
+            changed = 0
+        else:
+            p = datetime.fromtimestamp(prev)
+            prev_fields = [p.year, p.month, p.day][:count]
+            changed = next((k for k in range(count) if fields[k] != prev_fields[k]), None)
+            if changed is None:
+                return base
+        if use_names:
+            parts = []
+            for k in range(changed, count):
+                if k == 0:
+                    parts.append(str(dt.year))
+                elif k == 1:
+                    parts.append(dt.strftime("%b" if abbreviate else "%B"))
+                else:
+                    parts.append(dt.strftime("%a" if abbreviate else "%A"))
+            return f"{base} ({' '.join(parts)})"
+        prefix = "-".join(
+            f"{fields[k]:04d}" if k == 0 else f"{fields[k]:02d}" for k in range(changed, count)
+        )
+        # Time-of-day labels get the date with a space; date labels continue
+        # the date with "-".
+        return f"{prefix} {base}" if count == 3 else f"{prefix}-{base}"
 
     def strip_context(
         self, first: float, last: float, step: Any,

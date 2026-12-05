@@ -165,6 +165,7 @@ class SettingsMixin:
             widgets[f"{side}_timeline_strip_names"] = getattr(pane, "tl_strip_names_cb", None)
             widgets[f"{side}_timeline_strip_abbreviate"] = getattr(pane, "tl_strip_abbreviate_cb", None)
             widgets[f"{side}_timeline_strip_week_number"] = getattr(pane, "tl_strip_week_number_cb", None)
+            widgets[f"{side}_timeline_strip_transitions"] = getattr(pane, "tl_strip_transitions_cb", None)
         return {name: w for name, w in widgets.items() if w is not None}
 
     def _per_theme_widgets(self) -> dict:

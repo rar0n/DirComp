@@ -433,6 +433,11 @@ class TimelineWidget(QWidget):
         #: "Use week nr. for 1 week bins" -- e.g. "W12" instead of the
         #: bin's month-day, only for bins exactly 1 week wide.
         self.strip_use_week_number: bool = False
+        #: "Show larger units at transitions": with stripping on, a label
+        #: whose larger units differ from the previous drawn label's gets
+        #: them back, and the first label is shown in full -- see
+        #: TimeAxis.format_tick_transition.
+        self.strip_show_transitions: bool = False
         #: The angle _draw_x_axis_labels/_axis_label_y_offset/
         #: _recompute_bottom_margin actually use -- either
         #: tick_label_angle_deg (manual) or whatever
@@ -677,6 +682,36 @@ class TimelineWidget(QWidget):
         self.strip_use_week_number = bool(enabled)
         self._recompute_bottom_margin()
         self.update()
+
+    def set_strip_show_transitions(self, enabled: bool):
+        self.strip_show_transitions = bool(enabled)
+        self._recompute_bottom_margin()
+        self.update()
+
+    def _transitions_active(self) -> bool:
+        return self._strip_active() and self.strip_show_transitions
+
+    def _format_x_tick_after(self, value: float, prev, step) -> str:
+        """The label for `value` when the previous drawn label is at
+        `prev` (None: this is the first one). Same as _format_x_tick
+        unless "Show larger units at transitions" is on."""
+        if not self._transitions_active():
+            return self._format_x_tick(value, step)
+        return self.axis.format_tick_transition(
+            value, prev, step,
+            use_names=self.strip_use_names,
+            abbreviate=self.strip_abbreviate_names,
+            use_week_number=self.strip_use_week_number,
+        )
+
+    def _sequential_x_ticks(self, values, step) -> list:
+        """Labels for `values` in order, each one after the previous --
+        for measuring, where which labels get drawn isn't known yet."""
+        out, prev = [], None
+        for v in values:
+            out.append(self._format_x_tick_after(v, prev, step))
+            prev = v
+        return out
 
     def _strip_active(self) -> bool:
         """Stripping works with and without Nice bins. Without them the
@@ -1178,7 +1213,7 @@ class TimelineWidget(QWidget):
             self.bin_edges[0], self.bin_edges[1], 1
         )
         max_label_w = max(
-            (fm.horizontalAdvance(self._format_x_tick(t, tick_step)) for t in self.bin_edges),
+            (fm.horizontalAdvance(text) for text in self._sequential_x_ticks(self.bin_edges, tick_step)),
             default=0,
         )
         # Vertical extent of a label rotated _effective_tick_angle_deg degrees
@@ -1245,12 +1280,16 @@ class TimelineWidget(QWidget):
         margin_w = fm.horizontalAdvance("0")  # ~1 character
         tick_step = self._label_tick_step()
 
+        labels = dict(zip(
+            (i for i, *_ in bins),
+            self._sequential_x_ticks([self.bin_edges[i] for i, *_ in bins], tick_step),
+        ))
         needed = 0.0
         for (a, cx_a, _, _), (b, cx_b, _, _) in zip(bins, bins[1:]):
             if b != a + 1:
                 continue
             gap = abs(cx_b - cx_a)
-            label_w = fm.horizontalAdvance(self._format_x_tick(self.bin_edges[a], tick_step))
+            label_w = fm.horizontalAdvance(labels[a])
             if gap >= label_w + margin_w:
                 continue  # fits flat
             if gap <= text_h:
@@ -2164,7 +2203,10 @@ class TimelineWidget(QWidget):
         at_start = self.axis.label_at_bin_start
         kept = []
         for i, cx, x0, x1 in bins:
-            label = self._format_x_tick(self.bin_edges[i], tick_step)
+            # Compared with the last label actually kept, so a transition on
+            # a skipped label moves on to the next drawn one.
+            prev = self.bin_edges[kept[-1][3]] if kept else None
+            label = self._format_x_tick_after(self.bin_edges[i], prev, tick_step)
             w = fm.horizontalAdvance(label)
             if at_start:
                 # the text starts right at the bin's start tick

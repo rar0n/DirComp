@@ -33,7 +33,7 @@ from swap_ops import SwapOpsMixin
 from sync_ops import FolderSyncMixin
 from comparison_copy import ComparisonCopyMixin
 from statistics_ops import TimelineOpsMixin
-from settings_ops import SettingsMixin
+from settings_ops import SettingsMixin, read_startup_colors
 from file_filter_tab import FileFilterTabMixin
 from name_filter_ops import NameFilterMixin
 from hide_ops import HideOpsMixin
@@ -148,11 +148,16 @@ def main():
     # custom_widgets._SpinBoxWheelGuard) -- installed before the window
     # is built so every spin box passes through it.
     install_spinbox_wheel_guard()
-    splash = StartupSplash("Directory Comparison", f"(C) {APP_AUTHOR}  {APP_VERSION}", _STARTUP_STEPS)
+    # The splash is drawn in the saved theme's colors (read ahead of the
+    # app's own settings load) and kept up for at least
+    # StartupSplash.MIN_VISIBLE seconds, so it is seen even on a quick start.
+    splash = StartupSplash("Directory Comparison", f"(C) {APP_AUTHOR}  {APP_VERSION}", _STARTUP_STEPS,
+                           read_startup_colors())
     splash.show_centered()
     window = DirectoryComparisonApp(splash)
     # print(QApplication.style().objectName())
     splash.step("Opening window")
+    splash.wait_min_visible()
     window.show()
     app.processEvents()  # the window's first layout and paint, still under the splash
     window._startup_splash = None

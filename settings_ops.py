@@ -33,7 +33,7 @@ from PySide6.QtWidgets import (
 )
 
 from constants import CMP_FINGERPRINT, CMP_HASH, CMP_NAME_SIZE_DATE
-from theme_ops import _THEMES
+from theme_ops import _THEMES, _THEME_DEFAULTS
 
 _SETTINGS_FILENAME = "dircomp_settings.json"
 # The shipped starting values "Reload Defaults" puts back (see
@@ -82,6 +82,54 @@ _COLOR_SET_KEYS = (
     "indent_line_color2", "indent_hover_color", "stats_colors",
     "stats_button_colors", "main_button_colors", "stats_background_color",
 )
+
+
+def read_startup_colors() -> dict:
+    """The colors the startup splash (splash.py) is drawn in, read straight
+    from the settings file before the app exists: the saved theme's GUI
+    text/background (Misc Colors -> GUI, else the theme's defaults), its
+    group border color and its progress bar colors. Same file choice as
+    load_settings' startup load: the saved settings, or default_settings.
+    json on a first run. Anything missing or unreadable falls back to the
+    Dark theme's defaults -- this must never stop the app from starting.
+    Keys: fg, bg, border, bar, bar_bg."""
+    theme = "dark"
+    raw = {}
+    program_dir = os.path.dirname(os.path.abspath(__file__))
+    for name in (_SETTINGS_FILENAME, _DEFAULTS_FILENAME):
+        path = os.path.join(program_dir, name)
+        if not os.path.isfile(path):
+            continue
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                raw = json.load(f).get("_raw") or {}
+        except (OSError, ValueError, AttributeError):
+            raw = {}
+        break
+    if not isinstance(raw, dict):
+        raw = {}
+    if raw.get("theme") in _THEMES:
+        theme = raw["theme"]
+    defaults = _THEME_DEFAULTS[theme]
+    colors = {
+        "fg": defaults["gui_fg"], "bg": defaults["gui_bg"], "border": "#8C8C8C",
+        "bar": "#4A90D9", "bar_bg": defaults["progress_bg"],
+    }
+    try:
+        gui = (raw.get("gui_colors") or {}).get(theme)
+        if gui:
+            colors["fg"], colors["bg"] = gui[0], gui[1]
+        color_set = (raw.get("color_sets") or {}).get(theme) or {}
+        if color_set.get("group_border_color"):
+            colors["border"] = color_set["group_border_color"]
+        bar = color_set.get("progress_bar_colors") or {}
+        if bar.get("fg"):
+            colors["bar"] = bar["fg"]
+        if bar.get("bg"):
+            colors["bar_bg"] = bar["bg"]
+    except (AttributeError, IndexError, TypeError):
+        pass
+    return colors
 
 
 class SettingsMixin:

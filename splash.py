@@ -134,13 +134,16 @@ class StartupSplash(QWidget):
         """Holds startup until it has been up for MIN_VISIBLE seconds (with
         a full bar), so it can be seen even when startup is quick. Called
         before the main window is shown; sleeps rather than running the
-        event loop, for the reason in the module docstring."""
+        event loop, for the reason in the module docstring. Returns the
+        seconds it held (0.0 if startup took long enough on its own)."""
         self._bar.setValue(self._bar.maximum())
         self.repaint()
         if self._shown_at is not None:
             remaining = self.MIN_VISIBLE - (time.monotonic() - self._shown_at)
             if remaining > 0:
                 time.sleep(remaining)
+                return remaining
+        return 0.0
 
     def finish(self):
         """Gone -- once the main window is up."""

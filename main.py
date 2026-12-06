@@ -1,5 +1,5 @@
 """
-Directory Comparison App (PySide6)
+DirComp - Directory Comparison and Duplicate Finder (PySide6)
 
 Dual-pane directory comparison with a Duplicate Finder mode, hash/fingerprint
 comparison, folder snapshots and a Statistics View (the former Timeline
@@ -33,14 +33,20 @@ from swap_ops import SwapOpsMixin
 from sync_ops import FolderSyncMixin
 from comparison_copy import ComparisonCopyMixin
 from statistics_ops import TimelineOpsMixin
-from settings_ops import SettingsMixin
+from settings_ops import SettingsMixin, read_startup_colors
 from file_filter_tab import FileFilterTabMixin
 from name_filter_ops import NameFilterMixin
 from hide_ops import HideOpsMixin
 from context_menu_ops import ContextMenuMixin
 from ui_builder import UiBuilderMixin, PANE_TIMELINE_HEIGHT
 from custom_widgets import install_spinbox_wheel_guard
-from constants import APP_AUTHOR, APP_VERSION
+from constants import APP_AUTHOR, APP_NAME, APP_SHORT_NAME, APP_VERSION
+from splash import StartupSplash
+
+# Steps the splash's progress bar is sized for: Main tab, the Settings
+# tab's five sections, finishing the Main tab, loading settings, opening
+# the window -- see UiBuilderMixin._startup_step.
+_STARTUP_STEPS = 9
 
 
 class DirectoryComparisonApp(
@@ -64,9 +70,12 @@ class DirectoryComparisonApp(
     ContextMenuMixin,
     QMainWindow,
 ):
-    def __init__(self):
+    def __init__(self, splash: "StartupSplash | None" = None):
         super().__init__()
-        self.setWindowTitle(f"Directory Comparison  (C) {APP_AUTHOR} {APP_VERSION}")
+        # Reports each startup stage to the splash (see _startup_step);
+        # main() drops it once the window is up, so later rebuilds don't.
+        self._startup_splash = splash
+        self.setWindowTitle(f"{APP_NAME}  (C) {APP_AUTHOR} {APP_VERSION}")
         # +PANE_TIMELINE_HEIGHT: since each pane grew a timeline panel of
         # roughly that height, start the window that much taller so it
         # doesn't eat into room the file list used to have.
@@ -129,6 +138,7 @@ class DirectoryComparisonApp(
         # (or a previous session's automatic one) -- quiet=True since a
         # brand new install with nothing saved yet shouldn't announce
         # that on every launch (see SettingsMixin.load_settings).
+        self._startup_step("Loading settings")
         self.load_settings(quiet=True)
 
 
@@ -138,9 +148,20 @@ def main():
     # custom_widgets._SpinBoxWheelGuard) -- installed before the window
     # is built so every spin box passes through it.
     install_spinbox_wheel_guard()
-    window = DirectoryComparisonApp()
+    # The splash is drawn in the saved theme's colors (read ahead of the
+    # app's own settings load) and kept up for at least
+    # StartupSplash.MIN_VISIBLE seconds, so it is seen even on a quick start.
+    splash = StartupSplash(APP_SHORT_NAME, f"(C) {APP_AUTHOR}  {APP_VERSION}", _STARTUP_STEPS,
+                           read_startup_colors())
+    splash.show_centered()
+    window = DirectoryComparisonApp(splash)
     # print(QApplication.style().objectName())
+    splash.step("Opening window")
+    splash.wait_min_visible()
     window.show()
+    app.processEvents()  # the window's first layout and paint, still under the splash
+    window._startup_splash = None
+    splash.finish()
     sys.exit(app.exec())
 
 

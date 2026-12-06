@@ -51,6 +51,8 @@ class FileFilterTabMixin:
         # "Folder counts include subfolders" (Settings tab); lives here so
         # it survives a UI rebuild, like the comparison settings do.
         self._folder_counts_include_subfolders = False
+        # Settings tab packing (Global Options -> Compact Settings layout).
+        self._compact_settings_layout = True
 
     # ----------------------------------------------------------- Building
 

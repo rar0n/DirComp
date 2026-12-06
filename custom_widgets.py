@@ -2099,29 +2099,31 @@ class FlowLayout(QLayout):
     whichever arrangement uses the least vertical space, then the least
     width, then departs least from the original order.
 
-    Placement (see _pack): each item, in turn, goes where its bottom edge
-    ends up highest -- ties to the higher, then the more leftward spot --
-    either beside the items already placed, or down in the free space
-    below a shorter one (e.g. a small block tucked in under a short block
-    on the left, beside a tall one on its right, rather than on a new
-    line below both; or two small blocks side by side under one wide one).
+    Placement: each item sits at the left edge or just right of an item
+    already placed, as high as it can without overlapping anything above
+    it (so blocks can tuck in under a shorter one on the left, beside a
+    tall one on its right, or sit two side by side under one wide one).
     An item that can reflow (one holding a nested FlowLayout -- see
     _item_info) may be narrowed for that, down to its own minimum, which
     makes it taller; that is the recursion -- a nested layout is asked for
     its height at the width the outer one is trying.
 
-    With `reorder` on, the order of the items is searched as well (every
-    order is a candidate, though hopeless ones are cut off early -- see
-    _search), and the lowest overall result wins, as long as
-    nothing goes below its minimum width. What an order may NOT do is
-    swap blocks that end up side by side at the same height: those always
-    keep the original left-to-right order -- a block only comes before an
-    earlier one by moving down, below something. With `pin_first` on (the
-    default) the FIRST item is never moved: it stays top-left at its
-    preferred width, whatever the others do (so "Theme" is always the
-    first block of Global Settings). Among equally low results: the
-    narrowest, then the original order (the fewest blocks moved out of
-    it), then everything as far up and left as possible.
+    With `reorder` on, both the order of the items and the spot each one
+    takes are searched (see _search -- not just the greedy spot where an
+    item's own bottom edge ends highest: e.g. a block may drop below the
+    first one so a taller block gets the top row, if the whole ends up
+    lower), and the lowest overall result wins, as long as nothing goes
+    below its minimum width. With `pin_first` on (the default) the FIRST
+    item is never moved: it stays top-left at its preferred width,
+    whatever the others do (so "Theme" is always the first block of
+    Global Settings). Among equally low results: the narrowest, then the
+    one closest to the original order (reading left to right, top to
+    bottom), then everything as far up and left as possible.
+
+    With `compact` on (the default) a slightly taller result can still
+    win, if it is narrower by more than it is taller and the rectangle
+    around all its blocks has a smaller area (see _compact_ok) -- denser
+    packing for a little more height.
 
     Its preferred size is everything on one line and its minimum width
     that of its widest item, so it only ever pushes the page wider than
@@ -2133,8 +2135,6 @@ class FlowLayout(QLayout):
     # the gap-filling placement); below it the orders are searched with
     # pruning (_search), which is fast in practice.
     _MAX_REORDER_ITEMS = 12
-    # Up to this many items every order is tried (6 -> 120 orders).
-    _EXACT_MAX_ITEMS = 6
     # Seconds the order search (_search) may run for one width before it
     # settles for the best arrangement found so far.
     _SEARCH_BUDGET = 0.03
@@ -2146,7 +2146,7 @@ class FlowLayout(QLayout):
 
     def __init__(
         self, parent=None, h_spacing: int = 16, v_spacing: int = 0, reorder: bool = True,
-        pin_first: bool = True,
+        pin_first: bool = True, compact: bool = True,
     ):
         super().__init__(parent)
         self._items = []
@@ -2154,12 +2154,22 @@ class FlowLayout(QLayout):
         self._v_spacing = v_spacing
         self._reorder = reorder
         self._pin_first = pin_first
-        # width -> best arrangement, and (item index, width) -> height;
-        # both only valid until the layout is next invalidated (an item
-        # added/removed/shown/hidden, or a size hint somewhere inside
-        # changing -- Qt propagates that up to here).
-        self._arrange_cache = {}
+        self._compact = compact
+        # (item index, width) -> height, only valid until the layout is
+        # next invalidated (an item added/removed/shown/hidden, or a size
+        # hint somewhere inside changing -- Qt propagates that up to here).
         self._height_cache = {}
+        # The items' sizes as last seen (see _signature), and for each such
+        # set of sizes: width (or stretch of widths) -> best arrangement.
+        # Kept across invalidate(): Qt invalidates a layout far more often
+        # than its items' sizes really change (e.g. whenever something
+        # inside it is merely moved), and the search is too costly to
+        # repeat for nothing.
+        self._signature = None
+        self._arrange_cache = {}
+        # True while the last answer was the quick one given while hidden
+        # (see _arrange); the host widget's Show event then re-lays out.
+        self._provisional = False
         self.setContentsMargins(0, 0, 0, 0)
 
     def addItem(self, item):
@@ -2179,9 +2189,24 @@ class FlowLayout(QLayout):
             return item
         return None
 
+    def eventFilter(self, obj, event):
+        if event.type() == QEvent.Show and self._provisional and obj is self.parentWidget():
+            self._provisional = False
+            obj.removeEventFilter(self)
+            self.invalidate()  # Qt asks again, now that the real search can run
+        return False
+
+    def set_compact(self, compact: bool):
+        """Turns the compactness trade (see the class docstring) on or off,
+        re-packing with the next layout pass."""
+        if bool(compact) != self._compact:
+            self._compact = bool(compact)
+            self._arrange_cache = {}
+            self.invalidate()
+
     def invalidate(self):
-        self._arrange_cache = {}
         self._height_cache = {}
+        self._signature = None
         super().invalidate()
 
     def expandingDirections(self):
@@ -2240,12 +2265,13 @@ class FlowLayout(QLayout):
 
     def _item_height(self, entry, width: int) -> int:
         index, _pref, _min_width, reflows = entry
-        if not reflows:
-            item = self._items[index]
-            return item.sizeHint().expandedTo(item.minimumSize()).height()
-        key = (index, width)
+        key = (index, width) if reflows else index
         height = self._height_cache.get(key)
-        if height is None:
+        if height is None and not reflows:
+            item = self._items[index]
+            height = item.sizeHint().expandedTo(item.minimumSize()).height()
+            self._height_cache[key] = height
+        elif height is None:
             # heightForWidth rather than sizeHint().height(): for an item
             # with a hasHeightForWidth chain nested a couple of
             # QVBoxLayouts deep, Qt's own box-layout sizeHint() doesn't
@@ -2255,22 +2281,19 @@ class FlowLayout(QLayout):
             self._height_cache[key] = height
         return height
 
-    def _place(self, entry, placed, avail: int):
-        """Where `entry` goes given what is already `placed`: the spot where
-        its bottom edge ends up highest -- ties to the higher, then the more
-        leftward, then the wider. Returns (entry, x, y, width, height), or
-        None if it can't be placed anywhere without going below its minimum
-        width."""
+    def _spots(self, entry, placed, avail: int):
+        """Every spot `entry` could go, given what is already `placed`: at
+        the left edge or just right of something placed (with the usual
+        gap), at its preferred width -- or, if it can reflow, narrowed to
+        end at the content edge or just short of something further right --
+        and as high as it can sit there without overlapping anything above
+        it. [(x, y, width, height)]; empty if it can't go anywhere without
+        going below its minimum width."""
         hs, vs = self._h_spacing, self._v_spacing
         _index, pref, min_width, reflows = entry
-        best = None
+        spots = []
         fixed_width = not reflows or min_width >= pref  # can only ever be `pref` wide
-        # Where it could start: the left edge, or just right of
-        # something already placed (with the usual gap).
         for x in sorted({0} | {px + pw + hs for _e, px, _py, pw, _ph in placed}):
-            # How wide: its preferred width, or -- if it can reflow --
-            # narrowed to end at the content edge, or just short of
-            # something already placed further right.
             if fixed_width:
                 widths = {pref} if pref <= avail - x else set()
             else:
@@ -2279,7 +2302,7 @@ class FlowLayout(QLayout):
                     room = bound - x
                     if pref <= room:
                         widths.add(pref)
-                    elif reflows and room >= min_width:
+                    elif room >= min_width:
                         widths.add(room)
             if not widths and x == 0:
                 # Alone on a line and still too wide: one that can't
@@ -2287,27 +2310,36 @@ class FlowLayout(QLayout):
                 # too-wide block always has); one that can goes down
                 # to its minimum.
                 widths.add(pref if not reflows else min_width)
-            for width in widths:
+            for width in sorted(widths):
                 # Just below whatever it would otherwise overlap.
                 y = 0
                 for _e, px, py, pw, ph in placed:
                     if px < x + width + hs and x < px + pw + hs:
                         y = max(y, py + ph + vs)
-                height = self._item_height(entry, width)
-                key = (y + height, y, x, -width)
-                if best is None or key < best[0]:
-                    best = (key, x, y, width, height)
+                spots.append((x, y, width, self._item_height(entry, width)))
+        return spots
+
+    def _place(self, entry, placed, avail: int):
+        """The greedy spot for `entry` (see _spots): where its bottom edge
+        ends up highest -- ties to the higher, then the more leftward, then
+        the wider. Returns (entry, x, y, width, height), or None."""
+        best = None
+        for x, y, width, height in self._spots(entry, placed, avail):
+            key = (y + height, y, x, -width)
+            if best is None or key < best[0]:
+                best = (key, x, y, width, height)
         if best is None:
             return None
         _key, x, y, width, height = best
         return (entry, x, y, width, height)
 
     def _pack(self, entries, avail: int):
-        """Places `entries`, in this order, into a content width of
-        `avail` -- see the class docstring. Returns ([(entry, x, y, width,
-        height)] relative to the content area's top-left, total height),
-        or None if some item can't be placed anywhere without going below
-        its minimum width."""
+        """Places `entries`, in this order, each at its greedy spot (see
+        _place), into a content width of `avail`. Returns ([(entry, x, y,
+        width, height)] relative to the content area's top-left, total
+        height), or None if some item can't be placed anywhere without
+        going below its minimum width. Used where no search is done, and to
+        seed the search with good first guesses."""
         placed = []
         for entry in entries:
             spot = self._place(entry, placed, avail)
@@ -2318,125 +2350,178 @@ class FlowLayout(QLayout):
         return placed, total
 
     @staticmethod
-    def _same_row_order_kept(placed) -> bool:
-        """True if every pair of items placed side by side at the same
-        height is in its original left-to-right order."""
-        for i, (a, ax, ay, _aw, _ah) in enumerate(placed):
-            for b, bx, by, _bw, _bh in placed[i + 1:]:
-                if ay == by and (ax < bx) != (a[0] < b[0]):
-                    return False
-        return True
-
-    @staticmethod
     def _inversions(order) -> int:
         """How far `order` (item indexes) is from the original order."""
         return sum(1 for i in range(len(order)) for j in range(i + 1, len(order)) if order[i] > order[j])
 
     @staticmethod
-    def _result_key(placed, height):
-        """What decides between two complete placements: lowest, then
-        narrowest, then fewest blocks moved out of the original order,
-        then everything as far up and then left as possible."""
+    def _stats(placed):
+        """(height, right edge, inversions, sum of y, sum of x) of a
+        placement -- the parts every comparison below is made of. Each only
+        grows as items are added, which is what lets the search prune."""
+        by_position = sorted(placed, key=lambda s: (s[2], s[1]))
         return (
-            height,
-            max(px + pw for _e, px, _py, pw, _ph in placed),
-            FlowLayout._inversions([e[0] for e, _x, _y, _w, _h in placed]),
+            max((py + ph for _e, _px, py, _pw, ph in placed), default=0),
+            max((px + pw for _e, px, _py, pw, _ph in placed), default=0),
+            FlowLayout._inversions([e[0] for e, *_rest in by_position]),
             sum(py for _e, _px, py, _pw, _ph in placed),
             sum(px for _e, px, _py, _pw, _ph in placed),
         )
 
-    def _search(self, entries, avail: int, budget: float):
-        """The best placement over the orders of `entries` (see the class
-        docstring for the rules). Up to _EXACT_MAX_ITEMS items every order
-        is tried. Beyond that, a depth-first branch-and-bound: items are
-        placed one at a time, and a branch is dropped as soon as it can no
-        longer beat the best complete placement found so far. Pass 1 looks
-        only for the lowest height, pass 2 then picks, among placements of
-        that height, the best by the finer criteria (see _result_key).
-        Seeded with the original order and a few good guesses so the bound
-        is tight from the start, and stops after `budget` seconds with the
-        best found by then."""
-        from itertools import permutations
+    def _compact_ok(self, lowest, height: int, right: int) -> bool:
+        """Whether a placement `height` high and `right` wide may replace
+        the lowest one (`lowest`: its height, right edge) -- the
+        compactness trade: it must be narrower by a larger SHARE of the
+        lowest one's width than the share of its height it grows by (so its
+        bounding rectangle -- all the blocks, not the section frame -- is
+        smaller in area too). Shares rather than pixels: a section several
+        blocks wide would otherwise trade a lot of height for width that
+        the section's frame takes up anyway."""
+        low_h, low_w = lowest
+        return right < low_w and (height - low_h) * low_w < (low_w - right) * low_h
+
+    def _search(self, entries, avail: int, budget: float, seeds=()):
+        """The best placement of `entries` -- see the class docstring for
+        the rules. A depth-first branch-and-bound over which item goes next
+        AND which of its spots (_spots) it takes -- not only the greedy one,
+        so e.g. a block can drop below the first one to leave the top row
+        to a taller block. A branch is dropped as soon as it can't beat the
+        best complete placement found so far, and an arrangement already
+        reached by another route isn't searched again.
+
+        Three passes, each with its share of `budget` seconds (stopping
+        with the best found by then): 1, the lowest height; 2, among
+        placements of that height, the narrowest, then the fewest blocks
+        out of their original order (reading left to right, top to bottom),
+        then everything as far up and then left as possible; 3, the
+        compactness trade (_compact_ok): a placement a bit taller than
+        that but narrower by more than it grows, with a smaller bounding
+        area, wins -- the smallest such area, if any. Seeded with the
+        greedy placement of the original order and a few good guesses so
+        the bound is tight from the start."""
         from time import perf_counter
         head = entries[:1] if self._pin_first else ()
         tail = entries[1:] if self._pin_first else entries
-        best = {"key": None, "result": ([], 0)}
 
-        def consider(placed, height):
-            key = self._result_key(placed, height)
+        start = []
+        for entry in head:
+            spot = self._place(entry, start, avail)
+            if spot is None:
+                result = self._pack(list(entries), avail)
+                return result if result is not None else ([], 0)
+            start.append(spot)
+
+        best = {"key": None, "result": None}
+
+        def consider(placed, key, height):
             if best["key"] is None or key < best["key"]:
-                best["key"], best["result"] = key, (placed, height)
+                best["key"], best["result"] = key, (list(placed), height)
 
-        def pack_order(order):
-            result = self._pack(list(order), avail)
-            if result is None:
-                return
-            placed, height = result
-            if order != entries and not self._same_row_order_kept(placed):
-                return
-            consider(placed, height)
-
-        if len(entries) <= self._EXACT_MAX_ITEMS:
-            for rest in permutations(tail):
-                pack_order(head + rest)
-            return best["result"]
-
-        deadline = perf_counter() + budget
         for order in (
             entries,
             head + tuple(sorted(tail, key=lambda e: -self._item_height(e, e[1]))),
             head + tuple(sorted(tail, key=lambda e: -e[1])),
         ):
-            pack_order(order)
+            result = self._pack(list(order), avail)
+            if result is not None:
+                consider(result[0], self._stats(result[0]), result[1])
+        # `seeds`: the best arrangements already found for other widths, wherever
+        # they fit this one too (while dragging the window edge the one
+        # just before usually does, and is close to the best here): a tight
+        # bound from the start. Only those of fixed-width items -- a
+        # reflowing item's height depends on the width it was given.
+        if all(not e[3] or e[2] >= e[1] for e in entries):
+            widths = {e[0]: e[1] for e in entries}
+            for placed_before, _height in seeds:
+                if (len(placed_before) == len(entries)
+                        and all(widths.get(e[0]) == pw for e, _px, _py, pw, _ph in placed_before)
+                        and max(px + pw for _e, px, _py, pw, _ph in placed_before) <= avail
+                        and all((px, py) == (0, 0) for e, px, py, _pw, _ph in placed_before
+                                if head and e[0] == head[0][0])):
+                    stats = self._stats(placed_before)
+                    consider(placed_before, stats, stats[0])
+        if best["key"] is None:
+            # Nothing fits at all (only possible with items wider than the
+            # whole area that can't reflow): the original order, as is.
+            result = self._pack(list(entries), avail)
+            return result if result is not None else ([], 0)
 
-        def dfs(placed, remaining, total, right, inversions, sum_y, sum_x, height_only):
-            if perf_counter() > deadline:
-                return
-            if not remaining:
-                consider(list(placed), total)
-                return
-            options = []
-            for i, entry in enumerate(remaining):
-                spot = self._place(entry, placed, avail)
-                if spot is None:
-                    continue
-                _e, x, y, w, h = spot
-                # Items side by side at the same height keep their
-                # original left-to-right order.
-                if any(py == y and (px < x) != (pe[0] < entry[0]) for pe, px, py, _pw, _ph in placed):
-                    continue
-                new_total = max(total, y + h)
-                new_right = max(right, x + w)
-                new_inversions = inversions + sum(1 for pe, *_rest in placed if pe[0] > entry[0])
-                new_sum_y, new_sum_x = sum_y + y, sum_x + x
-                if best["key"] is not None:
-                    if height_only:
-                        # Pass 1: only a lower arrangement is of interest.
-                        if new_total >= best["key"][0]:
+        # The least height each item can have (at its preferred width --
+        # narrower only makes a reflowing one taller).
+        least_height = {e[0]: self._item_height(e, e[1]) for e in entries}
+
+        def run(mode, seconds, lowest=None):
+            deadline = perf_counter() + seconds
+
+            def dfs(placed, remaining, last, inversions, sum_y, sum_x):
+                # Items are placed in reading order -- each one at or below
+                # the previous one's top, and right of it if level with it
+                # (`last`: that (y, x)) -- so every arrangement is built
+                # exactly once, never again in another order. Nothing placed
+                # later can move an earlier item: only items above or beside
+                # one decide where it sits. That order is also what
+                # `inversions` counts against (the original order of the
+                # items, read left to right, top to bottom).
+                if perf_counter() > deadline:
+                    return
+                if not remaining:
+                    height = max(py + ph for _e, _px, py, _pw, ph in placed)
+                    right = max(px + pw for _e, px, _py, pw, _ph in placed)
+                    stats = (height, right, inversions, sum_y, sum_x)
+                    if mode == "compact":
+                        if self._compact_ok(lowest, height, right):
+                            consider(placed, (right * height,) + stats, height)
+                    else:
+                        consider(placed, stats, height)
+                    return
+                total = max(py + ph for _e, _px, py, _pw, ph in placed) if placed else 0
+                right = max(px + pw for _e, px, _py, pw, _ph in placed) if placed else 0
+                options = []
+                for i, entry in enumerate(remaining):
+                    # Every OTHER item still to come starts no higher than
+                    # this one: the total height is at least that.
+                    rest = max((least_height[e[0]] for j, e in enumerate(remaining) if j != i), default=0)
+                    new_inversions = inversions + sum(1 for pe, *_r in placed if pe[0] > entry[0])
+                    for x, y, w, h in self._spots(entry, placed, avail):
+                        if (y, x) <= last:
                             continue
-                    elif (new_total, new_right, new_inversions, new_sum_y, new_sum_x) > best["key"]:
-                        # Every part of the key only grows as items are
-                        # added: already worse than the best, part by part.
-                        continue
-                options.append((new_total, y, x, i, spot, new_right, new_inversions, new_sum_y, new_sum_x))
-            options.sort(key=lambda o: o[:4])
-            for new_total, _y, _x, i, spot, new_right, new_inversions, new_sum_y, new_sum_x in options:
-                dfs(placed + [spot], remaining[:i] + remaining[i + 1:], new_total, new_right,
-                    new_inversions, new_sum_y, new_sum_x, height_only)
+                        new_total, new_right = max(total, y + h, y + rest), max(right, x + w)
+                        key = best["key"]
+                        # Every part of a key only grows as items are added,
+                        # so a branch already no better than the best one,
+                        # part by part, stays that way.
+                        if mode == "height":
+                            if key is not None and new_total >= key[0]:
+                                continue
+                        elif mode == "fine":
+                            if (new_total, new_right, new_inversions, sum_y + y, sum_x + x) >= key:
+                                continue
+                        else:
+                            if not self._compact_ok(lowest, max(new_total, lowest[0]), new_right):
+                                continue  # already fails the trade
+                            if key is not None and (new_right * new_total, new_total, new_right,
+                                                    new_inversions, sum_y + y, sum_x + x) >= key:
+                                continue
+                        rank = new_right * new_total if mode == "compact" else new_total
+                        options.append((rank, y, x, i, (entry, x, y, w, h), new_inversions))
+                options.sort(key=lambda o: o[:4])
+                for _rank, y, x, i, spot, new_inversions in options:
+                    dfs(placed + [spot], remaining[:i] + remaining[i + 1:], (y, x),
+                        new_inversions, sum_y + y, sum_x + x)
 
-        placed = []
-        for entry in head:
-            spot = self._place(entry, placed, avail)
-            if spot is None:
+            last = max(((y, x) for _e, x, y, _w, _h in start), default=(-1, -1))
+            stats = self._stats(start)
+            dfs(list(start), tuple(tail), last, stats[2], stats[3], stats[4])
+
+        run("height", budget * 0.5)
+        run("fine", budget * 0.25)
+        lowest_key, lowest_result = best["key"], best["result"]
+        if self._compact:
+            best["key"] = None
+            run("compact", budget * 0.25, lowest=(lowest_key[0], lowest_key[1]))
+            if best["key"] is not None:
                 return best["result"]
-            placed.append(spot)
-        total = max((py + ph for _e, _px, py, _pw, ph in placed), default=0)
-        right = max((px + pw for _e, px, _py, pw, _ph in placed), default=0)
-        sum_y = sum(py for _e, _px, py, _pw, _ph in placed)
-        sum_x = sum(px for _e, px, _py, _pw, _ph in placed)
-        dfs(placed, tuple(tail), total, right, 0, sum_y, sum_x, True)
-        dfs(placed, tuple(tail), total, right, 0, sum_y, sum_x, False)
-        return best["result"]
+        return lowest_result
 
     def _breakpoints(self, entries):
         """The sorted content widths at which some combination of items
@@ -2453,37 +2538,73 @@ class FlowLayout(QLayout):
             sums |= {s + pref + (self._h_spacing if s else 0) for s in sums}
         return sorted(sums)
 
+    # Sets of item sizes whose arrangements are kept (see _arrange_cache).
+    _MAX_SIGNATURES = 8
+
+    def _results(self):
+        """The visible items (see _item_info) and the cache of arrangements
+        for them as they are sized right now: width (or ("bucket", n), see
+        _breakpoints) -> ([(entry, x, y, width, height)], total height).
+        The items are identified by their sizes (_signature): preferred and
+        minimum width, and their height -- at both widths, for one that can
+        reflow."""
+        if self._signature is None:
+            entries = tuple(self._item_info())
+            heights = tuple(
+                (self._item_height(e, e[1]), self._item_height(e, e[2])) for e in entries
+            )
+            self._signature = (entries, heights)
+        cache = self._arrange_cache.get(self._signature)
+        if cache is None:
+            if len(self._arrange_cache) >= self._MAX_SIGNATURES:
+                self._arrange_cache.clear()
+            cache = self._arrange_cache[self._signature] = {}
+        return self._signature[0], cache
+
     def _arrange(self, avail: int):
         """The lowest placement of the visible items for a content width
-        of `avail`: ([(entry, x, y, width, height)], total height). Cached
-        per width until the next invalidate() -- and, where the items can't
-        reflow, per stretch of widths between two breakpoints, so dragging
-        the window edge only re-searches when something starts to fit or
-        stops fitting."""
-        cached = self._arrange_cache.get(avail)
+        of `avail` (see _search): ([(entry, x, y, width, height)], total
+        height). Cached per width for as long as the items keep their sizes
+        -- and, where the items can't reflow, per stretch of widths between
+        two breakpoints, so dragging the window edge only re-searches when
+        something starts to fit or stops fitting."""
+        entries, cache = self._results()
+        cached = cache.get(avail)
         if cached is not None:
             return cached
-        entries = tuple(self._item_info())
+        host = self.parentWidget()
+        if host is not None and not host.isVisible() and self._reorder and len(entries) > 1:
+            # Hidden (e.g. the Settings tab while the Main tab is showing,
+            # or anything before the window is first shown): Qt still asks
+            # for sizes, at widths that may never be shown. Answer with the
+            # quick greedy placement, not cached, and do the real search
+            # when the widget is shown (see eventFilter) -- otherwise the
+            # search was most of the app's startup time.
+            if not self._provisional:
+                self._provisional = True
+                host.installEventFilter(self)
+            result = self._pack(list(entries), avail)
+            return result if result is not None else ([], 0)
         breakpoints = self._breakpoints(entries)
         bucket = None
         if breakpoints is not None:
             from bisect import bisect_right
             bucket = ("bucket", bisect_right(breakpoints, avail))
-            cached = self._arrange_cache.get(bucket)
+            cached = cache.get(bucket)
             if cached is not None:
-                self._arrange_cache[avail] = cached
+                cache[avail] = cached
                 return cached
         if self._reorder and 1 < len(entries) <= self._MAX_REORDER_ITEMS:
             # A search per width is only affordable where widths between
             # breakpoints share one result (bucketed); otherwise stay brief.
             budget = self._SEARCH_BUDGET_BUCKETED if bucket is not None else self._SEARCH_BUDGET
-            best = self._search(entries, avail, budget)
+            best = self._search(entries, avail, budget, seeds=list(cache.values()))
         else:
             result = self._pack(list(entries), avail)
             best = result if result is not None else ([], 0)
-        self._arrange_cache[avail] = best
+        cache[avail] = best
         if bucket is not None:
-            self._arrange_cache[bucket] = best
+            cache[bucket] = best
         return best
 
     def _do_layout(self, rect, apply: bool) -> int:

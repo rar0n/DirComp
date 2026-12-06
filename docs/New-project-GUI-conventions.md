@@ -1,6 +1,6 @@
 # New PySide6 projects: GUI conventions (from DirComp)
 
-Written 2026-12-05 for Claude, at the start of a new desktop project for Ragnar.
+Written 2026-12-05 (updated 2026-12-06) for Claude, at the start of a new desktop project for Ragnar.
 Follow these by default; he shouldn't have to ask for them again. If a rule
 doesn't fit the new app, say so and ask, don't just drop it.
 Companion docs: `New-project-workflow-and-git.md` (how we work, git) and
@@ -33,17 +33,27 @@ implementation in `rar0n/DirComp` when you need one.
 ## 1. Code structure
 
 - `main.py` is short: create `QApplication`, install the app-wide event filters
-  (§5), build the window, `load_settings(quiet=True)`, show. Its docstring is
-  brief and points to `docs/File-structure.txt`.
+  (§5), show the startup splash, build the window, `load_settings(quiet=True)`,
+  show. Its docstring is brief and points to `docs/File-structure.txt`.
+- **Startup splash** (DirComp: `splash.py`): short app name, author and
+  version, the current startup stage, and a progress bar stepped from the
+  build (`_startup_step`). Drawn in the saved theme's colors, read from the
+  settings file before the app exists (`settings_ops.read_startup_colors`,
+  falling back to Dark). After `show()` run the event loop until it is really
+  exposed and painted (one pass only showed an empty outline on a compositing
+  desktop), then only `repaint()` it while the main window is built, so that
+  window's posted events aren't delivered early. Keep it up at least ~0.6 s.
 - Split by concern early. DirComp composes the main window from mixins (one
   file per concern, mixins listed before `QMainWindow` in the bases). Don't
   let a builder file grow to thousands of lines; split it before that happens
   (custom widgets, settings tab, theme ops, layout each in their own file).
 - `constants.py` for shared values (data roles, style constants, title sizes,
-  `APP_VERSION`, `APP_AUTHOR`).
+  `APP_NAME`, `APP_SHORT_NAME`, `APP_VERSION`, `APP_AUTHOR`).
 - Per-object state that must survive a UI rebuild lives in plain Python
   objects, not in widgets (DirComp: `panes.DirectoryPane`).
-- Window title: `"<App name>  (C) raron <APP_VERSION>"`, where the version is
+- Window title: `"<APP_NAME>  (C) raron <APP_VERSION>"` (DirComp: "DirComp -
+  Directory Comparison and Duplicate Finder"; the splash shows the short
+  name), where the version is
   date-based `YYYY.MM.DD.N` (N counts the batches that day). Bump it with every
   pushed batch.
 - Remove code that is no longer used. Don't keep "old names, kept in case"
@@ -141,16 +151,34 @@ is; it took many rounds to get right.
 - Blocks sit side by side when there's room and stack when there isn't, as
   the window is resized. Blocks never rotate, but they can move ("Tetris"):
   for each width it picks the arrangement with the **least height**, then the
-  least width, then the smallest change from the original order. A small block
-  can tuck in under a short neighbor instead of starting a new line.
+  least width, then the one closest to the original order (read left to
+  right, top to bottom). A small block can tuck in under a short neighbor
+  instead of starting a new line.
+- It searches both the order of the blocks **and the spot each one takes**,
+  not just the greedy spot where a block's own bottom edge ends highest: e.g.
+  a block may drop below the first one so a taller block gets the top row, if
+  the whole section ends up lower. Blocks are placed in reading order, so each
+  arrangement is built once, with a lower bound from the blocks still to come.
 - `pin_first=True` (default): the first block always stays top-left
   (e.g. "Theme" first in Global Settings).
 - `reorder=False` where order has meaning (Left pane / Right pane).
+- `compact` (DirComp: Global Options -> "Compact Settings layout"): a taller
+  arrangement may win if it is narrower by a larger *share* of the width than
+  the share of height it adds. Shares, not pixels: in pixels a wide section
+  traded lots of height for width its frame takes up anyway. Ragnar keeps it
+  as an option but prefers it off.
 - It implements `heightForWidth`; nested flows are asked for their height at
   the width being tried. Don't trust `sizeHint().height()` through nested
   `QVBoxLayout`/`QGroupBox` chains; that was the root of earlier spacing bugs.
-- Order search is bounded (exact up to 6 blocks, pruned search up to 12, time
-  budget per width), so keep a section to about a dozen blocks.
+- The search is costly, so: results are cached per width (or stretch of
+  widths between breakpoints) keyed on the blocks' sizes and kept across
+  `invalidate()`; each search is seeded with the results for other widths;
+  and while its widget is **hidden** (a tab not showing, or before the window
+  is shown) it answers with the quick greedy packing and re-lays out on the
+  Show event. Without that last one, Qt's size probes of the hidden Settings
+  tab were most of the startup time.
+- The search has a time budget per width, so keep a section to about a dozen
+  blocks.
 
 ### 3.3 Width grid (L2BW)
 Level 2 blocks come in fixed width classes so they stack in tidy columns

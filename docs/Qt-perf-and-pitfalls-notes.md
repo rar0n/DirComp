@@ -2,7 +2,7 @@
 
 Stack: PySide6 6.11, Python 3.10, Linux Mint 21.3. Most items come from comments in `listing_ops.py`, `selection_ops.py`, `pane_builder.py` and `theme_ops.py`.
 
-Updated 2026-12-05. For GUI conventions (theming, the Settings tab layout, wheel guard, persistence) see `New-project-GUI-conventions.md`; for workflow and git see `New-project-workflow-and-git.md`.
+Updated 2026-12-06. For GUI conventions (theming, the Settings tab layout, wheel guard, persistence) see `New-project-GUI-conventions.md`; for workflow and git see `New-project-workflow-and-git.md`.
 
 ## 1. Big trees (QTreeWidget) - speed
 

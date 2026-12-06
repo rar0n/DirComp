@@ -1,5 +1,5 @@
 """
-DirComp - Directory Comparison (PySide6)
+DirComp - Directory Comparison and Duplicate Finder (PySide6)
 
 Dual-pane directory comparison with a Duplicate Finder mode, hash/fingerprint
 comparison, folder snapshots and a Statistics View (the former Timeline
@@ -40,7 +40,7 @@ from hide_ops import HideOpsMixin
 from context_menu_ops import ContextMenuMixin
 from ui_builder import UiBuilderMixin, PANE_TIMELINE_HEIGHT
 from custom_widgets import install_spinbox_wheel_guard
-from constants import APP_AUTHOR, APP_NAME, APP_VERSION
+from constants import APP_AUTHOR, APP_NAME, APP_SHORT_NAME, APP_VERSION
 from splash import StartupSplash
 
 # Steps the splash's progress bar is sized for: Main tab, the Settings
@@ -151,7 +151,7 @@ def main():
     # The splash is drawn in the saved theme's colors (read ahead of the
     # app's own settings load) and kept up for at least
     # StartupSplash.MIN_VISIBLE seconds, so it is seen even on a quick start.
-    splash = StartupSplash(APP_NAME, f"(C) {APP_AUTHOR}  {APP_VERSION}", _STARTUP_STEPS,
+    splash = StartupSplash(APP_SHORT_NAME, f"(C) {APP_AUTHOR}  {APP_VERSION}", _STARTUP_STEPS,
                            read_startup_colors())
     splash.show_centered()
     window = DirectoryComparisonApp(splash)

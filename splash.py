@@ -81,7 +81,10 @@ class StartupSplash(QWidget):
         self._bar.setRange(0, max(1, steps))
         self._bar.setValue(0)
         layout.addWidget(self._bar)
-        self.setFixedWidth(480)
+        # Fixed (so a long status line can't stretch it mid-start), but at
+        # least as wide as the title needs at this font size.
+        margins = layout.contentsMargins()
+        self.setFixedWidth(max(480, title_label.sizeHint().width() + margins.left() + margins.right() + 24))
 
     def paintEvent(self, event):
         super().paintEvent(event)

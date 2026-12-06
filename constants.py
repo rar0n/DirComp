@@ -26,9 +26,11 @@ TIMELINE_SCROLLBAR_RANGE = 100_000
 # Shown in the window title: YYYY.MM.DD.N -- the date of the change, N
 # counting the versions made on the same day (1, 2, ...). Bump on every batch
 # (every branch/commit batch that changes the program), not just now and then.
-APP_VERSION = "2026.12.06.2"
+APP_VERSION = "2026.12.06.3"
 # The author tag shown in front of the version in the window title.
 APP_AUTHOR = "raron"
+# The app's name: title bar and startup splash.
+APP_NAME = "DirComp - Directory Comparison"
 
 # st_ctime means different things on different platforms (same split as
 # Timeline Explorer's file_scanner.py, which this mirrors so the two

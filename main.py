@@ -1,5 +1,5 @@
 """
-Directory Comparison App (PySide6)
+DirComp - Directory Comparison (PySide6)
 
 Dual-pane directory comparison with a Duplicate Finder mode, hash/fingerprint
 comparison, folder snapshots and a Statistics View (the former Timeline
@@ -40,7 +40,7 @@ from hide_ops import HideOpsMixin
 from context_menu_ops import ContextMenuMixin
 from ui_builder import UiBuilderMixin, PANE_TIMELINE_HEIGHT
 from custom_widgets import install_spinbox_wheel_guard
-from constants import APP_AUTHOR, APP_VERSION
+from constants import APP_AUTHOR, APP_NAME, APP_VERSION
 from splash import StartupSplash
 
 # Steps the splash's progress bar is sized for: Main tab, the Settings
@@ -75,7 +75,7 @@ class DirectoryComparisonApp(
         # Reports each startup stage to the splash (see _startup_step);
         # main() drops it once the window is up, so later rebuilds don't.
         self._startup_splash = splash
-        self.setWindowTitle(f"Directory Comparison  (C) {APP_AUTHOR} {APP_VERSION}")
+        self.setWindowTitle(f"{APP_NAME}  (C) {APP_AUTHOR} {APP_VERSION}")
         # +PANE_TIMELINE_HEIGHT: since each pane grew a timeline panel of
         # roughly that height, start the window that much taller so it
         # doesn't eat into room the file list used to have.
@@ -151,7 +151,7 @@ def main():
     # The splash is drawn in the saved theme's colors (read ahead of the
     # app's own settings load) and kept up for at least
     # StartupSplash.MIN_VISIBLE seconds, so it is seen even on a quick start.
-    splash = StartupSplash("Directory Comparison", f"(C) {APP_AUTHOR}  {APP_VERSION}", _STARTUP_STEPS,
+    splash = StartupSplash(APP_NAME, f"(C) {APP_AUTHOR}  {APP_VERSION}", _STARTUP_STEPS,
                            read_startup_colors())
     splash.show_centered()
     window = DirectoryComparisonApp(splash)

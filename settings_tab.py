@@ -214,7 +214,8 @@ class SettingsTabMixin:
         them. Add the returned layout to the section's own frame, which
         is what gives the blocks their indent under the section's
         title."""
-        flow = FlowLayout(h_spacing=_SUBSECTION_GAP, reorder=reorder)
+        flow = FlowLayout(h_spacing=_SUBSECTION_GAP, reorder=reorder,
+                          compact=self._compact_settings_layout)
         for block in blocks:
             flow.addWidget(block)
         return flow
@@ -519,6 +520,19 @@ class SettingsTabMixin:
         global_grid.addWidget(scroll_gap, 3, 0, 1, 7)
         _add_synced("unnatural_scrolling_cb", "Unnatural scrolling", 4, 0)
         _add_synced("invert_statistics_zoom_cb", "Invert scrollwheel zoom direction", 4, 2)
+        # Same row, last column: how this tab packs its blocks (see
+        # FlowLayout's `compact`). Only exists here, no Main-tab primary.
+        self.compact_settings_layout_cb = QCheckBox("Compact Settings layout")
+        self.compact_settings_layout_cb.setChecked(self._compact_settings_layout)
+        self.compact_settings_layout_cb.setToolTip(
+            "How this tab packs the groups of each section. Off: always the "
+            "arrangement with the least height. On: a slightly taller "
+            "arrangement may be used instead, if it is narrower by a larger "
+            "share of the width than the share of height it adds -- the groups "
+            "sit more tightly together, at the cost of a little more scrolling."
+        )
+        self.compact_settings_layout_cb.toggled.connect(self._on_compact_settings_layout_toggled)
+        global_grid.addWidget(self.compact_settings_layout_cb, 4, 4)
 
         # Row 7: File List View folder-open history -- how many entries
         # each pane's entry combo box keeps (see panes.DirectoryPane.
@@ -2934,6 +2948,17 @@ class SettingsTabMixin:
             if timeline is not None:
                 timeline.refresh_text()  # size labels/readouts change units
         self.apply_filter()  # relists (deferred) so every size text is rebuilt
+
+    def _on_compact_settings_layout_toggled(self, checked):
+        """Global Options -> Compact Settings layout: re-packs every section
+        of this tab at once (see FlowLayout.set_compact)."""
+        self._compact_settings_layout = bool(checked)
+        page = getattr(self, "_settings_page", None)
+        if page is None or not shiboken_is_valid(page):
+            return
+        for flow in page.findChildren(FlowLayout):
+            flow.set_compact(self._compact_settings_layout)
+        page.updateGeometry()
 
     def _on_folder_counts_subfolders_toggled(self, checked):
         self._folder_counts_include_subfolders = bool(checked)

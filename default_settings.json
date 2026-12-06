@@ -24,6 +24,7 @@
   "hash_same_size_files": true,
   "ignore_hard_links": false,
   "folder_counts_include_subfolders": true,
+  "compact_settings_layout": true,
   "binary_sizes": true,
   "context_menu_separator": 1,
   "context_menu_column_spaces": 2,

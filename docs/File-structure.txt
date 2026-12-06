@@ -26,6 +26,7 @@ selection_ops.py       - 2279 - Select group buttons and the recursive search be
 settings_ops.py        -   662 - Save / Load Settings to the JSON settings file (SettingsMixin)
 settings_tab.py        - 2886 - Settings tab construction and helpers (SettingsTabMixin)
 snapshot_ops.py        -   455 - .fss folder snapshots: save, load, virtual paths (SnapshotOpsMixin)
+splash.py              -    87 - startup splash screen: name, version, current stage and a progress bar (StartupSplash)
 statistics_ops.py      -   900 - feeds each pane's Statistics View from its snapshot (TimelineOpsMixin)
 statistics_widget.py   -  2451 - the zoomable, selectable bar-chart widget of the Statistics View (TimelineWidget)
 swap_ops.py            -   105 - Main-tab Swap button: swaps root folders + histories (SwapOpsMixin)
@@ -434,6 +435,19 @@ view drag-range overlays (see pane.tl_mode_selections and
 _on_timeline_mode_changed) -- the discrete file/folder selection
 itself is shared, persistent tree state instead, not tracked per mode
 at all
+
+
+
+
+
+splash.py
+----------------------
+StartupSplash: the small window shown while the app starts -- the app's name,
+author and version, the startup stage being done right now, and a progress bar
+that moves one step per stage (UiBuilderMixin._startup_step, from main.py,
+_build_ui and _build_settings_tab). A fixed neutral dark look, since the saved
+theme isn't loaded yet; repainted directly, never through the event loop, so
+the half-built main window's own events aren't delivered early.
 
 
 

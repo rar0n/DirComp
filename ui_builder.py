@@ -182,6 +182,13 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
                 markers.append((i / (total - 1), QColor(bg)))
         scrollbar.set_markers(markers, total)
 
+    def _startup_step(self, text: str):
+        """Reports a startup stage to the splash screen (splash.py), if one
+        is up -- only during the app's first build (see main.py)."""
+        splash = getattr(self, "_startup_splash", None)
+        if splash is not None:
+            splash.step(text)
+
     def _build_ui(self):
         # Every tooltip in the app gets hard line breaks at ~56
         # characters (see custom_widgets._WrappedToolTipFilter) --
@@ -486,12 +493,14 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         main_page = QWidget()
         main_page_layout = QVBoxLayout(main_page)
         main_page_layout.setContentsMargins(0, 0, 0, 0)
+        self._startup_step("Building Main tab")
         self._main_tab_content = self._build_main_tab()
         main_page_layout.addWidget(self._main_tab_content)
         self._main_tab_page_layout = main_page_layout
         self.tabs.addTab(main_page, "Main")
         self.tabs.addTab(self._build_settings_tab(), "Settings")
         self.tabs.setCurrentIndex(previous_tab)
+        self._startup_step("Finishing Main tab")
         self._finish_main_tab()
 
         if not hasattr(self, "_widget_defaults"):

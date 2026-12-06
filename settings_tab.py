@@ -304,6 +304,7 @@ class SettingsTabMixin:
 
         page = QWidget()
         outer = QVBoxLayout(page)
+        self._startup_step("Settings tab: Global Settings")
         # Larger, bold section headers -- QGroupBox's native title is
         # small/plain enough on most platforms/styles that a long
         # scrollable stack of them (this whole tab) reads as one long
@@ -950,6 +951,7 @@ class SettingsTabMixin:
         })
         global_settings_flow.addWidget(self._l2_block("Misc Buttons", misc_buttons_group, "third"))
 
+        self._startup_step("Settings tab: File List View")
         # ---- File List View (Settings-tab only -- no Main-tab copy,
         # unlike everything else in this section) ----
         date_col_group = QGroupBox("")
@@ -1922,6 +1924,7 @@ class SettingsTabMixin:
             flv_flow.addWidget(block)
 
         outer.addWidget(self._settings_section("File List View", date_col_group))
+        self._startup_step("Settings tab: File List View / Statistics View (both views)")
 
         # ---- File List View / Statistics View (both views): what the two
         # views share. "General": the File List share -- the same ratio
@@ -1997,6 +2000,7 @@ class SettingsTabMixin:
             self._l2_block("Misc colors", views_colors_group, "third"),
         ))
         outer.addWidget(self._settings_section("File List View / Statistics View (both views)", split_section_group))
+        self._startup_step("Settings tab: Statistics View")
 
         # ---- Statistics View (common to both panes) ----
         # The section's frame holds a flow of Level 2 blocks: "General
@@ -2577,6 +2581,8 @@ class SettingsTabMixin:
                                    "Filter, or Recursive Folder Selections off.",
             },
         )
+
+        self._startup_step("Settings tab: Panel Button Colors")
 
         # "Panel Button Colors" is one section whose frame holds the
         # tables side by side, each with its own Level 2 title (see

@@ -41,6 +41,12 @@ from context_menu_ops import ContextMenuMixin
 from ui_builder import UiBuilderMixin, PANE_TIMELINE_HEIGHT
 from custom_widgets import install_spinbox_wheel_guard
 from constants import APP_AUTHOR, APP_VERSION
+from splash import StartupSplash
+
+# Steps the splash's progress bar is sized for: Main tab, the Settings
+# tab's five sections, finishing the Main tab, loading settings, opening
+# the window -- see UiBuilderMixin._startup_step.
+_STARTUP_STEPS = 9
 
 
 class DirectoryComparisonApp(
@@ -64,8 +70,11 @@ class DirectoryComparisonApp(
     ContextMenuMixin,
     QMainWindow,
 ):
-    def __init__(self):
+    def __init__(self, splash: "StartupSplash | None" = None):
         super().__init__()
+        # Reports each startup stage to the splash (see _startup_step);
+        # main() drops it once the window is up, so later rebuilds don't.
+        self._startup_splash = splash
         self.setWindowTitle(f"Directory Comparison  (C) {APP_AUTHOR} {APP_VERSION}")
         # +PANE_TIMELINE_HEIGHT: since each pane grew a timeline panel of
         # roughly that height, start the window that much taller so it
@@ -129,6 +138,7 @@ class DirectoryComparisonApp(
         # (or a previous session's automatic one) -- quiet=True since a
         # brand new install with nothing saved yet shouldn't announce
         # that on every launch (see SettingsMixin.load_settings).
+        self._startup_step("Loading settings")
         self.load_settings(quiet=True)
 
 
@@ -138,9 +148,15 @@ def main():
     # custom_widgets._SpinBoxWheelGuard) -- installed before the window
     # is built so every spin box passes through it.
     install_spinbox_wheel_guard()
-    window = DirectoryComparisonApp()
+    splash = StartupSplash("Directory Comparison", f"(C) {APP_AUTHOR}  {APP_VERSION}", _STARTUP_STEPS)
+    splash.show_centered()
+    window = DirectoryComparisonApp(splash)
     # print(QApplication.style().objectName())
+    splash.step("Opening window")
     window.show()
+    app.processEvents()  # the window's first layout and paint, still under the splash
+    window._startup_splash = None
+    splash.finish()
     sys.exit(app.exec())
 
 

@@ -2167,6 +2167,9 @@ class FlowLayout(QLayout):
         # repeat for nothing.
         self._signature = None
         self._arrange_cache = {}
+        # True while the last answer was the quick one given while hidden
+        # (see _arrange); the host widget's Show event then re-lays out.
+        self._provisional = False
         self.setContentsMargins(0, 0, 0, 0)
 
     def addItem(self, item):
@@ -2185,6 +2188,13 @@ class FlowLayout(QLayout):
             self.invalidate()
             return item
         return None
+
+    def eventFilter(self, obj, event):
+        if event.type() == QEvent.Show and self._provisional and obj is self.parentWidget():
+            self._provisional = False
+            obj.removeEventFilter(self)
+            self.invalidate()  # Qt asks again, now that the real search can run
+        return False
 
     def set_compact(self, compact: bool):
         """Turns the compactness trade (see the class docstring) on or off,
@@ -2562,6 +2572,19 @@ class FlowLayout(QLayout):
         cached = cache.get(avail)
         if cached is not None:
             return cached
+        host = self.parentWidget()
+        if host is not None and not host.isVisible() and self._reorder and len(entries) > 1:
+            # Hidden (e.g. the Settings tab while the Main tab is showing,
+            # or anything before the window is first shown): Qt still asks
+            # for sizes, at widths that may never be shown. Answer with the
+            # quick greedy placement, not cached, and do the real search
+            # when the widget is shown (see eventFilter) -- otherwise the
+            # search was most of the app's startup time.
+            if not self._provisional:
+                self._provisional = True
+                host.installEventFilter(self)
+            result = self._pack(list(entries), avail)
+            return result if result is not None else ([], 0)
         breakpoints = self._breakpoints(entries)
         bucket = None
         if breakpoints is not None:

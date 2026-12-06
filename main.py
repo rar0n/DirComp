@@ -15,7 +15,13 @@ Mixins are listed before QMainWindow in the class bases so their methods
 the MRO.
 """
 
-import sys
+import time
+
+# Startup time is counted from here, before the (heavy) imports below -- see
+# UiBuilderMixin._show_startup_time.
+_START = time.perf_counter()
+
+import sys  # noqa: E402 -- after the clock starts, on purpose
 
 from PySide6.QtWidgets import QApplication, QMainWindow, QGroupBox
 
@@ -157,11 +163,12 @@ def main():
     window = DirectoryComparisonApp(splash)
     # print(QApplication.style().objectName())
     splash.step("Opening window")
-    splash.wait_min_visible()
+    held = splash.wait_min_visible()
     window.show()
     app.processEvents()  # the window's first layout and paint, still under the splash
     window._startup_splash = None
     splash.finish()
+    window._show_startup_time(time.perf_counter() - _START, held)
     sys.exit(app.exec())
 
 

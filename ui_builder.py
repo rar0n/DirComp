@@ -189,6 +189,22 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         if splash is not None:
             splash.step(text)
 
+    def _show_startup_time(self, seconds: float, held: float = 0.0):
+        """Left status line, right after startup: "Startup time: N.NN s" --
+        from main.py's first line until the window has drawn itself. `held`:
+        how much of that the splash only waited out (its minimum visible
+        time, see splash.StartupSplash.wait_min_visible), shown separately
+        so the time the app itself took can still be seen. Stays until the
+        next status replaces it, like any other result there."""
+        label = getattr(self, "left_selection_label", None)
+        if label is None:
+            return
+        text = f"Startup time: {seconds:.2f} s"
+        if held >= 0.005:
+            text += f" (of which {held:.2f} s splash screen hold)"
+        label.setText(text)
+        label.setStyleSheet(self._status_line_style(False))
+
     def _build_ui(self):
         # Every tooltip in the app gets hard line breaks at ~56
         # characters (see custom_widgets._WrappedToolTipFilter) --

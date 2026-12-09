@@ -10,12 +10,12 @@ Split out of ui_builder.py unchanged -- same methods, still reached as
 `self._...` because UiBuilderMixin inherits this class.
 """
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer
 from shiboken6 import isValid as shiboken_is_valid
 from PySide6.QtGui import QColor, QFont, QFontMetrics
 from PySide6.QtWidgets import (
     QAbstractItemView, QAbstractScrollArea, QButtonGroup, QCheckBox, QColorDialog, QComboBox,
-    QFrame, QGridLayout, QGroupBox, QHBoxLayout, QHeaderView, QLabel, QPushButton, QRadioButton,
+    QFrame, QGridLayout, QGroupBox, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QPushButton, QRadioButton,
     QScrollArea, QSizePolicy, QSpinBox, QStyle, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
@@ -36,6 +36,16 @@ from custom_widgets import (
 )
 from statistics_widget import DEFAULT_BIN_COUNT, DEFAULT_LABEL_FONT_PT, TICK_LABEL_ANGLE_DEG
 from theme_ops import _THEMES
+
+
+def _focus_html_field(dialog: QColorDialog):
+    """Focus the color dialog's HTML (#rrggbb) field, text selected. Found by
+    its text, since the RGB/HSV spin boxes have QLineEdit children too."""
+    for edit in dialog.findChildren(QLineEdit):
+        if edit.text().startswith("#"):
+            edit.setFocus(Qt.FocusReason.OtherFocusReason)
+            edit.selectAll()
+            return
 
 
 class SettingsTabMixin:
@@ -3301,6 +3311,11 @@ class SettingsTabMixin:
             dialog = QColorDialog(QColor(get_hex()), self)
             dialog.setOption(QColorDialog.ColorDialogOption.DontUseNativeDialog, True)
             dialog.setWindowTitle("Pick a color")
+            # Qt gives the first Basic colors cell (black) the focus frame,
+            # which looks like the selected color. Put the focus in the HTML
+            # field instead, with the current color's hex selected. Queued so
+            # it runs once exec() has shown the dialog.
+            QTimer.singleShot(0, dialog, lambda: _focus_html_field(dialog))
             color = dialog.currentColor() if dialog.exec() else QColor()
             if color.isValid():
                 on_pick(color.name())

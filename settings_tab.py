@@ -3306,10 +3306,13 @@ class SettingsTabMixin:
             # GTK-themed systems that call opens the platform-native
             # chooser, whose "+" (custom color) editor always starts from
             # a fixed default color, whatever color it was given. Qt's
-            # own one opens with the current color already loaded into
-            # its editor (and has a "Pick Screen Color" button too).
-            dialog = QColorDialog(QColor(get_hex()), self)
+            # own one has the editor (and "Pick Screen Color") right there.
+            # The color has to be set again after switching to it: the one
+            # given to the constructor is lost on those systems, since the
+            # dialog was still the native one at that point.
+            dialog = QColorDialog(self)
             dialog.setOption(QColorDialog.ColorDialogOption.DontUseNativeDialog, True)
+            dialog.setCurrentColor(QColor(get_hex()))
             dialog.setWindowTitle("Pick a color")
             # Qt gives the first Basic colors cell (black) the focus frame,
             # which looks like the selected color. Put the focus in the HTML

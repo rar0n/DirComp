@@ -16,11 +16,12 @@ Settings tab greys its copy too.
 
 from PySide6.QtCore import QEvent, QObject, Qt
 from PySide6.QtWidgets import (
-    QCheckBox, QComboBox, QGroupBox, QHBoxLayout, QLabel, QSizePolicy, QVBoxLayout, QWidget,
+    QCheckBox, QComboBox, QGridLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit, QPushButton,
+    QSizePolicy, QVBoxLayout, QWidget,
 )
 
-from constants import _CLUSTER_GROUP_PAD
-from custom_widgets import SliderSpinBox, SpinSlider, spin_slider_inline
+from constants import _CLUSTER_GROUP_PAD, _PANE_GAP, FILTER_SEPARATOR
+from custom_widgets import SliderSpinBox, SpinSlider, WidthMatchedComboBox, _bevel_button_stylesheet
 
 
 class _EnabledMirror(QObject):
@@ -120,33 +121,6 @@ class ComparisonCopyMixin:
         _EnabledMirror(primary, copy)
         return copy
 
-    def _mirror_spin(self, primary: SliderSpinBox, slider_width=None):
-        """(spin box, slider) following `primary`."""
-        copy = SliderSpinBox()
-        copy.setRange(primary.minimum(), primary.maximum())
-        copy.setSingleStep(primary.singleStep())
-        copy.setSuffix(primary.suffix())
-        copy.setValue(primary.value())
-        copy.setToolTip(primary.toolTip())
-
-        def to_primary(value, primary=primary):
-            if primary.value() != value:
-                primary.setValue(value)
-
-        def to_copy(value, copy=copy):
-            try:
-                if copy.value() != value:
-                    copy.blockSignals(True)
-                    copy.setValue(value)
-                    copy.blockSignals(False)
-            except RuntimeError:
-                pass  # the copy is gone (UI rebuilt)
-
-        copy.valueChanged.connect(to_primary)
-        primary.valueChanged.connect(to_copy)
-        _EnabledMirror(primary, copy)
-        return copy, SpinSlider(copy, width=slider_width, live=False)
-
     # ------------------------------------------------------------- The group
 
     def _build_comparison_options_copy(self) -> QGroupBox:
@@ -188,20 +162,6 @@ class ComparisonCopyMixin:
         algorithm_row.addStretch(1)
         outer.addLayout(algorithm_row)
 
-        labels = []
-        for label_source, spin_source in ((self.fingerprint_start_label, self.fingerprint_start_spin),
-                                          (self.fingerprint_end_label, self.fingerprint_end_spin)):
-            chunk_row = row()
-            label = self._mirror_label(label_source)
-            labels.append(label)
-            spin, slider = self._mirror_spin(spin_source)
-            chunk_row.addWidget(spin_slider_inline(label, spin, slider, spacing=6), 0, Qt.AlignVCenter)
-            chunk_row.addStretch(1)
-            outer.addLayout(chunk_row)
-        width = max(label.sizeHint().width() for label in labels)
-        for label in labels:
-            label.setFixedWidth(width)  # spin boxes and sliders line up
-
         ignore_row = row()
         ignore_row.addWidget(self._mirror_checkbox(self.ignore_empty_files_cb))
         ignore_row.addSpacing(20)
@@ -209,15 +169,113 @@ class ComparisonCopyMixin:
         ignore_row.addStretch(1)
         outer.addLayout(ignore_row)
 
-        keep_row = row()
-        keep_row.addWidget(QLabel("Extra copies keep:"))
-        keep_row.addWidget(self._mirror_combo(self.extra_copies_keep_combo))
-        keep_row.addStretch(1)
-        outer.addLayout(keep_row)
-        # The group is as tall as the block (like Quick Options beside it);
-        # its rows stay at the top.
+        # The group takes the height the "Extra copies keep" group below it
+        # leaves; its rows stay at the top.
         outer.addStretch(1)
         return group
+
+    def _build_extra_copies_keep_group(self) -> QGroupBox:
+        """The "Extra copies keep" group under the Comparison Options excerpt,
+        laid out like the Global File Filter beside it (same height, so the
+        two sit level): the file type drop-down and the "Prefer names" entry
+        on the first row; Clear under the drop-down, Invert / Ignore case
+        under the entry and "Keep:" (a copy of Settings -> "Extra copies
+        keep") at the right end of the second.
+
+        "Prefer names" works like the File Filter (terms separated by
+        FILTER_SEPARATOR, wildcards, Invert, Ignore case) but picks which
+        copy "Extra copies" leaves alone -- see DuplicateFinderMixin.
+        _dup_survivor_node. It is not a setting: nothing of it is saved."""
+        group = QGroupBox("Extra copies keep")
+        self.extra_copies_keep_group = group  # gets the Group border color
+        grid = QGridLayout(group)
+        # Vertical margins as the Global File Filter group's, which is what
+        # makes the two equally tall.
+        filter_group = getattr(self, "filter_frame_group", None)
+        margins = (filter_group.layout() if filter_group is not None else grid).contentsMargins()
+        grid.setContentsMargins(_CLUSTER_GROUP_PAD, margins.top(), _CLUSTER_GROUP_PAD, margins.bottom())
+
+        self.prefer_names_dropdown = WidthMatchedComboBox()
+        self.prefer_names_dropdown.set_width_source(self.main_comparison_type_combo)
+        self.prefer_names_dropdown.setToolTip(
+            "Add one of the File Filter List's entries to Prefer names.")
+        self._refresh_file_type_dropdown()
+        self.prefer_names_dropdown.currentIndexChanged.connect(self._prefer_add_type)
+        grid.addWidget(self.prefer_names_dropdown, 0, 0)
+
+        self.prefer_names_entry = QLineEdit()
+        self.prefer_names_entry.setMinimumWidth(40)
+        self.prefer_names_entry.setPlaceholderText("Prefer names")
+        self.prefer_names_entry.setToolTip(
+            f"Prefer names: search terms, separated by {FILTER_SEPARATOR}  (a name that "
+            "matches any of them counts), written like the File Filter's: a plain term "
+            "matches anywhere in a name; * and ? make it match the whole name, e.g. *.jpg.\n"
+            "In every group of copies only those whose name matches compete for being "
+            "kept (all of them if none does); \"Keep\" then picks among them. "
+            "Empty: \"Keep\" alone decides.\n"
+            "Not a saved setting.")
+        grid.addWidget(self.prefer_names_entry, 0, 1)
+        grid.setColumnStretch(1, 1)
+
+        # Same size as the Global File Filter's Clear button; its colors are
+        # its own (Settings -> File List View -> Duplicate Finder Misc Colors
+        # -> Extra copies keep), the "active" ones while the field holds text.
+        self.prefer_clear_button = QPushButton("Clear")
+        self.prefer_clear_button.setFixedSize(*self._refresh_button_size())
+        self.prefer_clear_button.setToolTip("Clear the Prefer names text.")
+        self.prefer_clear_button.clicked.connect(lambda checked=False: self.prefer_names_entry.clear())
+        grid.addWidget(self.prefer_clear_button, 1, 0, Qt.AlignLeft | Qt.AlignVCenter)
+        self.prefer_names_entry.textChanged.connect(lambda *_: self._update_prefer_clear_style())
+        self._update_prefer_clear_style()
+
+        self.prefer_invert_cb = QCheckBox("Invert")
+        self.prefer_invert_cb.setToolTip("Prefer the copies whose names match none of the terms.")
+        self.prefer_ignore_case_cb = QCheckBox("Ignore case")
+        self.prefer_ignore_case_cb.setChecked(True)
+        self.prefer_ignore_case_cb.setToolTip(
+            "On: 'Photo' also finds photo, PHOTO ...; off: capitalisation must match.")
+        options = QHBoxLayout()
+        options.setContentsMargins(0, 0, 0, 0)
+        options.addWidget(self.prefer_invert_cb)
+        options.addSpacing(12)
+        options.addWidget(self.prefer_ignore_case_cb)
+        options.addStretch(1)
+        # The drop-down gives way first when the group is narrow.
+        keep_label = QLabel("Keep:")
+        self.extra_copies_keep_copy = self._mirror_combo(self.extra_copies_keep_combo)
+        self.extra_copies_keep_copy.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        self.extra_copies_keep_copy.setMinimumContentsLength(7)
+        self._update_keep_size_items()
+        options.addWidget(keep_label)
+        options.addWidget(self.extra_copies_keep_copy)
+        grid.addLayout(options, 1, 1)
+        return group
+
+    def _update_prefer_clear_style(self):
+        """Colors of the Prefer names Clear button: normal while the entry is
+        empty, the "active" pair while it holds text."""
+        button = getattr(self, "prefer_clear_button", None)
+        entry = getattr(self, "prefer_names_entry", None)
+        if button is None or entry is None:
+            return
+        try:
+            key = "prefer_clear_active" if entry.text().strip() else "prefer_clear"
+            button.setStyleSheet(_bevel_button_stylesheet(*self._main_button_color_for(key)))
+        except RuntimeError:
+            pass  # replaced by a UI rebuild
+
+    def _prefer_add_type(self, _index):
+        """A File Filter List entry picked in the Prefer names drop-down:
+        appended to the entry, like the Global File Filter's drop-down."""
+        combo = self.prefer_names_dropdown
+        selected = combo.currentText()
+        if not selected:
+            return
+        current = self.prefer_names_entry.text().strip()
+        self.prefer_names_entry.setText(f"{current} {FILTER_SEPARATOR} {selected}" if current else selected)
+        combo.blockSignals(True)
+        combo.setCurrentIndex(0)
+        combo.blockSignals(False)
 
     def _fill_quick_options(self):
         """Duplicate Finder mode's Quick Options: one column -- Recursive
@@ -385,6 +443,24 @@ class ComparisonCopyMixin:
             return
         self._fill_quick_options()
         layout = holder.layout()
-        # Stretch 1: takes all the width left of Quick Options.
-        layout.addWidget(self._build_comparison_options_copy(), 1)
+        # Stretch 1: takes all the width left of Quick Options. The column is
+        # the excerpt above and, at the bottom (level with the Global File
+        # Filter), the "Extra copies keep" group.
+        column = QWidget()
+        column_layout = QVBoxLayout(column)
+        column_layout.setContentsMargins(0, 0, 0, 0)
+        column_layout.setSpacing(_PANE_GAP)
+        # The cell reaches under the Both Panes group (CenterSplitLayout.
+        # extra_width), like the left one the Global File Filter sits in. The
+        # "Extra copies keep" group uses all of it; the excerpt above it
+        # starts where the cell would end without it.
+        row_layout = getattr(self, "_cluster_row_layout", None)
+        extra = row_layout.extra_width() if row_layout is not None and row_layout.extend_right else 0
+        upper = QHBoxLayout()
+        upper.setContentsMargins(0, 0, 0, 0)
+        upper.addSpacing(extra)
+        upper.addWidget(self._build_comparison_options_copy(), 1)
+        column_layout.addLayout(upper, 1)
+        column_layout.addWidget(self._build_extra_copies_keep_group())
+        layout.addWidget(column, 1)
         layout.addWidget(self.global_options_group)

@@ -326,7 +326,7 @@ class TimelineOpsMixin:
         Filter list, in list order (the entries the Main tab's drop-down
         shows). Returns (records, CategoryAxis). Each record is a copy of
         a visible node tagged with the index of an entry its name matches
-        (same matching as the filter: wildcards, "Ignore UPPER / lowercase"),
+        (same matching as the filter: wildcards, "Ignore case"),
         so a name matching several entries is counted in each of their
         bins; a name matching none is not plotted."""
         terms = list(getattr(self, "_file_filter_types", []))

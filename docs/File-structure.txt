@@ -283,7 +283,7 @@ name_filter_ops.py
 ----------------------
 NameFilterMixin: the Global File Filter's matching rules in one place. The
 filter text is a list of terms separated by "/"; a name passes when any term
-matches (Invert flips that, "Ignore UPPER / lowercase" makes it
+matches (Invert flips that, "Ignore case" makes it
 case-insensitive). A plain term matches anywhere in the name; a term with
 * or ? must match the whole name (*.txt). A folder row stays listed if its own name passes or
 something inside it does -- the whole tree with Recursive Folder Selections

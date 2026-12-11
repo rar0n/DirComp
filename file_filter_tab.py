@@ -215,15 +215,17 @@ class FileFilterTabMixin:
         self._set_settings_status("File Filter settings reset to defaults.")
 
     def _refresh_file_type_dropdown(self):
-        """Reload the Main tab's drop-down from the committed list, with
-        its signals blocked (it would otherwise add the entry at index 0
-        to the filter text)."""
-        combo = getattr(self, "file_type_dropdown", None)
-        if combo is None:
-            return
-        combo.blockSignals(True)
-        combo.clear()
-        combo.addItem("")
-        combo.addItems(self._file_filter_types)
-        combo.setCurrentIndex(0)
-        combo.blockSignals(False)
+        """Reload the Main tab's drop-downs (the Global File Filter's and, in
+        Duplicate Finder mode, "Prefer names'") from the committed list, with
+        their signals blocked (they would otherwise add the entry at index 0
+        to the text)."""
+        for name in ("file_type_dropdown", "prefer_names_dropdown"):
+            combo = getattr(self, name, None)
+            if combo is None:
+                continue
+            combo.blockSignals(True)
+            combo.clear()
+            combo.addItem("")
+            combo.addItems(self._file_filter_types)
+            combo.setCurrentIndex(0)
+            combo.blockSignals(False)

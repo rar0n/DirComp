@@ -317,7 +317,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             self._ignore_applied = (False, False)
             # Settings tab -> Global Options -> "Scan expanded folders" and
             # "Hash only same-size files" (see DuplicateFinderMixin).
-            self._dup_survivor = 0  # Extra copies keep: 0 shortest path, 1 oldest, 2 newest, 3 first
+            self._dup_survivor = 0  # Extra copies keep: 0 shortest path, 1 oldest, 2 newest, 3 first, 4 largest, 5 smallest
             self._scan_expanded = True
             self._hash_same_size = True
             # Settings tab -> Options -> "Cache hashed folders" (see
@@ -499,7 +499,10 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         # Comparison Options excerpt exists only in single-pane mode): drop
         # the references to the previous build's, now deleted, widgets so
         # _apply_group_borders never touches a dead one.
-        for stale in ("comparison_copy_group", "filter_frame_group", "global_options_group", "both_panes_group"):
+        for stale in ("comparison_copy_group", "filter_frame_group", "global_options_group", "both_panes_group",
+                      "prefer_names_dropdown", "prefer_names_entry", "prefer_invert_cb",
+                      "prefer_ignore_case_cb", "prefer_clear_button", "extra_copies_keep_copy",
+                      "extra_copies_keep_group"):
             setattr(self, stale, None)
         self.tabs = QTabWidget()
         self.setCentralWidget(self.tabs)
@@ -553,7 +556,10 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         Settings tab connects to Main-tab widgets is wired to the new ones
         again (SettingsTabMixin._wire_to_main_tab)."""
         old_main = self._main_tab_content
-        for stale in ("comparison_copy_group", "filter_frame_group", "global_options_group", "both_panes_group"):
+        for stale in ("comparison_copy_group", "filter_frame_group", "global_options_group", "both_panes_group",
+                      "prefer_names_dropdown", "prefer_names_entry", "prefer_invert_cb",
+                      "prefer_ignore_case_cb", "prefer_clear_button", "extra_copies_keep_copy",
+                      "extra_copies_keep_group"):
             setattr(self, stale, None)
         page = old_main.parentWidget()
         page.setUpdatesEnabled(False)
@@ -773,7 +779,9 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         # group -- with two panes only when the right one is mirrored (its
         # buttons are anchored to the right edge); with one pane (Duplicate
         # Finder) the left cluster may always.
-        layout.extend_right = self._dual_pane_enabled and bool(self._symmetrical_buttons)
+        # In Duplicate Finder mode the right cell reaches under the center too: the
+        # "Extra copies keep" group there is as wide as the Global File Filter.
+        layout.extend_right = (not self._dual_pane_enabled) or bool(self._symmetrical_buttons)
         if self._dual_pane_enabled:
             layout.addWidget(self.left.cluster_container)
             layout.addWidget(self._build_both_panes_group())
@@ -921,6 +929,12 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             "filter_text": self.file_filter_entry.text() if hasattr(self, "file_filter_entry") else "",
             "invert_filter": self.invert_filter_cb.isChecked() if hasattr(self, "invert_filter_cb") else False,
             "ignore_case_filter": self.ignore_case_filter_cb.isChecked() if hasattr(self, "ignore_case_filter_cb") else True,
+            # "Prefer names" (Duplicate Finder mode's excerpt): not saved in the
+            # settings file, but kept across a rebuild of the window.
+            "prefer_text": self.prefer_names_entry.text() if getattr(self, "prefer_names_entry", None) else "",
+            "prefer_invert": self.prefer_invert_cb.isChecked() if getattr(self, "prefer_invert_cb", None) else False,
+            "prefer_ignore_case": (self.prefer_ignore_case_cb.isChecked()
+                                   if getattr(self, "prefer_ignore_case_cb", None) else True),
             "synchronize_views": self.synchronize_views_cb.isChecked() if hasattr(self, "synchronize_views_cb") else False,
             "recursive_folder_contents": self.recursive_folder_contents_cb.isChecked() if hasattr(self, "recursive_folder_contents_cb") else True,
             "expand_matching": self.expand_matching_cb.isChecked() if hasattr(self, "expand_matching_cb") else True,
@@ -1002,6 +1016,11 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         self.ignore_case_filter_cb.blockSignals(True)
         self.ignore_case_filter_cb.setChecked(state.get("ignore_case_filter", True))
         self.ignore_case_filter_cb.blockSignals(False)
+
+        if getattr(self, "prefer_names_entry", None) is not None:
+            self.prefer_names_entry.setText(state.get("prefer_text", ""))
+            self.prefer_invert_cb.setChecked(state.get("prefer_invert", False))
+            self.prefer_ignore_case_cb.setChecked(state.get("prefer_ignore_case", True))
 
         self.synchronize_views_cb.setChecked(state["synchronize_views"])
 
@@ -1301,6 +1320,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             getattr(self, "filter_frame_group", None),
             getattr(self, "global_options_group", None),
             getattr(self, "comparison_copy_group", None),
+            getattr(self, "extra_copies_keep_group", None),
         ]
         for pane in (self.left, self.right):
             for attr in ("select_group", "file_op_group", "clipboard_group"):
@@ -1455,6 +1475,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         button = getattr(self, "apply_filter_button", None)
         if button is not None:
             button.setStyleSheet(_bevel_button_stylesheet(*self._main_button_color_for("filter_apply")))
+        self._update_prefer_clear_style()  # Duplicate Finder mode's Prefer names Clear
         # The File Filter's Clear, Unhide both, Show all and both Hide selected buttons:
         # their colors depend on whether anything is filtered/hidden.
         self._update_hide_controls()
@@ -1856,7 +1877,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         invert_apply_row.addWidget(self.invert_filter_cb)
         # On by default, and a plain per-session choice like Invert: not
         # saved in the settings file. Not touched by Clear either.
-        self.ignore_case_filter_cb = QCheckBox("Ignore UPPER / lowercase")
+        self.ignore_case_filter_cb = QCheckBox("Ignore case")
         self.ignore_case_filter_cb.setChecked(True)
         self.ignore_case_filter_cb.setToolTip(
             "On: 'Photo' also finds photo, PHOTO ...; off: capitalisation must match.")

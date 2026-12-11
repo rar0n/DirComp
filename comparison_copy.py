@@ -217,14 +217,16 @@ class ComparisonCopyMixin:
         grid.addWidget(self.prefer_names_entry, 0, 1)
         grid.setColumnStretch(1, 1)
 
-        # Same size and colors as the Global File Filter's Clear button.
+        # Same size as the Global File Filter's Clear button; its colors are
+        # its own (Settings -> File List View -> Duplicate Finder Misc Colors
+        # -> Extra copies keep), the "active" ones while the field holds text.
         self.prefer_clear_button = QPushButton("Clear")
         self.prefer_clear_button.setFixedSize(*self._refresh_button_size())
-        self.prefer_clear_button.setStyleSheet(
-            _bevel_button_stylesheet(*self._main_button_color_for("filter_clear")))
         self.prefer_clear_button.setToolTip("Clear the Prefer names text.")
         self.prefer_clear_button.clicked.connect(lambda checked=False: self.prefer_names_entry.clear())
         grid.addWidget(self.prefer_clear_button, 1, 0, Qt.AlignLeft | Qt.AlignVCenter)
+        self.prefer_names_entry.textChanged.connect(lambda *_: self._update_prefer_clear_style())
+        self._update_prefer_clear_style()
 
         self.prefer_invert_cb = QCheckBox("Invert")
         self.prefer_invert_cb.setToolTip("Prefer the copies whose names match none of the terms.")
@@ -248,6 +250,19 @@ class ComparisonCopyMixin:
         options.addWidget(self.extra_copies_keep_copy)
         grid.addLayout(options, 1, 1)
         return group
+
+    def _update_prefer_clear_style(self):
+        """Colors of the Prefer names Clear button: normal while the entry is
+        empty, the "active" pair while it holds text."""
+        button = getattr(self, "prefer_clear_button", None)
+        entry = getattr(self, "prefer_names_entry", None)
+        if button is None or entry is None:
+            return
+        try:
+            key = "prefer_clear_active" if entry.text().strip() else "prefer_clear"
+            button.setStyleSheet(_bevel_button_stylesheet(*self._main_button_color_for(key)))
+        except RuntimeError:
+            pass  # replaced by a UI rebuild
 
     def _prefer_add_type(self, _index):
         """A File Filter List entry picked in the Prefer names drop-down:

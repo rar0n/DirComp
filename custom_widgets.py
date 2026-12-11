@@ -200,6 +200,8 @@ _DEFAULT_MAIN_BUTTON_COLORS = {
     "filter_clear_active": ["#E68C14", "black"],
     "unhide_all_active": ["#E68C14", "black"],
     "show_all_active": ["#E68C14", "black"],
+    # Duplicate Finder mode's "Prefer names" Clear button while it holds text.
+    "prefer_clear_active": ["#E68C14", "black"],
 }
 # kind passed to _make_icon for whichever of the above (or "rename",
 # which has none) also draws an icon -- so a color change updates the
@@ -217,7 +219,7 @@ _THEME_DEFAULT_MAIN_BUTTON_KEYS = (
     "rename", "copy_across", "move_across", "refresh",
     "up", "select_dir", "clear_view", "expand_all", "collapse_all", "hash", "pane_refresh", "save_snapshot",
     "mode_unpressed", "swap_pane", "sync", "dup_list_unpressed",
-    "filter_clear", "filter_apply", "unhide_all", "show_all",
+    "filter_clear", "filter_apply", "unhide_all", "show_all", "prefer_clear",
 )
 
 # Statistics View buttons (self._stats_button_colors, Settings tab ->

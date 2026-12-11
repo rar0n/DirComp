@@ -1475,12 +1475,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         button = getattr(self, "apply_filter_button", None)
         if button is not None:
             button.setStyleSheet(_bevel_button_stylesheet(*self._main_button_color_for("filter_apply")))
-        button = getattr(self, "prefer_clear_button", None)  # Duplicate Finder mode's Prefer names
-        if button is not None:
-            try:
-                button.setStyleSheet(_bevel_button_stylesheet(*self._main_button_color_for("filter_clear")))
-            except RuntimeError:
-                pass  # replaced by a UI rebuild
+        self._update_prefer_clear_style()  # Duplicate Finder mode's Prefer names Clear
         # The File Filter's Clear, Unhide both, Show all and both Hide selected buttons:
         # their colors depend on whether anything is filtered/hidden.
         self._update_hide_controls()

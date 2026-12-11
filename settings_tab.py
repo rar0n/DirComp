@@ -1922,16 +1922,30 @@ class SettingsTabMixin:
         ])
         flv_buttons_block = self._l2_block("Button Colors", flv_buttons_group, "third")
 
-        # "Duplicate Finder Misc Colors" (Level 2): the summary colors and
-        # the In folders / In file sets buttons as two equally wide Level 3 tables
-        # (a third each, stacked in this 1/3-wide block). Flat and
-        # zero-margin: it only holds the two framed blocks.
+        # ---- "Extra copies keep" (Level 3, last): the Clear button of the
+        # Main tab's "Prefer names" field, normal and while the field holds
+        # text -- like the Global File Filter's Clear (Misc Buttons). ----
+        dup_keep_group = self._main_button_color_table([
+            ("prefer_clear", "Clear"),
+            ("prefer_clear_active", "Clear (active)"),
+        ], tooltips={
+            "prefer_clear": "The Clear button of the \"Prefer names\" field (Duplicate Finder mode). "
+                            "Uses the theme's default button colors until you pick one.",
+            "prefer_clear_active": "The same button while the \"Prefer names\" field holds text.",
+        })
+        dup_keep_block = self._settings_subsubsection("Extra copies keep", dup_keep_group)
+        self._l2_blocks.append((dup_keep_block, dup_keep_group, "third"))
+
+        # "Duplicate Finder Misc Colors" (Level 2): the summary colors, the
+        # In folders / In file sets buttons and the Extra copies keep button
+        # as equally wide Level 3 tables (a third each, stacked in this
+        # 1/3-wide block). Flat and zero-margin: it only holds the framed blocks.
         dup_misc_group = QGroupBox("")
         dup_misc_group.setFlat(True)
         dup_misc_outer = QVBoxLayout(dup_misc_group)
         dup_misc_outer.setContentsMargins(0, 0, 0, 0)
         dup_misc_outer.addLayout(self._settings_subsection_flow(
-            dup_summary_block, dup_buttons_block, reorder=False,
+            dup_summary_block, dup_buttons_block, dup_keep_block, reorder=False,
         ))
         dup_misc_block = self._l2_block("Duplicate Finder Misc Colors", dup_misc_group, "third")
 

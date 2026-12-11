@@ -295,7 +295,11 @@ class ContextMenuMixin:
         menu.addSeparator()
 
         # The Select group's Select All, for this pane.
-        add(menu, "Select all", lambda: self.select_all(pane), bool(pane.entry.text()))
+        # (Duplicate Finder's right pane has no folder of its own: it
+        # lists the left pane's duplicates, so a snapshot counts.)
+        can_select_all = bool(pane.entry.text()) or (
+            self._duplicate_mode_active() and pane is self.right and pane.snapshot_root is not None)
+        add(menu, "Select all", lambda: self.select_all(pane), can_select_all)
         add(menu, "Copy", lambda: self.copy_to_clipboard(pane), has_sel)
         # Copy Metadata: the right-clicked item's name, size and dates (as
         # listed in the file list), and a file's stored hash / fingerprint,

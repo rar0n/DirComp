@@ -1347,10 +1347,29 @@ class SelectionMixin:
         see _run_select). Items the other pane holds with no counterpart
         here are therefore left unselected, the same as if everything
         here had been selected by hand."""
-        count = self._run_select(
-            pane, self._collect_all_paths, lambda item: True,
-            select_subtree=True, require_other_root=False, select=True,
-        )
+        if (self._duplicate_mode_active() and pane is self.right
+                and self._recursive_folder_contents_enabled()):
+            # Duplicate Finder's right pane lists the left pane's duplicates
+            # and has no folder of its own (empty entry), so there's nothing
+            # on disk to search -- everything is in its snapshot.
+            root = pane.snapshot_root
+            top = [os.path.normpath(c["full_path"]) for c in (root or {}).get("children", {}).values()]
+            count = 0
+            if top:
+                progress = self._start_select_progress(pane)
+                try:
+                    count = self._select_paths_in_tree(
+                        pane.tree, top, additive=True,
+                        auto_expand=self._expand_folders_matching_selection_enabled(),
+                        select_subtree=True, select=True, progress=progress,
+                    )
+                finally:
+                    self._finish_select_progress(pane, result_count=count)
+        else:
+            count = self._run_select(
+                pane, self._collect_all_paths, lambda item: True,
+                select_subtree=True, require_other_root=False, select=True,
+            )
         if count:
             self._reset_mirrored_pane_toggle_buttons(pane)
             # Same "go look at what just got selected" touch as the

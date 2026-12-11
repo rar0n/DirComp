@@ -1157,16 +1157,27 @@ class TransferMixin:
         if errors:
             QMessageBox.warning(self, "Transfer completed with errors", "\n".join(errors))
 
-    def paste_from_clipboard(self, pane: DirectoryPane, target_dir: "str | None" = None):
+    def paste_from_clipboard(self, pane: DirectoryPane, target_dir: "str | list | None" = None,
+                             keep_path: bool = True):
         if self._snapshot_blocks(pane, what="Paste"):
             return
-        # target_dir: where to paste (the right-click menu passes the
-        # clicked folder / the clicked file's parent); None = the pane's
-        # own root folder, as the Clipboard group's Paste button does.
-        base_dir = target_dir or pane.entry.text()
-        if not base_dir or not os.path.isdir(base_dir):
-            QMessageBox.warning(self, "Paste", "Select a valid directory first.")
-            return
+        # target_dir: where to paste -- one folder, or a list of them (the
+        # right-click menu passes the folders its paste rule works out; with
+        # more than one, the person is asked to confirm first); None = the
+        # pane's own root folder, as the Clipboard group's Paste button does.
+        # keep_path: each item lands at the same place relative to the folder
+        # it was copied from (what the Clipboard group's Paste does); off,
+        # every item goes directly into the target, as in a file explorer.
+        if isinstance(target_dir, (list, tuple)):
+            targets = list(dict.fromkeys(target_dir))
+        else:
+            targets = [target_dir or pane.entry.text()]
+        targets = targets or [pane.entry.text()]
+        for base_dir in targets:
+            if not base_dir or not os.path.isdir(base_dir):
+                QMessageBox.warning(self, "Paste", "Select a valid directory first.")
+                return
+        base_dir = targets[0]
 
         clipboard = QApplication.clipboard()
         mime = clipboard.mimeData()
@@ -1187,8 +1198,20 @@ class TransferMixin:
             QMessageBox.warning(self, "Paste", "Clipboard has no files to paste.")
             return
 
-        rel_root = self._safe_rel_root(paths, self._clipboard_source_base_dir)
-        self._paste_paths(pane, paths, base_dir, cut, rel_root, from_clipboard=True)
+        if len(targets) > 1:
+            if cut:
+                QMessageBox.warning(self, "Paste", "Cut items can only be pasted into one location.")
+                return
+            answer = QMessageBox.question(
+                self, "Paste",
+                f"{len(targets)} locations are selected.\n\nPaste into all of them?",
+                QMessageBox.Yes | QMessageBox.No, QMessageBox.No,
+            )
+            if answer != QMessageBox.Yes:
+                return
+
+        rel_root = self._safe_rel_root(paths, self._clipboard_source_base_dir) if keep_path else None
+        self._paste_paths(pane, paths, base_dir, cut, rel_root, from_clipboard=True, extra_dirs=targets[1:])
 
     def _on_paths_dropped(self, pane: DirectoryPane, paths, target_dir: str, move: bool, source_tree):
         """Items dragged from one of the file lists and dropped (with Ctrl =
@@ -1213,18 +1236,27 @@ class TransferMixin:
         QTimer.singleShot(0, run)
 
     def _paste_paths(self, pane: DirectoryPane, paths, base_dir: str, cut: bool, rel_root,
-                     from_clipboard: bool = False, source_pane: "DirectoryPane | None" = None):
+                     from_clipboard: bool = False, source_pane: "DirectoryPane | None" = None,
+                     extra_dirs=()):
         """Copies (or, `cut`, moves) `paths` into `base_dir` and selects the
         results in `pane` -- the second half of Paste, also used for drops.
         `from_clipboard` clears the clipboard/cut marks after a move; a drop
         passes `source_pane` instead, whose selection is put back after a
-        copy (when it is another pane)."""
-        rel_root = self._safe_rel_root(paths, self._clipboard_source_base_dir)
+        copy (when it is another pane). `extra_dirs`: further folders to copy
+        into as well (never with a move)."""
+        if not from_clipboard:
+            rel_root = self._safe_rel_root(paths, self._clipboard_source_base_dir)
 
         progress = self._start_transfer_progress(label="Enumerating...", pane=pane)
         errors, dest_paths = [], []
         try:
-            errors, dest_paths = self._transfer_paths(paths, base_dir, move=cut, rel_root=rel_root, progress=progress)
+            for dest_dir in (base_dir, *extra_dirs):
+                part_errors, part_paths = self._transfer_paths(
+                    paths, dest_dir, move=cut, rel_root=rel_root, progress=progress)
+                errors += part_errors
+                dest_paths += part_paths
+                if progress.cancelled:
+                    break
 
             if cut and from_clipboard:
                 QApplication.clipboard().clear()

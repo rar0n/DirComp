@@ -501,7 +501,8 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         # _apply_group_borders never touches a dead one.
         for stale in ("comparison_copy_group", "filter_frame_group", "global_options_group", "both_panes_group",
                       "prefer_names_dropdown", "prefer_names_entry", "prefer_invert_cb",
-                      "prefer_ignore_case_cb", "extra_copies_keep_copy"):
+                      "prefer_ignore_case_cb", "prefer_clear_button", "extra_copies_keep_copy",
+                      "extra_copies_keep_group"):
             setattr(self, stale, None)
         self.tabs = QTabWidget()
         self.setCentralWidget(self.tabs)
@@ -557,7 +558,8 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         old_main = self._main_tab_content
         for stale in ("comparison_copy_group", "filter_frame_group", "global_options_group", "both_panes_group",
                       "prefer_names_dropdown", "prefer_names_entry", "prefer_invert_cb",
-                      "prefer_ignore_case_cb", "extra_copies_keep_copy"):
+                      "prefer_ignore_case_cb", "prefer_clear_button", "extra_copies_keep_copy",
+                      "extra_copies_keep_group"):
             setattr(self, stale, None)
         page = old_main.parentWidget()
         page.setUpdatesEnabled(False)
@@ -1316,6 +1318,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             getattr(self, "filter_frame_group", None),
             getattr(self, "global_options_group", None),
             getattr(self, "comparison_copy_group", None),
+            getattr(self, "extra_copies_keep_group", None),
         ]
         for pane in (self.left, self.right):
             for attr in ("select_group", "file_op_group", "clipboard_group"):
@@ -1470,6 +1473,12 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         button = getattr(self, "apply_filter_button", None)
         if button is not None:
             button.setStyleSheet(_bevel_button_stylesheet(*self._main_button_color_for("filter_apply")))
+        button = getattr(self, "prefer_clear_button", None)  # Duplicate Finder mode's Prefer names
+        if button is not None:
+            try:
+                button.setStyleSheet(_bevel_button_stylesheet(*self._main_button_color_for("filter_clear")))
+            except RuntimeError:
+                pass  # replaced by a UI rebuild
         # The File Filter's Clear, Unhide both, Show all and both Hide selected buttons:
         # their colors depend on whether anything is filtered/hidden.
         self._update_hide_controls()

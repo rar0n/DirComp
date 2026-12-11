@@ -317,7 +317,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             self._ignore_applied = (False, False)
             # Settings tab -> Global Options -> "Scan expanded folders" and
             # "Hash only same-size files" (see DuplicateFinderMixin).
-            self._dup_survivor = 0  # Extra copies keep: 0 shortest path, 1 oldest, 2 newest, 3 first
+            self._dup_survivor = 0  # Extra copies keep: 0 shortest path, 1 oldest, 2 newest, 3 first, 4 largest, 5 smallest
             self._scan_expanded = True
             self._hash_same_size = True
             # Settings tab -> Options -> "Cache hashed folders" (see
@@ -499,7 +499,9 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         # Comparison Options excerpt exists only in single-pane mode): drop
         # the references to the previous build's, now deleted, widgets so
         # _apply_group_borders never touches a dead one.
-        for stale in ("comparison_copy_group", "filter_frame_group", "global_options_group", "both_panes_group"):
+        for stale in ("comparison_copy_group", "filter_frame_group", "global_options_group", "both_panes_group",
+                      "prefer_names_dropdown", "prefer_names_entry", "prefer_invert_cb",
+                      "prefer_ignore_case_cb", "extra_copies_keep_copy"):
             setattr(self, stale, None)
         self.tabs = QTabWidget()
         self.setCentralWidget(self.tabs)
@@ -553,7 +555,9 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         Settings tab connects to Main-tab widgets is wired to the new ones
         again (SettingsTabMixin._wire_to_main_tab)."""
         old_main = self._main_tab_content
-        for stale in ("comparison_copy_group", "filter_frame_group", "global_options_group", "both_panes_group"):
+        for stale in ("comparison_copy_group", "filter_frame_group", "global_options_group", "both_panes_group",
+                      "prefer_names_dropdown", "prefer_names_entry", "prefer_invert_cb",
+                      "prefer_ignore_case_cb", "extra_copies_keep_copy"):
             setattr(self, stale, None)
         page = old_main.parentWidget()
         page.setUpdatesEnabled(False)
@@ -921,6 +925,12 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             "filter_text": self.file_filter_entry.text() if hasattr(self, "file_filter_entry") else "",
             "invert_filter": self.invert_filter_cb.isChecked() if hasattr(self, "invert_filter_cb") else False,
             "ignore_case_filter": self.ignore_case_filter_cb.isChecked() if hasattr(self, "ignore_case_filter_cb") else True,
+            # "Prefer names" (Duplicate Finder mode's excerpt): not saved in the
+            # settings file, but kept across a rebuild of the window.
+            "prefer_text": self.prefer_names_entry.text() if getattr(self, "prefer_names_entry", None) else "",
+            "prefer_invert": self.prefer_invert_cb.isChecked() if getattr(self, "prefer_invert_cb", None) else False,
+            "prefer_ignore_case": (self.prefer_ignore_case_cb.isChecked()
+                                   if getattr(self, "prefer_ignore_case_cb", None) else True),
             "synchronize_views": self.synchronize_views_cb.isChecked() if hasattr(self, "synchronize_views_cb") else False,
             "recursive_folder_contents": self.recursive_folder_contents_cb.isChecked() if hasattr(self, "recursive_folder_contents_cb") else True,
             "expand_matching": self.expand_matching_cb.isChecked() if hasattr(self, "expand_matching_cb") else True,
@@ -1002,6 +1012,11 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         self.ignore_case_filter_cb.blockSignals(True)
         self.ignore_case_filter_cb.setChecked(state.get("ignore_case_filter", True))
         self.ignore_case_filter_cb.blockSignals(False)
+
+        if getattr(self, "prefer_names_entry", None) is not None:
+            self.prefer_names_entry.setText(state.get("prefer_text", ""))
+            self.prefer_invert_cb.setChecked(state.get("prefer_invert", False))
+            self.prefer_ignore_case_cb.setChecked(state.get("prefer_ignore_case", True))
 
         self.synchronize_views_cb.setChecked(state["synchronize_views"])
 

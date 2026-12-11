@@ -32,7 +32,7 @@ from PySide6.QtWidgets import (
     QButtonGroup, QCheckBox, QComboBox, QDoubleSpinBox, QLineEdit, QMessageBox, QSpinBox,
 )
 
-from constants import CMP_FINGERPRINT, CMP_HASH, CMP_NAME_SIZE_DATE
+from constants import CMP_FINGERPRINT, CMP_HASH, CMP_NAME, CMP_NAME_SIZE_DATE
 from theme_ops import _THEMES, _THEME_DEFAULTS
 
 _SETTINGS_FILENAME = "dircomp_settings.json"
@@ -676,6 +676,29 @@ class SettingsMixin:
                             (self.fingerprint_end_spin, self.fingerprint_end_label)):
             spin.setEnabled(ctype == CMP_FINGERPRINT)
             label.setEnabled(ctype == CMP_FINGERPRINT)
+        self._update_keep_size_items()
+
+    def _update_keep_size_items(self):
+        """"Extra copies keep" -> Largest / Smallest only tell copies apart
+        when their sizes can differ: Name, or Fingerprint without "Hash only
+        same-size files". Every other type needs equal sizes (or equal
+        contents), so the two entries are greyed out -- on the Settings tab's
+        combo and on its Duplicate Finder copy."""
+        ctype = self.comparison_type_combo.currentData()
+        sizes_differ = ctype == CMP_NAME or (
+            ctype == CMP_FINGERPRINT and not self.hash_same_size_cb.isChecked())
+        for combo in (getattr(self, "extra_copies_keep_combo", None),
+                      getattr(self, "extra_copies_keep_copy", None)):
+            if combo is None:
+                continue
+            try:
+                model = combo.model()
+                for index in (4, 5):
+                    item = model.item(index) if index < combo.count() else None
+                    if item is not None:
+                        item.setEnabled(sizes_differ)
+            except RuntimeError:
+                pass  # the copy is gone (UI rebuilt)
 
     def _on_name_match_option_toggled(self, other_cb, checked):
         """"Ignore file extensions" and "Only first part of file name" are

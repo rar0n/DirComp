@@ -757,7 +757,7 @@ class SettingsTabMixin:
         keep_row.addWidget(QLabel("Extra copies keep:"))
         self.extra_copies_keep_combo = QComboBox()
         self.extra_copies_keep_combo.addItems(
-            ["Shortest path", "Oldest", "Newest", "First in tree order"])
+            ["Shortest path", "Oldest", "Newest", "First in tree order", "Largest", "Smallest"])
         self.extra_copies_keep_combo.setCurrentIndex(self._dup_survivor)
         self.extra_copies_keep_combo.setToolTip(
             "Duplicate Finder mode: the \"Extra copies\" button selects every "
@@ -766,12 +766,20 @@ class SettingsTabMixin:
             "Shortest path: the copy with the shortest full path (the first "
             "of them in tree order on a tie).\n"
             "Oldest / Newest: the copy with the oldest / newest modified date.\n"
-            "First in tree order: the copy listed first in the file list."
+            "First in tree order: the copy listed first in the file list.\n"
+            "Largest / Smallest: the copy with the largest / smallest file size "
+            "(the shortest path among equally large ones). Only for comparison types "
+            "that do not already require equal sizes -- Name, or Fingerprint with "
+            "\"Hash only same-size files\" off; greyed out otherwise.\n"
+            "On the Main tab (Duplicate Finder mode) \"Prefer names\" is applied "
+            "first: only copies whose name matches it compete for being kept."
         )
         keep_row.addWidget(self.extra_copies_keep_combo)
         keep_row.addStretch(1)
         comparison_grid.addLayout(keep_row, 20, 0, 1, 7)
         self.extra_copies_keep_combo.currentIndexChanged.connect(self._on_dup_survivor_changed)
+        # Largest / Smallest depend on whether the sizes of a group can differ.
+        self.hash_same_size_cb.toggled.connect(lambda *_: self._update_keep_size_items())
 
         self._update_comparison_controls_enabled()
         self._cmp_applied_key = self._comparison_key()

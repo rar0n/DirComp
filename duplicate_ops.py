@@ -39,7 +39,8 @@ import os
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import QApplication
 
-from constants import DUP_SUMMARY_TYPES, IS_DIR_ROLE, PATH_ROLE, TAG_COLORS
+from constants import DUP_SUMMARY_TYPES, FILTER_SEPARATOR, IS_DIR_ROLE, PATH_ROLE, TAG_COLORS
+from name_filter_ops import _compile_term
 
 
 class DuplicateFinderMixin:
@@ -241,9 +242,41 @@ class DuplicateFinderMixin:
         """"Extra copies keep:" changed."""
         self._dup_survivor = self.extra_copies_keep_combo.currentIndex()
 
+    def _dup_prefer_matcher(self):
+        """The "Prefer names" entry (Duplicate Finder mode's Comparison
+        Options excerpt) as a predicate on a file name, or None while the
+        entry is empty. Same rules as the Global File Filter: terms
+        separated by FILTER_SEPARATOR, a name matching any of them passes,
+        wildcards, Invert, Ignore case. Compiled once per set of settings."""
+        entry = getattr(self, "prefer_names_entry", None)
+        try:
+            text = entry.text() if entry is not None else ""
+            invert = self.prefer_invert_cb.isChecked()
+            ignore_case = self.prefer_ignore_case_cb.isChecked()
+        except (AttributeError, RuntimeError):
+            return None  # not in Duplicate Finder mode (or the UI was rebuilt)
+        terms = tuple(t.strip() for t in text.split(FILTER_SEPARATOR) if t.strip())
+        if not terms:
+            return None
+        key = (terms, invert, ignore_case)
+        cached = getattr(self, "_dup_prefer_cache", None)
+        if cached is None or cached[0] != key:
+            matchers = [_compile_term(t, ignore_case) for t in terms]
+            cached = self._dup_prefer_cache = (
+                key, lambda name: any(match(name) for match in matchers) ^ invert)
+        return cached[1]
+
     def _dup_survivor_node(self, nodes):
         """The copy in a group "Extra copies" leaves alone (nodes are in tree
-        order, so ties go to the first)."""
+        order, so ties go to the first). "Prefer names" comes first: when
+        some copies' names match it, only those compete (every copy
+        competes if none does, so one is always left alone); "Extra copies
+        keep" then picks among the competitors."""
+        prefer = self._dup_prefer_matcher()
+        if prefer is not None:
+            preferred = [n for n in nodes if prefer(n["name"])]
+            if preferred:
+                nodes = preferred
         mode = getattr(self, "_dup_survivor", 0)
         if mode == 1:
             return min(nodes, key=lambda n: n["mtime"])
@@ -251,6 +284,10 @@ class DuplicateFinderMixin:
             return max(nodes, key=lambda n: n["mtime"])
         if mode == 3:
             return nodes[0]
+        if mode == 4:  # largest; equal sizes: the shortest path
+            return min(nodes, key=lambda n: (-n["size"], len(n["full_path"])))
+        if mode == 5:  # smallest; equal sizes: the shortest path
+            return min(nodes, key=lambda n: (n["size"], len(n["full_path"])))
         return min(nodes, key=lambda n: len(n["full_path"]))
 
     def _dup_select_set(self, pane, extra_only: bool) -> set:

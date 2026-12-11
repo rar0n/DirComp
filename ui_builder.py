@@ -779,7 +779,9 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         # group -- with two panes only when the right one is mirrored (its
         # buttons are anchored to the right edge); with one pane (Duplicate
         # Finder) the left cluster may always.
-        layout.extend_right = self._dual_pane_enabled and bool(self._symmetrical_buttons)
+        # In Duplicate Finder mode the right cell reaches under the center too: the
+        # "Extra copies keep" group there is as wide as the Global File Filter.
+        layout.extend_right = (not self._dual_pane_enabled) or bool(self._symmetrical_buttons)
         if self._dual_pane_enabled:
             layout.addWidget(self.left.cluster_container)
             layout.addWidget(self._build_both_panes_group())
@@ -1880,7 +1882,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         invert_apply_row.addWidget(self.invert_filter_cb)
         # On by default, and a plain per-session choice like Invert: not
         # saved in the settings file. Not touched by Clear either.
-        self.ignore_case_filter_cb = QCheckBox("Ignore UPPER / lowercase")
+        self.ignore_case_filter_cb = QCheckBox("Ignore case")
         self.ignore_case_filter_cb.setChecked(True)
         self.ignore_case_filter_cb.setToolTip(
             "On: 'Photo' also finds photo, PHOTO ...; off: capitalisation must match.")

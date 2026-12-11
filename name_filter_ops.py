@@ -3,7 +3,7 @@ NameFilterMixin: the Global File Filter's matching rules, in one place.
 
 The filter text is a list of terms separated by constants.FILTER_SEPARATOR
 ("/"). A name passes when ANY term matches it, or -- with Invert on -- when
-none does. "Ignore UPPER / lowercase" (on by default) makes the comparison
+none does. "Ignore case" (on by default) makes the comparison
 case-insensitive. Applies to file names and folder names alike.
 
 A term without wildcards matches anywhere in the name (extension included).

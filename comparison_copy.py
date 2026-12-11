@@ -435,7 +435,17 @@ class ComparisonCopyMixin:
         column_layout = QVBoxLayout(column)
         column_layout.setContentsMargins(0, 0, 0, 0)
         column_layout.setSpacing(_PANE_GAP)
-        column_layout.addWidget(self._build_comparison_options_copy(), 1)
+        # The cell reaches under the Both Panes group (CenterSplitLayout.
+        # extra_width), like the left one the Global File Filter sits in. The
+        # "Extra copies keep" group uses all of it; the excerpt above it
+        # starts where the cell would end without it.
+        row_layout = getattr(self, "_cluster_row_layout", None)
+        extra = row_layout.extra_width() if row_layout is not None and row_layout.extend_right else 0
+        upper = QHBoxLayout()
+        upper.setContentsMargins(0, 0, 0, 0)
+        upper.addSpacing(extra)
+        upper.addWidget(self._build_comparison_options_copy(), 1)
+        column_layout.addLayout(upper, 1)
         column_layout.addWidget(self._build_extra_copies_keep_group())
         layout.addWidget(column, 1)
         layout.addWidget(self.global_options_group)

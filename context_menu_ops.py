@@ -4,19 +4,23 @@ ContextMenuMixin: the File List View's right-click menu.
     Open
     Open with...            (Linux: sub-menu of installed apps; Windows: the shell's dialog)
     ------------------
+    Select all              (the Select group's Select All)
     Copy / Copy Metadata  >  name, hash, fingerprint, list data (+ hash) / Cut / Paste
-    Paste special  >  Paste Folders
+    Paste special  >  Paste with path, Paste Folders only
     Delete                  (File Op's Delete: to the trash)
     ------------------
     Properties
 
 Copy/Cut reuse TransferMixin's Clipboard-group handlers on the tree's
-current selection. Paste / Paste Folders target where the right-click
-happened: a folder pastes into itself, a file into the folder it lives
-in, empty space into the pane's root folder. With several items selected
-that can mean several locations -- Paste Folders then asks for
-confirmation and pastes into each; plain Paste is disabled in that case
-(a Cut can only land in one place).
+current selection. Paste works as in a file explorer: the items go directly
+into the folder(s) the selection points at (see _paste_targets_for_selection:
+the pane's folder when nothing is selected, else each selected folder, and
+the folder of each selected file). "Paste with path" is the Clipboard
+group's Paste (each item keeps its place relative to the folder it was
+copied from) into those folders, "Paste Folders only" recreates just the
+folders there. With several target folders Paste / Paste with path / Paste
+Folders only ask for confirmation and paste into each (a Cut can only land
+in one place, so Paste is disabled for it then).
 
 Right-clicking an unselected item selects just that item first; right-
 clicking an already-selected item keeps the whole selection.
@@ -219,19 +223,36 @@ class ContextMenuMixin:
         mime = QApplication.clipboard().mimeData()
         return bool(mime and (mime.hasUrls() or mime.hasFormat(GNOME_COPIED_FILES_MIME)))
 
+    def _clipboard_is_cut(self) -> bool:
+        mime = QApplication.clipboard().mimeData()
+        if mime is None or not mime.hasFormat(GNOME_COPIED_FILES_MIME):
+            return False
+        raw = bytes(mime.data(GNOME_COPIED_FILES_MIME)).decode("utf-8", "replace").splitlines()
+        return bool(raw) and raw[0].strip() == "cut"
+
     def _paste_targets_for_selection(self, pane: DirectoryPane, clicked_item, selected) -> list:
-        """Folders a paste should go into: each selected folder itself, each
-        selected file's parent folder (deduplicated, in selection order);
-        the pane's root when the click landed on empty space."""
+        """Folders a paste goes into, as in a file explorer: the pane's own
+        folder when nothing is selected or the click landed on empty space;
+        otherwise each selected folder, and the folder holding each selected
+        file (so something selected inside an expanded folder pastes there).
+        Selecting a folder with Recursive Folder Selections on selects all
+        of its contents too -- only the outermost selected folders count,
+        and files inside a selected folder do not add targets of their own.
+        Deduplicated, in selection order."""
         root = pane.entry.text()
-        if clicked_item is None:
+        entries = [(it.data(0, PATH_ROLE), bool(it.data(0, IS_DIR_ROLE))) for it in selected]
+        entries = [(p, is_dir) for p, is_dir in entries if p]
+        if clicked_item is None or not entries:
             return [root] if root else []
+        folders = [p for p, is_dir in entries if is_dir]
+        outermost = set(self._dedupe_nested_paths(folders))
+        covered = tuple(os.path.normpath(p) + os.sep for p in outermost)
         targets = []
-        for it in selected:
-            p = it.data(0, PATH_ROLE)
-            if not p:
-                continue
-            d = p if it.data(0, IS_DIR_ROLE) else os.path.dirname(p)
+        for p, is_dir in entries:
+            if is_dir:
+                d = p if p in outermost else None
+            else:
+                d = None if os.path.normpath(p).startswith(covered) else os.path.dirname(p)
             if d and d not in targets:
                 targets.append(d)
         return targets or ([root] if root else [])
@@ -273,6 +294,8 @@ class ContextMenuMixin:
             self._fill_open_with_menu(open_with, paths, add)
         menu.addSeparator()
 
+        # The Select group's Select All, for this pane.
+        add(menu, "Select all", lambda: self.select_all(pane), bool(pane.entry.text()))
         add(menu, "Copy", lambda: self.copy_to_clipboard(pane), has_sel)
         # Copy Metadata: the right-clicked item's name, size and dates (as
         # listed in the file list), and a file's stored hash / fingerprint,
@@ -302,10 +325,14 @@ class ContextMenuMixin:
             lambda: self._copy_flv_data(pane, True),
             bool(selected) and selected_kind in (CMP_HASH, CMP_FINGERPRINT))
         add(menu, "Cut", lambda: self.cut_to_clipboard(pane), has_sel)
-        add(menu, "Paste", lambda: self.paste_from_clipboard(pane, targets[0]),
-            can_paste and len(targets) == 1)
+        # Paste: directly into the target folder(s) (a Cut only fits one).
+        paste_ok = can_paste and bool(targets) and (len(targets) == 1 or not self._clipboard_is_cut())
+        add(menu, "Paste",
+            lambda: self.paste_from_clipboard(pane, list(targets), keep_path=False), paste_ok)
         special = menu.addMenu("Paste special")
-        add(special, "Paste Folders",
+        add(special, "Paste with path",
+            lambda: self.paste_from_clipboard(pane, list(targets), keep_path=True), paste_ok)
+        add(special, "Paste Folders only",
             lambda: self.paste_folders_from_clipboard(pane, list(targets)),
             can_paste and bool(targets))
         # Delete: the File Op group's Delete (to the trash, with its usual

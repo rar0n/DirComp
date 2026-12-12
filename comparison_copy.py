@@ -247,6 +247,22 @@ class ComparisonCopyMixin:
             row("same_size")
             row("empty")
             row("links")
+        # The narrowest arrangement also shortens the Comparison type
+        # drop-down and lets the controls sit closer to the right edge.
+        combo = w["type_combo"]
+        if stage == 4:
+            combo.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+            combo.setMinimumContentsLength(8)
+            combo.setMinimumWidth(90)
+            # (A layout never gives a combo less than its minimumSizeHint,
+            # which is wider than needed here: cap the width instead.)
+            combo.setMaximumWidth(118)
+        else:
+            combo.setSizeAdjustPolicy(QComboBox.AdjustToContents)
+            combo.setMinimumWidth(0)
+            combo.setMaximumWidth(16777215)
+        m = outer.contentsMargins()
+        outer.setContentsMargins(m.left(), m.top(), 0 if stage == 4 else _CLUSTER_GROUP_PAD, m.bottom())
         # The shortened labels only in the narrowest arrangement.
         for key, short in self._EXCERPT_SHORT_LABELS.items():
             w[key].setText(short if stage == 4 else self._excerpt_full_labels[key])

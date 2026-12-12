@@ -991,7 +991,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
 
     # Settings whose own change is what triggers a rebuild, so the freshly
     # built widget already shows the new value -- never written back.
-    _REBUILD_TRIGGER_SETTINGS = frozenset({"dual_pane", "symmetrical_buttons"})
+    _REBUILD_TRIGGER_SETTINGS = frozenset({"symmetrical_buttons"})
 
     def _rebuild_widget_values(self) -> dict:
         """name -> value of every persisted control (see _capture_ui_state)."""

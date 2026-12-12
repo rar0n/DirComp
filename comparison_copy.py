@@ -14,10 +14,10 @@ rest), and follows the original's enabled state, so greying a control on the
 Settings tab greys its copy too.
 """
 
-from PySide6.QtCore import QEvent, QObject, Qt
+from PySide6.QtCore import QEvent, QObject, QPoint, Qt, QTimer
 from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QGridLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit, QPushButton,
-    QSizePolicy, QVBoxLayout, QWidget,
+    QSizePolicy, QSpacerItem, QVBoxLayout, QWidget,
 )
 
 from constants import _CLUSTER_GROUP_PAD, _PANE_GAP, FILTER_SEPARATOR
@@ -77,6 +77,20 @@ class _HideWhenCramped(QObject):
         show = room >= need
         if self._widget.isHidden() == show:
             self._widget.setVisible(show)
+
+
+class _GeometryWatcher(QObject):
+    """Event filter calling `callback` when a watched widget moves, resizes
+    or is shown."""
+
+    def __init__(self, callback, parent=None):
+        super().__init__(parent)
+        self._callback = callback
+
+    def eventFilter(self, obj, event):
+        if event.type() in (QEvent.Move, QEvent.Resize, QEvent.Show):
+            self._callback()
+        return False
 
 
 class ComparisonCopyMixin:
@@ -452,15 +466,55 @@ class ComparisonCopyMixin:
         column_layout.setSpacing(_PANE_GAP)
         # The cell reaches under the Both Panes group (CenterSplitLayout.
         # extra_width), like the left one the Global File Filter sits in. The
-        # "Extra copies keep" group uses all of it; the excerpt above it
-        # starts where the cell would end without it.
-        row_layout = getattr(self, "_cluster_row_layout", None)
-        extra = row_layout.extra_width() if row_layout is not None and row_layout.extend_right else 0
+        # "Extra copies keep" group uses all of it. The excerpt above it
+        # starts at the mirror image of where the left pane's Clipboard group
+        # ends (see _update_cmp_copy_offset) and stays against Quick Options:
+        # the spacer before it gives way if the excerpt needs the room.
         upper = QHBoxLayout()
         upper.setContentsMargins(0, 0, 0, 0)
-        upper.addSpacing(extra)
+        self._cmp_copy_spacer = QSpacerItem(0, 0, QSizePolicy.Preferred, QSizePolicy.Minimum)
+        upper.addSpacerItem(self._cmp_copy_spacer)
         upper.addWidget(self._build_comparison_options_copy(), 1)
+        self._cmp_copy_upper = upper
         column_layout.addLayout(upper, 1)
         column_layout.addWidget(self._build_extra_copies_keep_group())
         layout.addWidget(column, 1)
         layout.addWidget(self.global_options_group)
+        # Re-measure whenever the left Clipboard group or this block moves
+        # or resizes (window resize, the button groups re-arranging).
+        self._cmp_copy_filter = _GeometryWatcher(self._schedule_cmp_copy_offset, holder)
+        for watched in (holder, getattr(self.left, "clipboard_group", None)):
+            if watched is not None:
+                watched.installEventFilter(self._cmp_copy_filter)
+        self._schedule_cmp_copy_offset()
+
+    def _schedule_cmp_copy_offset(self):
+        if getattr(self, "_cmp_copy_offset_pending", False):
+            return
+        self._cmp_copy_offset_pending = True
+        QTimer.singleShot(0, self._update_cmp_copy_offset)
+
+    def _update_cmp_copy_offset(self):
+        """Duplicate Finder mode: the Comparison Options excerpt's left edge
+        sits as far from the window's right edge as the left pane's
+        Clipboard group ends from the window's left edge."""
+        self._cmp_copy_offset_pending = False
+        spacer = getattr(self, "_cmp_copy_spacer", None)
+        holder = getattr(self, "_cmp_copy_holder", None)
+        row = getattr(self, "_cluster_row", None)
+        clip = getattr(self.left, "clipboard_group", None)
+        if spacer is None or holder is None or row is None or clip is None or not self._duplicate_mode_active():
+            return
+        try:
+            if not clip.isVisible() or not holder.isVisible():
+                return
+            clip_right = clip.mapTo(row, QPoint(clip.width(), 0)).x()
+            holder_left = holder.mapTo(row, QPoint(0, 0)).x()
+            # The column starts at the holder's left edge (the cell reaches
+            # under the Both Panes group).
+            offset = max(0, (row.width() - clip_right) - holder_left)
+        except RuntimeError:
+            return  # replaced by a UI rebuild
+        if spacer.sizeHint().width() != offset:
+            spacer.changeSize(offset, 0, QSizePolicy.Preferred, QSizePolicy.Minimum)
+            self._cmp_copy_upper.invalidate()

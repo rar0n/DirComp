@@ -149,6 +149,8 @@ class ComparisonCopyMixin:
 
         group = QGroupBox("Comparison Options excerpt")
         self.comparison_copy_group = group  # gets the Group border color
+        if self._symmetrical_buttons:
+            group.setAlignment(Qt.AlignRight)  # the title, mirrored
         outer = QVBoxLayout(group)
         margins = outer.contentsMargins()
         outer.setContentsMargins(_CLUSTER_GROUP_PAD, margins.top(), _CLUSTER_GROUP_PAD, margins.bottom())
@@ -202,6 +204,13 @@ class ComparisonCopyMixin:
         _dup_survivor_node. It is not a setting: nothing of it is saved."""
         group = QGroupBox("Extra copies keep")
         self.extra_copies_keep_group = group  # gets the Group border color
+        # Symmetrical (ish) GUI on: everything in the group is mirrored
+        # horizontally (the title too), the way the right-hand side is.
+        mirrored = bool(self._symmetrical_buttons)
+        if mirrored:
+            group.setAlignment(Qt.AlignRight)
+        drop_col, entry_col = (1, 0) if mirrored else (0, 1)
+        left_edge = Qt.AlignRight if mirrored else Qt.AlignLeft
         grid = QGridLayout(group)
         # Vertical margins as the Global File Filter group's, which is what
         # makes the two equally tall.
@@ -215,7 +224,7 @@ class ComparisonCopyMixin:
             "Add one of the File Filter List's entries to Prefer names.")
         self._refresh_file_type_dropdown()
         self.prefer_names_dropdown.currentIndexChanged.connect(self._prefer_add_type)
-        grid.addWidget(self.prefer_names_dropdown, 0, 0)
+        grid.addWidget(self.prefer_names_dropdown, 0, drop_col)
 
         self.prefer_names_entry = QLineEdit()
         self.prefer_names_entry.setMinimumWidth(40)
@@ -228,8 +237,8 @@ class ComparisonCopyMixin:
             "kept (all of them if none does); \"Keep\" then picks among them. "
             "Empty: \"Keep\" alone decides.\n"
             "Not a saved setting.")
-        grid.addWidget(self.prefer_names_entry, 0, 1)
-        grid.setColumnStretch(1, 1)
+        grid.addWidget(self.prefer_names_entry, 0, entry_col)
+        grid.setColumnStretch(entry_col, 1)
 
         # Same size as the Global File Filter's Clear button; its colors are
         # its own (Settings -> File List View -> Duplicate Finder Misc Colors
@@ -238,7 +247,7 @@ class ComparisonCopyMixin:
         self.prefer_clear_button.setFixedSize(*self._refresh_button_size())
         self.prefer_clear_button.setToolTip("Clear the Prefer names text.")
         self.prefer_clear_button.clicked.connect(lambda checked=False: self.prefer_names_entry.clear())
-        grid.addWidget(self.prefer_clear_button, 1, 0, Qt.AlignLeft | Qt.AlignVCenter)
+        grid.addWidget(self.prefer_clear_button, 1, drop_col, left_edge | Qt.AlignVCenter)
         self.prefer_names_entry.textChanged.connect(lambda *_: self._update_prefer_clear_style())
         self._update_prefer_clear_style()
 
@@ -250,19 +259,29 @@ class ComparisonCopyMixin:
             "On: 'Photo' also finds photo, PHOTO ...; off: capitalisation must match.")
         options = QHBoxLayout()
         options.setContentsMargins(0, 0, 0, 0)
-        options.addWidget(self.prefer_invert_cb)
-        options.addSpacing(12)
-        options.addWidget(self.prefer_ignore_case_cb)
-        options.addStretch(1)
-        # The drop-down gives way first when the group is narrow.
+        checks = (self.prefer_ignore_case_cb, self.prefer_invert_cb) if mirrored else (
+            self.prefer_invert_cb, self.prefer_ignore_case_cb)
         keep_label = QLabel("Keep:")
         self.extra_copies_keep_copy = self._mirror_combo(self.extra_copies_keep_combo)
         self.extra_copies_keep_copy.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
         self.extra_copies_keep_copy.setMinimumContentsLength(7)
         self._update_keep_size_items()
-        options.addWidget(keep_label)
-        options.addWidget(self.extra_copies_keep_copy)
-        grid.addLayout(options, 1, 1)
+        # Not mirrored: Invert, Ignore case ... Keep: [drop-down]. Mirrored:
+        # Keep: [drop-down] ... Ignore case, Invert.
+        if mirrored:
+            options.addWidget(keep_label)
+            options.addWidget(self.extra_copies_keep_copy)
+            options.addStretch(1)
+        options.addWidget(checks[0])
+        options.addSpacing(12)
+        options.addWidget(checks[1])
+        if not mirrored:
+            options.addStretch(1)
+        # (The drop-down gives way first when the group is narrow.)
+        if not mirrored:
+            options.addWidget(keep_label)
+            options.addWidget(self.extra_copies_keep_copy)
+        grid.addLayout(options, 1, entry_col)
         return group
 
     def _update_prefer_clear_style(self):

@@ -991,7 +991,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
 
     # Settings whose own change is what triggers a rebuild, so the freshly
     # built widget already shows the new value -- never written back.
-    _REBUILD_TRIGGER_SETTINGS = frozenset({"dual_pane", "symmetrical_buttons"})
+    _REBUILD_TRIGGER_SETTINGS = frozenset({"symmetrical_buttons"})
 
     def _rebuild_widget_values(self) -> dict:
         """name -> value of every persisted control (see _capture_ui_state)."""
@@ -2049,10 +2049,9 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         self.main_comparison_type_combo.activated.connect(self._on_main_comparison_type_activated)
 
         # Duplicate Finder mode (Compare folders off): Quick Options is laid
-        # out differently (_quick_options_outer below). Synchronize
-        # Views (disabled in this mode anyway) and the comparison type
-        # drop-down (the Comparison Options copy below the right pane has
-        # one) stay as live widgets, just not shown.
+        # out differently (_quick_options_outer below). Synchronize Views
+        # and the comparison type drop-down stay as live widgets, just not
+        # shown there (each has a copy in that layout).
         one_line = not self._dual_pane_enabled
 
         row2.addSpacing(20)
@@ -2063,19 +2062,17 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             "expanded/collapsed folders -- and make \"Make New Folder\" create the new "
             "folder in both locations at once. Items with no counterpart on the other "
             "side are simply left alone. The two panes' own root folders are never "
-            "affected by this. Meaningless (and disabled) with Compare folders off, since "
-            "there's no second pane to stay in step with."
+            "affected by this. With Compare folders off (Duplicate Finder), it keeps the "
+            "left pane's selection and view in step with the right pane's list of duplicates."
         )
-        self.synchronize_views_cb.setEnabled(self._dual_pane_enabled)
-        self.dual_pane_cb.toggled.connect(self.synchronize_views_cb.setEnabled)
-        self.synchronize_views_cb.setStyleSheet(_DISABLED_CHECKBOX_STYLE)
         if one_line:
             self.synchronize_views_cb.setParent(group)
             self.synchronize_views_cb.hide()
             self.main_comparison_type_combo.setParent(group)
             self.main_comparison_type_combo.hide()
-        else:
-            row2.addWidget(self.synchronize_views_cb)
+        # (Compare Folders mode: Synchronize Views goes in row 1, after
+        # Recursive Folder Selections -- see below -- and Expand To Selection
+        # takes its place under Recursive Folder Selections in row 2.)
         self.synchronize_views_cb.stateChanged.connect(self._on_synchronize_views_changed)
         # Keeps both panes' Statistics-view Metric combos in step the
         # moment Synchronize Views is switched on (copies left's Metric
@@ -2152,9 +2149,12 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             row2.addSpacing(expand_extra_indent)
             # (No stretch: the Bin count slot stretches instead -- see above.)
             row2.addWidget(self.refresh_button)
+            # Expand To Selection (a dependent of Recursive Folder
+            # Selections) now leads row 2, right under it.
+            row2.insertWidget(1, self.expand_matching_cb)
 
             row1.addWidget(self.recursive_folder_contents_cb)
-            row1.addWidget(self.expand_matching_cb)
+            row1.addWidget(self.synchronize_views_cb)
             # Stretches (in place of a plain stretch) up to the combo.
             row1.addLayout(self._quick_nice_bins_slots[0], 1)
             row1.addWidget(self.main_comparison_type_combo)

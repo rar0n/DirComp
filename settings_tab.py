@@ -415,7 +415,9 @@ class SettingsTabMixin:
             return secondary
 
         # Row 1: independent/decider options.
-        _add_synced("dual_pane_cb", "Compare folders", 0, 0)
+        # (The mode itself -- Compare Folders / Duplicate Finder -- is not a
+        # saved setting: the app always starts in Compare Folders and the
+        # Main tab's mode buttons switch it.)
         _add_synced("recursive_folder_contents_cb", "Recursive Folder Selections", 0, 2)
         _add_synced("list_directories_cb", "List Directories", 0, 3)
         _add_synced("list_files_cb", "List Files", 0, 4)
@@ -511,11 +513,10 @@ class SettingsTabMixin:
         self.scan_expanded_cb.toggled.connect(self._on_dup_scope_option_changed)
         self.hash_same_size_cb.toggled.connect(self._on_dup_scope_option_changed)
 
-        # Row 2, column 0: Synchronize Views (indented under Compare
-        # folders); Symmetrical (ish) GUI sits below it, not indented.
-        sync_secondary = _add_synced("synchronize_views_cb", "Synchronize Views", 1, 0, indent=20)
-        self._connect_main_toggled(lambda: self.dual_pane_cb, sync_secondary.setEnabled)
-        sync_secondary.setStyleSheet(_DISABLED_CHECKBOX_STYLE)
+        # Row 2, column 0: Synchronize Views -- not indented and never
+        # disabled, whichever mode is active; Symmetrical (ish) GUI sits
+        # below it.
+        _add_synced("synchronize_views_cb", "Synchronize Views", 1, 0)
 
         # Row 4: Unnatural scrolling -- its own independent option, not
         # indented/dependent on anything above (unlike Synchronize Views
@@ -531,7 +532,7 @@ class SettingsTabMixin:
         global_grid.addWidget(scroll_gap, 3, 0, 1, 7)
         _add_synced("unnatural_scrolling_cb", "Unnatural scrolling", 4, 0)
         _add_synced("invert_statistics_zoom_cb", "Invert scrollwheel zoom direction", 4, 2)
-        # Same row, last column: how this tab packs its blocks (see
+        # First row, first column: how this tab packs its blocks (see
         # FlowLayout's `compact`). Only exists here, no Main-tab primary.
         self.compact_settings_layout_cb = QCheckBox("Compact Settings layout")
         self.compact_settings_layout_cb.setChecked(self._compact_settings_layout)
@@ -543,7 +544,7 @@ class SettingsTabMixin:
             "sit more tightly together, at the cost of a little more scrolling."
         )
         self.compact_settings_layout_cb.toggled.connect(self._on_compact_settings_layout_toggled)
-        global_grid.addWidget(self.compact_settings_layout_cb, 4, 4)
+        global_grid.addWidget(self.compact_settings_layout_cb, 0, 0)
 
         # Row 7: File List View folder-open history -- how many entries
         # each pane's entry combo box keeps (see panes.DirectoryPane.

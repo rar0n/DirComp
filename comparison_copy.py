@@ -14,10 +14,10 @@ rest), and follows the original's enabled state, so greying a control on the
 Settings tab greys its copy too.
 """
 
-from PySide6.QtCore import QEvent, QObject, Qt
+from PySide6.QtCore import QEvent, QObject, QPoint, Qt, QTimer
 from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QGridLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit, QPushButton,
-    QSizePolicy, QVBoxLayout, QWidget,
+    QSizePolicy, QSpacerItem, QVBoxLayout, QWidget,
 )
 
 from constants import _CLUSTER_GROUP_PAD, _PANE_GAP, FILTER_SEPARATOR
@@ -79,6 +79,20 @@ class _HideWhenCramped(QObject):
             self._widget.setVisible(show)
 
 
+class _GeometryWatcher(QObject):
+    """Event filter calling `callback` when a watched widget moves, resizes
+    or is shown."""
+
+    def __init__(self, callback, parent=None):
+        super().__init__(parent)
+        self._callback = callback
+
+    def eventFilter(self, obj, event):
+        if event.type() in (QEvent.Move, QEvent.Resize, QEvent.Show):
+            self._callback()
+        return False
+
+
 class ComparisonCopyMixin:
 
     # ---------------------------------------------------- Mirroring helpers
@@ -135,44 +149,142 @@ class ComparisonCopyMixin:
 
         group = QGroupBox("Comparison Options excerpt")
         self.comparison_copy_group = group  # gets the Group border color
+        if self._symmetrical_buttons:
+            group.setAlignment(Qt.AlignRight)  # the title, mirrored
         outer = QVBoxLayout(group)
         margins = outer.contentsMargins()
         outer.setContentsMargins(_CLUSTER_GROUP_PAD, margins.top(), _CLUSTER_GROUP_PAD, margins.bottom())
 
-        type_row = row(0)
-        type_row.addWidget(QLabel("Comparison type:"))
-        type_row.addWidget(self._mirror_combo(self.comparison_type_combo))
-        type_row.addStretch(1)
-        outer.addLayout(type_row)
-
-        # Same order as the Settings tab: the name options come right after
-        # the type.
-        name_row = row(8)
-        name_row.addWidget(self._mirror_checkbox(self.ignore_file_extensions_cb))
-        name_row.addSpacing(12)
-        name_row.addWidget(self._mirror_checkbox(self.first_name_only_cb))
-        name_row.addStretch(1)
-        outer.addLayout(name_row)
-
-        algorithm_row = row(8)
-        algorithm_row.addWidget(self._mirror_label(self.hash_algorithm_label))
-        algorithm_row.addWidget(self._mirror_combo(self.hash_algorithm_combo))
-        algorithm_row.addSpacing(10)
-        algorithm_row.addWidget(self._mirror_checkbox(self.hash_same_size_cb))
-        algorithm_row.addStretch(1)
-        outer.addLayout(algorithm_row)
-
-        ignore_row = row()
-        ignore_row.addWidget(self._mirror_checkbox(self.ignore_empty_files_cb))
-        ignore_row.addSpacing(20)
-        ignore_row.addWidget(self._mirror_checkbox(self.ignore_hard_links_cb))
-        ignore_row.addStretch(1)
-        outer.addLayout(ignore_row)
-
+        # The widgets are made once; _set_excerpt_stage lays them out in
+        # rows (4 / 5 / 7 rows, from wide to narrow) -- see there.
+        self._excerpt_widgets = {
+            "type_label": QLabel("Comparison type:"),
+            "type_combo": self._mirror_combo(self.comparison_type_combo),
+            # Same order as the Settings tab: the name options come right
+            # after the type.
+            "ext": self._mirror_checkbox(self.ignore_file_extensions_cb),
+            "first": self._mirror_checkbox(self.first_name_only_cb),
+            "alg_label": self._mirror_label(self.hash_algorithm_label),
+            "alg_combo": self._mirror_combo(self.hash_algorithm_combo),
+            "same_size": self._mirror_checkbox(self.hash_same_size_cb),
+            "empty": self._mirror_checkbox(self.ignore_empty_files_cb),
+            "links": self._mirror_checkbox(self.ignore_hard_links_cb),
+        }
+        for widget in self._excerpt_widgets.values():
+            widget.setParent(group)
+        self._excerpt_full_labels = {k: self._excerpt_widgets[k].text() for k in self._EXCERPT_SHORT_LABELS}
+        self._excerpt_rows = []
+        self._excerpt_stage = None
+        self._excerpt_needs = None
         # The group takes the height the "Extra copies keep" group below it
         # leaves; its rows stay at the top.
         outer.addStretch(1)
+        self._set_excerpt_stage(0)
         return group
+
+    _EXCERPT_STAGES = 5
+    _EXCERPT_SHORT_LABELS = {"ext": "Ignore file ext.", "first": "Only first part",
+                             "same_size": "Hash same size"}
+
+    def _set_excerpt_stage(self, stage: int):
+        """Lays the Comparison Options excerpt's controls out in rows:
+        stage 0 is the wide one (4 rows), 1 pairs them up more densely (5
+        rows), 2 is one column (7 rows), 3 also puts the Comparison type
+        drop-down under its label (8 rows) and 4 the hash algorithm
+        drop-down too, with three of the labels shortened (9 rows, the
+        narrowest). Called as the room beside the Both Panes group changes
+        (see _update_cmp_copy_offset)."""
+        if stage == self._excerpt_stage:
+            return
+        group = self.comparison_copy_group
+        outer = group.layout()
+        w = self._excerpt_widgets
+        for old in self._excerpt_rows:
+            outer.removeItem(old)
+            while old.count():
+                item = old.takeAt(0)
+                if item.widget() is not None:
+                    item.widget().setParent(group)
+            old.deleteLater()
+        self._excerpt_rows = []
+
+        def row(*items, indent=8):
+            layout = QHBoxLayout()
+            layout.setContentsMargins(0, 0, 0, 0)
+            if indent:
+                layout.addSpacing(indent)
+            for item in items:
+                if isinstance(item, int):
+                    layout.addSpacing(item)
+                else:
+                    layout.addWidget(w[item])
+            layout.addStretch(1)
+            outer.insertLayout(len(self._excerpt_rows), layout)
+            self._excerpt_rows.append(layout)
+
+        if stage >= 3:
+            row("type_label", indent=0)
+            row("type_combo", indent=0)
+        else:
+            row("type_label", "type_combo", indent=0)
+        if stage == 0:
+            row("ext", 12, "first")
+            row("alg_label", "alg_combo", 10, "same_size")
+            row("empty", 20, "links", indent=20)
+        elif stage == 1:
+            row("ext", 12, "empty")
+            row("first", 12, "links")
+            row("alg_label", "alg_combo")
+            row("same_size")
+        else:  # 2, 3 and 4
+            row("ext")
+            row("first")
+            if stage == 4:
+                row("alg_label", indent=8)
+                row("alg_combo", indent=8)
+            else:
+                row("alg_label", "alg_combo")
+            row("same_size")
+            row("empty")
+            row("links")
+        # The narrowest arrangement also shortens the Comparison type
+        # drop-down and lets the controls sit closer to the right edge.
+        combo = w["type_combo"]
+        if stage == 4:
+            combo.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+            combo.setMinimumContentsLength(8)
+            combo.setMinimumWidth(90)
+            # (A layout never gives a combo less than its minimumSizeHint,
+            # which is wider than needed here: cap the width instead.)
+            combo.setMaximumWidth(118)
+        else:
+            combo.setSizeAdjustPolicy(QComboBox.AdjustToContents)
+            combo.setMinimumWidth(0)
+            combo.setMaximumWidth(16777215)
+        m = outer.contentsMargins()
+        outer.setContentsMargins(m.left(), m.top(), 0 if stage == 4 else _CLUSTER_GROUP_PAD, m.bottom())
+        # The title too, in the narrowest arrangement.
+        group.setTitle("Comparison Options" if stage == 4 else "Comparison Options excerpt")
+        # The shortened labels only in the narrowest arrangement.
+        for key, short in self._EXCERPT_SHORT_LABELS.items():
+            w[key].setText(short if stage == 4 else self._excerpt_full_labels[key])
+        self._excerpt_stage = stage
+        for widget in w.values():
+            widget.show()
+        outer.invalidate()
+
+    def _excerpt_need_widths(self) -> list:
+        """Minimum width of the excerpt group in each stage (measured once)."""
+        if self._excerpt_needs is None:
+            current = self._excerpt_stage
+            needs = []
+            for stage in range(self._EXCERPT_STAGES):
+                self._set_excerpt_stage(stage)
+                self.comparison_copy_group.layout().activate()
+                needs.append(self.comparison_copy_group.minimumSizeHint().width())
+            self._set_excerpt_stage(current)
+            self._excerpt_needs = needs
+        return self._excerpt_needs
 
     def _build_extra_copies_keep_group(self) -> QGroupBox:
         """The "Extra copies keep" group under the Comparison Options excerpt,
@@ -188,12 +300,23 @@ class ComparisonCopyMixin:
         _dup_survivor_node. It is not a setting: nothing of it is saved."""
         group = QGroupBox("Extra copies keep")
         self.extra_copies_keep_group = group  # gets the Group border color
+        # Symmetrical (ish) GUI on: everything in the group is mirrored
+        # horizontally (the title too), the way the right-hand side is.
+        mirrored = bool(self._symmetrical_buttons)
+        if mirrored:
+            group.setAlignment(Qt.AlignRight)
+        drop_col, entry_col = (1, 0) if mirrored else (0, 1)
+        left_edge = Qt.AlignRight if mirrored else Qt.AlignLeft
         grid = QGridLayout(group)
         # Vertical margins as the Global File Filter group's, which is what
         # makes the two equally tall.
         filter_group = getattr(self, "filter_frame_group", None)
         margins = (filter_group.layout() if filter_group is not None else grid).contentsMargins()
-        grid.setContentsMargins(_CLUSTER_GROUP_PAD, margins.top(), _CLUSTER_GROUP_PAD, margins.bottom())
+        # The side margins are the Global File Filter's too, so the controls
+        # sit as far in from this group's edges as the filter's do from its
+        # own (mirrored, the entry/Keep drop-down mirror its entry/Apply).
+        pad = margins.left()
+        grid.setContentsMargins(pad, margins.top(), pad, margins.bottom())
 
         self.prefer_names_dropdown = WidthMatchedComboBox()
         self.prefer_names_dropdown.set_width_source(self.main_comparison_type_combo)
@@ -201,7 +324,7 @@ class ComparisonCopyMixin:
             "Add one of the File Filter List's entries to Prefer names.")
         self._refresh_file_type_dropdown()
         self.prefer_names_dropdown.currentIndexChanged.connect(self._prefer_add_type)
-        grid.addWidget(self.prefer_names_dropdown, 0, 0)
+        grid.addWidget(self.prefer_names_dropdown, 0, drop_col)
 
         self.prefer_names_entry = QLineEdit()
         self.prefer_names_entry.setMinimumWidth(40)
@@ -214,8 +337,8 @@ class ComparisonCopyMixin:
             "kept (all of them if none does); \"Keep\" then picks among them. "
             "Empty: \"Keep\" alone decides.\n"
             "Not a saved setting.")
-        grid.addWidget(self.prefer_names_entry, 0, 1)
-        grid.setColumnStretch(1, 1)
+        grid.addWidget(self.prefer_names_entry, 0, entry_col)
+        grid.setColumnStretch(entry_col, 1)
 
         # Same size as the Global File Filter's Clear button; its colors are
         # its own (Settings -> File List View -> Duplicate Finder Misc Colors
@@ -224,7 +347,6 @@ class ComparisonCopyMixin:
         self.prefer_clear_button.setFixedSize(*self._refresh_button_size())
         self.prefer_clear_button.setToolTip("Clear the Prefer names text.")
         self.prefer_clear_button.clicked.connect(lambda checked=False: self.prefer_names_entry.clear())
-        grid.addWidget(self.prefer_clear_button, 1, 0, Qt.AlignLeft | Qt.AlignVCenter)
         self.prefer_names_entry.textChanged.connect(lambda *_: self._update_prefer_clear_style())
         self._update_prefer_clear_style()
 
@@ -234,21 +356,52 @@ class ComparisonCopyMixin:
         self.prefer_ignore_case_cb.setChecked(True)
         self.prefer_ignore_case_cb.setToolTip(
             "On: 'Photo' also finds photo, PHOTO ...; off: capitalisation must match.")
+        # The whole second row is one layout under both columns. A spacer
+        # after (mirrored: before) Clear keeps Invert / Ignore case where
+        # the entry starts while there's room, and gives way first, so the
+        # options use the free space beside Clear when the group is narrow
+        # -- the group never gets taller for it.
         options = QHBoxLayout()
         options.setContentsMargins(0, 0, 0, 0)
-        options.addWidget(self.prefer_invert_cb)
-        options.addSpacing(12)
-        options.addWidget(self.prefer_ignore_case_cb)
-        options.addStretch(1)
-        # The drop-down gives way first when the group is narrow.
+        options.setSpacing(0)  # gaps are explicit, so the lead spacer's arithmetic is exact
+        hspace = grid.horizontalSpacing()
+        hspace = 6 if hspace < 0 else hspace
+        lead = max(0, self.prefer_names_dropdown.sizeHint().width() + hspace
+                   - self.prefer_clear_button.width())
+        lead_spacer = QSpacerItem(lead, 0, QSizePolicy.Maximum, QSizePolicy.Minimum)
+        self._keep_lead_spacer = lead_spacer
+        self._keep_options_layout = options
+        self._keep_mirrored = mirrored
         keep_label = QLabel("Keep:")
         self.extra_copies_keep_copy = self._mirror_combo(self.extra_copies_keep_combo)
         self.extra_copies_keep_copy.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
         self.extra_copies_keep_copy.setMinimumContentsLength(7)
         self._update_keep_size_items()
-        options.addWidget(keep_label)
-        options.addWidget(self.extra_copies_keep_copy)
-        grid.addLayout(options, 1, 1)
+        if mirrored:
+            # Mirrored all the way: [drop-down] : keep ... Ignore case,
+            # Invert, then Clear at the right end.
+            keep_label.setText(": keep")
+            options.addWidget(self.extra_copies_keep_copy)
+            options.addSpacing(6)
+            options.addWidget(keep_label)
+            options.addStretch(1)
+            options.addWidget(self.prefer_ignore_case_cb)
+            options.addSpacing(12)
+            options.addWidget(self.prefer_invert_cb)
+            options.addSpacerItem(lead_spacer)
+            options.addWidget(self.prefer_clear_button)
+        else:
+            # Clear, Invert, Ignore case ... Keep: [drop-down].
+            options.addWidget(self.prefer_clear_button)
+            options.addSpacerItem(lead_spacer)
+            options.addWidget(self.prefer_invert_cb)
+            options.addSpacing(12)
+            options.addWidget(self.prefer_ignore_case_cb)
+            options.addStretch(1)
+            options.addWidget(keep_label)
+            options.addSpacing(6)
+            options.addWidget(self.extra_copies_keep_copy)
+        grid.addLayout(options, 1, 0, 1, 2)
         return group
 
     def _update_prefer_clear_style(self):
@@ -280,8 +433,10 @@ class ComparisonCopyMixin:
     def _fill_quick_options(self):
         """Duplicate Finder mode's Quick Options: one column -- Recursive
         Folder Selections, its two dependents indented below it (Expand To
-        Selection, and a copy of Scan expanded folders), Symmetrical GUI,
-        and Refresh at the bottom right."""
+        Selection, and a copy of Scan expanded folders), Synchronize Views,
+        Symmetrical GUI, Nice bins with its Bin count spin box (and the
+        spin box's slider below), and Binary sizes with Refresh at the
+        bottom right."""
         outer = getattr(self, "_quick_options_outer", None)
         if outer is None:
             return
@@ -299,65 +454,47 @@ class ComparisonCopyMixin:
         outer.addLayout(indented(self.expand_matching_cb))
         outer.addLayout(indented(scan_copy))
         outer.addWidget(self.symmetrical_buttons_cb)
+        sync_copy = self._mirror_checkbox(self.synchronize_views_cb)
 
         # The Statistics View "Nice bins / Bin count" copy, folded into
-        # this narrow column: Nice bins on one line, Bin count + spin box
-        # (+ the slider, if it still fits at a usable length) on the next,
-        # else the slider on a third line of its own -- either way no wider
-        # than the column's widest line above, so the group keeps its width.
+        # this narrow column -- no wider than the column's widest line
+        # above, so the group keeps its width.
         column_w = max(
             self.recursive_folder_contents_cb.sizeHint().width(),
             20 + self.expand_matching_cb.sizeHint().width(),
             20 + scan_copy.sizeHint().width(),
             self.symmetrical_buttons_cb.sizeHint().width(),
+            sync_copy.sizeHint().width(),
         )
         nice_cb, label, spin = self._nice_bins_copy_widgets()
-        spacing = outer.spacing() if outer.spacing() >= 0 else 6
-        # The slider's two step buttons are about as wide as the spin box is tall.
-        slider_extra = 2 * spin.sizeHint().height() + 2 * 2
-        lead_w = label.sizeHint().width() + spacing + spin.sizeHint().width() + 8
-        inline_groove = column_w - lead_w - slider_extra
-        # Nice bins and a copy of Use Binary sizes ("Binary sizes") share a
-        # line, the gap between them narrowed (up to 12 px) to what the
-        # column's width allows; Binary sizes gets a line of its own if
-        # even no gap is too wide.
-        binary_cb = self._mirror_checkbox(self.use_binary_sizes_cb, "Binary sizes")
+        label.deleteLater()  # the spin box stands without its "Bin count:" title here
+        # Synchronize Views above Symmetrical GUI; then Nice bins with its
+        # Bin count spin box behind it, and the spin box's slider below.
+        outer.insertWidget(outer.indexOf(self.symmetrical_buttons_cb), sync_copy)
         nice_row = QHBoxLayout()
         nice_row.setContentsMargins(0, 0, 0, 0)
-        row_spacing = nice_row.spacing() if nice_row.spacing() >= 0 else spacing
-        gap = column_w - nice_cb.sizeHint().width() - binary_cb.sizeHint().width() - row_spacing
-        nice_row.addWidget(nice_cb)
-        if gap >= 0:
-            # addSpacing adds a second inter-item spacing of its own.
-            nice_row.addSpacing(max(0, min(12, gap - row_spacing)))
-            nice_row.addWidget(binary_cb)
-            nice_row.addStretch(1)
-            outer.addLayout(nice_row)
-        else:
-            nice_row.addStretch(1)
-            outer.addLayout(nice_row)
-            outer.addWidget(binary_cb)
-        count_row = QHBoxLayout()
-        count_row.setContentsMargins(0, 0, 0, 0)
-        count_row.addWidget(label, 0, Qt.AlignVCenter)
-        count_row.addWidget(spin, 0, Qt.AlignVCenter)
-        if inline_groove >= 70:
-            count_row.addSpacing(8)
-            count_row.addWidget(self._nice_bins_copy_slider(spin, inline_groove), 0, Qt.AlignVCenter)
-            count_row.addStretch(1)
-            outer.addLayout(count_row)
-        else:
-            count_row.addStretch(1)
-            outer.addLayout(count_row)
-            slider_row = QHBoxLayout()
-            slider_row.setContentsMargins(0, 0, 0, 0)
-            groove = max(40, column_w - slider_extra)
-            slider_row.addWidget(self._nice_bins_copy_slider(spin, groove), 0, Qt.AlignVCenter)
-            slider_row.addStretch(1)
-            outer.addLayout(slider_row)
+        nice_row.addWidget(nice_cb, 0, Qt.AlignVCenter)
+        nice_row.addWidget(spin, 0, Qt.AlignVCenter)
+        nice_row.addStretch(1)
+        outer.addLayout(nice_row)
+        # The slider takes the column's width (the widest line above).
+        slider_extra = 2 * spin.sizeHint().height() + 2 * 2
+        groove = max(40, column_w - slider_extra)
+        slider_row = QHBoxLayout()
+        slider_row.setContentsMargins(0, 0, 0, 0)
+        slider_row.addWidget(self._nice_bins_copy_slider(spin, groove), 0, Qt.AlignVCenter)
+        slider_row.addStretch(1)
+        outer.addLayout(slider_row)
 
         outer.addStretch(1)
-        outer.addWidget(self.refresh_button, 0, Qt.AlignRight)
+        # Bottom row: Binary sizes (a copy of Use Binary sizes) and Refresh.
+        binary_cb = self._mirror_checkbox(self.use_binary_sizes_cb, "Binary sizes")
+        bottom = QHBoxLayout()
+        bottom.setContentsMargins(0, 0, 0, 0)
+        bottom.addWidget(binary_cb, 0, Qt.AlignVCenter)
+        bottom.addStretch(1)
+        bottom.addWidget(self.refresh_button, 0, Qt.AlignRight)
+        outer.addLayout(bottom)
 
     # ------------------------------------------- Nice bins / Bin count copy
 
@@ -452,15 +589,98 @@ class ComparisonCopyMixin:
         column_layout.setSpacing(_PANE_GAP)
         # The cell reaches under the Both Panes group (CenterSplitLayout.
         # extra_width), like the left one the Global File Filter sits in. The
-        # "Extra copies keep" group uses all of it; the excerpt above it
-        # starts where the cell would end without it.
-        row_layout = getattr(self, "_cluster_row_layout", None)
-        extra = row_layout.extra_width() if row_layout is not None and row_layout.extend_right else 0
+        # "Extra copies keep" group uses all of it. The excerpt above it
+        # starts at the mirror image of where the left pane's Clipboard group
+        # ends (see _update_cmp_copy_offset) and stays against Quick Options:
+        # the spacer before it gives way if the excerpt needs the room.
         upper = QHBoxLayout()
         upper.setContentsMargins(0, 0, 0, 0)
-        upper.addSpacing(extra)
+        self._cmp_copy_spacer = QSpacerItem(0, 0, QSizePolicy.Preferred, QSizePolicy.Minimum)
+        upper.addSpacerItem(self._cmp_copy_spacer)
         upper.addWidget(self._build_comparison_options_copy(), 1)
+        self._cmp_copy_upper = upper
         column_layout.addLayout(upper, 1)
         column_layout.addWidget(self._build_extra_copies_keep_group())
         layout.addWidget(column, 1)
         layout.addWidget(self.global_options_group)
+        # Re-measure whenever the left Clipboard group or this block moves
+        # or resizes (window resize, the button groups re-arranging).
+        self._cmp_copy_filter = _GeometryWatcher(self._schedule_cmp_copy_offset, holder)
+        for watched in (holder, getattr(self.left, "clipboard_group", None)):
+            if watched is not None:
+                watched.installEventFilter(self._cmp_copy_filter)
+        self._schedule_cmp_copy_offset()
+
+    def _schedule_cmp_copy_offset(self):
+        if getattr(self, "_cmp_copy_offset_pending", False):
+            return
+        self._cmp_copy_offset_pending = True
+        QTimer.singleShot(0, self._update_cmp_copy_offset)
+
+    def _update_keep_lead(self):
+        """Sets the "Extra copies keep" second row's lead spacer (beside
+        Clear) to the width that puts Invert / Ignore case right under the
+        text field (mirrored: ends them at its right edge) -- from where the
+        entry really sits, so it is exact whatever the style's metrics."""
+        spacer = getattr(self, "_keep_lead_spacer", None)
+        entry, clear = getattr(self, "prefer_names_entry", None), getattr(self, "prefer_clear_button", None)
+        group = getattr(self, "extra_copies_keep_group", None)
+        if spacer is None or entry is None or clear is None or group is None:
+            return
+        try:
+            if not group.isVisible() or entry.width() <= 0:
+                return
+            e_left = entry.mapTo(group, QPoint(0, 0)).x()
+            c_left = clear.mapTo(group, QPoint(0, 0)).x()
+            gap = 0
+            if self._keep_mirrored:
+                lead = c_left - (e_left + entry.width()) - gap
+            else:
+                lead = e_left - (c_left + clear.width()) - gap
+            lead = max(0, lead)
+        except RuntimeError:
+            return  # replaced by a UI rebuild
+        if spacer.sizeHint().width() != lead:
+            spacer.changeSize(lead, 0, QSizePolicy.Maximum, QSizePolicy.Minimum)
+            self._keep_options_layout.invalidate()
+
+    def _update_cmp_copy_offset(self):
+        """Duplicate Finder mode: the Comparison Options excerpt's left edge
+        sits as far from the window's right edge as the left pane's
+        Clipboard group ends from the window's left edge, and it is
+        arranged denser (more rows) when the room next to the Both Panes
+        group gets short."""
+        self._cmp_copy_offset_pending = False
+        self._update_keep_lead()
+        spacer = getattr(self, "_cmp_copy_spacer", None)
+        holder = getattr(self, "_cmp_copy_holder", None)
+        row = getattr(self, "_cluster_row", None)
+        clip = getattr(self.left, "clipboard_group", None)
+        if spacer is None or holder is None or row is None or clip is None or not self._duplicate_mode_active():
+            return
+        try:
+            if not clip.isVisible() or not holder.isVisible():
+                return
+            clip_right = clip.mapTo(row, QPoint(clip.width(), 0)).x()
+            holder_left = holder.mapTo(row, QPoint(0, 0)).x()
+            # The column starts at the holder's left edge (the cell reaches
+            # under the Both Panes group, which the excerpt must not use:
+            # it starts level with that group's top).
+            desired = (row.width() - clip_right) - holder_left
+            row_layout = getattr(self, "_cluster_row_layout", None)
+            extra = row_layout.extra_width() if row_layout is not None else 0
+            column_w = holder.width() - self.global_options_group.width() - holder.layout().spacing()
+            needs = self._excerpt_need_widths()
+            # The densest-needed arrangement that fits right of the Both
+            # Panes group (the narrowest one if none does).
+            room = column_w - extra - 16  # a little to spare (fonts differ)
+            stage = next((i for i, need in enumerate(needs) if need <= room), len(needs) - 1)
+            self._set_excerpt_stage(stage)
+            # From the mirrored position, further left only as far as the
+            # arrangement needs and never into the Both Panes group.
+            offset = max(extra, min(desired, column_w - needs[stage]))
+        except RuntimeError:
+            return  # replaced by a UI rebuild
+        if spacer.sizeHint().width() != offset:
+            spacer.changeSize(offset, 0, QSizePolicy.Preferred, QSizePolicy.Minimum)
+            self._cmp_copy_upper.invalidate()

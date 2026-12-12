@@ -216,7 +216,11 @@ class ComparisonCopyMixin:
         # makes the two equally tall.
         filter_group = getattr(self, "filter_frame_group", None)
         margins = (filter_group.layout() if filter_group is not None else grid).contentsMargins()
-        grid.setContentsMargins(_CLUSTER_GROUP_PAD, margins.top(), _CLUSTER_GROUP_PAD, margins.bottom())
+        # Mirrored: the side margins are the Global File Filter's too, so the
+        # controls sit as far in from this group's edges as the filter's do
+        # from its own (the entry/Keep drop-down mirroring its entry/Apply).
+        pad = margins.left() if mirrored else _CLUSTER_GROUP_PAD
+        grid.setContentsMargins(pad, margins.top(), pad, margins.bottom())
 
         self.prefer_names_dropdown = WidthMatchedComboBox()
         self.prefer_names_dropdown.set_width_source(self.main_comparison_type_combo)

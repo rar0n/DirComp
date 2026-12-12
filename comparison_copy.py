@@ -155,40 +155,102 @@ class ComparisonCopyMixin:
         margins = outer.contentsMargins()
         outer.setContentsMargins(_CLUSTER_GROUP_PAD, margins.top(), _CLUSTER_GROUP_PAD, margins.bottom())
 
-        type_row = row(0)
-        type_row.addWidget(QLabel("Comparison type:"))
-        type_row.addWidget(self._mirror_combo(self.comparison_type_combo))
-        type_row.addStretch(1)
-        outer.addLayout(type_row)
-
-        # Same order as the Settings tab: the name options come right after
-        # the type.
-        name_row = row(8)
-        name_row.addWidget(self._mirror_checkbox(self.ignore_file_extensions_cb))
-        name_row.addSpacing(12)
-        name_row.addWidget(self._mirror_checkbox(self.first_name_only_cb))
-        name_row.addStretch(1)
-        outer.addLayout(name_row)
-
-        algorithm_row = row(8)
-        algorithm_row.addWidget(self._mirror_label(self.hash_algorithm_label))
-        algorithm_row.addWidget(self._mirror_combo(self.hash_algorithm_combo))
-        algorithm_row.addSpacing(10)
-        algorithm_row.addWidget(self._mirror_checkbox(self.hash_same_size_cb))
-        algorithm_row.addStretch(1)
-        outer.addLayout(algorithm_row)
-
-        ignore_row = row()
-        ignore_row.addWidget(self._mirror_checkbox(self.ignore_empty_files_cb))
-        ignore_row.addSpacing(20)
-        ignore_row.addWidget(self._mirror_checkbox(self.ignore_hard_links_cb))
-        ignore_row.addStretch(1)
-        outer.addLayout(ignore_row)
-
+        # The widgets are made once; _set_excerpt_stage lays them out in
+        # rows (4 / 5 / 7 rows, from wide to narrow) -- see there.
+        self._excerpt_widgets = {
+            "type_label": QLabel("Comparison type:"),
+            "type_combo": self._mirror_combo(self.comparison_type_combo),
+            # Same order as the Settings tab: the name options come right
+            # after the type.
+            "ext": self._mirror_checkbox(self.ignore_file_extensions_cb),
+            "first": self._mirror_checkbox(self.first_name_only_cb),
+            "alg_label": self._mirror_label(self.hash_algorithm_label),
+            "alg_combo": self._mirror_combo(self.hash_algorithm_combo),
+            "same_size": self._mirror_checkbox(self.hash_same_size_cb),
+            "empty": self._mirror_checkbox(self.ignore_empty_files_cb),
+            "links": self._mirror_checkbox(self.ignore_hard_links_cb),
+        }
+        for widget in self._excerpt_widgets.values():
+            widget.setParent(group)
+        self._excerpt_rows = []
+        self._excerpt_stage = None
+        self._excerpt_needs = None
         # The group takes the height the "Extra copies keep" group below it
         # leaves; its rows stay at the top.
         outer.addStretch(1)
+        self._set_excerpt_stage(0)
         return group
+
+    _EXCERPT_STAGES = 3
+
+    def _set_excerpt_stage(self, stage: int):
+        """Lays the Comparison Options excerpt's controls out in rows:
+        stage 0 is the wide one (4 rows), 1 pairs them up more densely (5
+        rows, about 80 px narrower) and 2 is one column (7 rows, the
+        narrowest). Called as the room beside the Both Panes group changes
+        (see _update_cmp_copy_offset)."""
+        if stage == self._excerpt_stage:
+            return
+        group = self.comparison_copy_group
+        outer = group.layout()
+        w = self._excerpt_widgets
+        for old in self._excerpt_rows:
+            outer.removeItem(old)
+            while old.count():
+                item = old.takeAt(0)
+                if item.widget() is not None:
+                    item.widget().setParent(group)
+            old.deleteLater()
+        self._excerpt_rows = []
+
+        def row(*items, indent=8):
+            layout = QHBoxLayout()
+            layout.setContentsMargins(0, 0, 0, 0)
+            if indent:
+                layout.addSpacing(indent)
+            for item in items:
+                if isinstance(item, int):
+                    layout.addSpacing(item)
+                else:
+                    layout.addWidget(w[item])
+            layout.addStretch(1)
+            outer.insertLayout(len(self._excerpt_rows), layout)
+            self._excerpt_rows.append(layout)
+
+        row("type_label", "type_combo", indent=0)
+        if stage == 0:
+            row("ext", 12, "first")
+            row("alg_label", "alg_combo", 10, "same_size")
+            row("empty", 20, "links", indent=20)
+        elif stage == 1:
+            row("ext", 12, "empty")
+            row("first", 12, "links")
+            row("alg_label", "alg_combo")
+            row("same_size")
+        else:
+            row("ext")
+            row("first")
+            row("alg_label", "alg_combo")
+            row("same_size")
+            row("empty")
+            row("links")
+        self._excerpt_stage = stage
+        for widget in w.values():
+            widget.show()
+        outer.invalidate()
+
+    def _excerpt_need_widths(self) -> list:
+        """Minimum width of the excerpt group in each stage (measured once)."""
+        if self._excerpt_needs is None:
+            current = self._excerpt_stage
+            needs = []
+            for stage in range(self._EXCERPT_STAGES):
+                self._set_excerpt_stage(stage)
+                self.comparison_copy_group.layout().activate()
+                needs.append(self.comparison_copy_group.minimumSizeHint().width())
+            self._set_excerpt_stage(current)
+            self._excerpt_needs = needs
+        return self._excerpt_needs
 
     def _build_extra_copies_keep_group(self) -> QGroupBox:
         """The "Extra copies keep" group under the Comparison Options excerpt,
@@ -216,10 +278,10 @@ class ComparisonCopyMixin:
         # makes the two equally tall.
         filter_group = getattr(self, "filter_frame_group", None)
         margins = (filter_group.layout() if filter_group is not None else grid).contentsMargins()
-        # Mirrored: the side margins are the Global File Filter's too, so the
-        # controls sit as far in from this group's edges as the filter's do
-        # from its own (the entry/Keep drop-down mirroring its entry/Apply).
-        pad = margins.left() if mirrored else _CLUSTER_GROUP_PAD
+        # The side margins are the Global File Filter's too, so the controls
+        # sit as far in from this group's edges as the filter's do from its
+        # own (mirrored, the entry/Keep drop-down mirror its entry/Apply).
+        pad = margins.left()
         grid.setContentsMargins(pad, margins.top(), pad, margins.bottom())
 
         self.prefer_names_dropdown = WidthMatchedComboBox()
@@ -506,7 +568,9 @@ class ComparisonCopyMixin:
     def _update_cmp_copy_offset(self):
         """Duplicate Finder mode: the Comparison Options excerpt's left edge
         sits as far from the window's right edge as the left pane's
-        Clipboard group ends from the window's left edge."""
+        Clipboard group ends from the window's left edge, and it is
+        arranged denser (more rows) when the room next to the Both Panes
+        group gets short."""
         self._cmp_copy_offset_pending = False
         spacer = getattr(self, "_cmp_copy_spacer", None)
         holder = getattr(self, "_cmp_copy_holder", None)
@@ -520,8 +584,21 @@ class ComparisonCopyMixin:
             clip_right = clip.mapTo(row, QPoint(clip.width(), 0)).x()
             holder_left = holder.mapTo(row, QPoint(0, 0)).x()
             # The column starts at the holder's left edge (the cell reaches
-            # under the Both Panes group).
-            offset = max(0, (row.width() - clip_right) - holder_left)
+            # under the Both Panes group, which the excerpt must not use:
+            # it starts level with that group's top).
+            desired = (row.width() - clip_right) - holder_left
+            row_layout = getattr(self, "_cluster_row_layout", None)
+            extra = row_layout.extra_width() if row_layout is not None else 0
+            column_w = holder.width() - self.global_options_group.width() - holder.layout().spacing()
+            needs = self._excerpt_need_widths()
+            # The densest-needed arrangement that fits right of the Both
+            # Panes group (the narrowest one if none does).
+            room = column_w - extra
+            stage = next((i for i, need in enumerate(needs) if need <= room), len(needs) - 1)
+            self._set_excerpt_stage(stage)
+            # From the mirrored position, further left only as far as the
+            # arrangement needs and never into the Both Panes group.
+            offset = max(extra, min(desired, column_w - needs[stage]))
         except RuntimeError:
             return  # replaced by a UI rebuild
         if spacer.sizeHint().width() != offset:

@@ -2070,8 +2070,9 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             self.synchronize_views_cb.hide()
             self.main_comparison_type_combo.setParent(group)
             self.main_comparison_type_combo.hide()
-        else:
-            row2.addWidget(self.synchronize_views_cb)
+        # (Compare Folders mode: Synchronize Views goes in row 1, after
+        # Recursive Folder Selections -- see below -- and Expand To Selection
+        # takes its place under Recursive Folder Selections in row 2.)
         self.synchronize_views_cb.stateChanged.connect(self._on_synchronize_views_changed)
         # Keeps both panes' Statistics-view Metric combos in step the
         # moment Synchronize Views is switched on (copies left's Metric
@@ -2148,9 +2149,12 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             row2.addSpacing(expand_extra_indent)
             # (No stretch: the Bin count slot stretches instead -- see above.)
             row2.addWidget(self.refresh_button)
+            # Expand To Selection (a dependent of Recursive Folder
+            # Selections) now leads row 2, right under it.
+            row2.insertWidget(1, self.expand_matching_cb)
 
             row1.addWidget(self.recursive_folder_contents_cb)
-            row1.addWidget(self.expand_matching_cb)
+            row1.addWidget(self.synchronize_views_cb)
             # Stretches (in place of a plain stretch) up to the combo.
             row1.addLayout(self._quick_nice_bins_slots[0], 1)
             row1.addWidget(self.main_comparison_type_combo)

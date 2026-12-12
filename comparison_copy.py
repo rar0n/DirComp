@@ -294,8 +294,10 @@ class ComparisonCopyMixin:
     def _fill_quick_options(self):
         """Duplicate Finder mode's Quick Options: one column -- Recursive
         Folder Selections, its two dependents indented below it (Expand To
-        Selection, and a copy of Scan expanded folders), Symmetrical GUI,
-        and Refresh at the bottom right."""
+        Selection, and a copy of Scan expanded folders), Synchronize Views,
+        Symmetrical GUI, Nice bins with its Bin count spin box (and the
+        spin box's slider below), and Binary sizes with Refresh at the
+        bottom right."""
         outer = getattr(self, "_quick_options_outer", None)
         if outer is None:
             return
@@ -313,74 +315,44 @@ class ComparisonCopyMixin:
         outer.addLayout(indented(self.expand_matching_cb))
         outer.addLayout(indented(scan_copy))
         outer.addWidget(self.symmetrical_buttons_cb)
+        sync_copy = self._mirror_checkbox(self.synchronize_views_cb)
 
         # The Statistics View "Nice bins / Bin count" copy, folded into
-        # this narrow column: Nice bins on one line, Bin count + spin box
-        # (+ the slider, if it still fits at a usable length) on the next,
-        # else the slider on a third line of its own -- either way no wider
-        # than the column's widest line above, so the group keeps its width.
+        # this narrow column -- no wider than the column's widest line
+        # above, so the group keeps its width.
         column_w = max(
             self.recursive_folder_contents_cb.sizeHint().width(),
             20 + self.expand_matching_cb.sizeHint().width(),
             20 + scan_copy.sizeHint().width(),
             self.symmetrical_buttons_cb.sizeHint().width(),
+            sync_copy.sizeHint().width(),
         )
         nice_cb, label, spin = self._nice_bins_copy_widgets()
-        spacing = outer.spacing() if outer.spacing() >= 0 else 6
-        # The slider's two step buttons are about as wide as the spin box is tall.
-        slider_extra = 2 * spin.sizeHint().height() + 2 * 2
-        lead_w = label.sizeHint().width() + spacing + spin.sizeHint().width() + 8
-        inline_groove = column_w - lead_w - slider_extra
-        # Nice bins and a copy of Use Binary sizes ("Binary sizes") share a
-        # line, the gap between them narrowed (up to 12 px) to what the
-        # column's width allows; Binary sizes gets a line of its own if
-        # even no gap is too wide.
-        binary_cb = self._mirror_checkbox(self.use_binary_sizes_cb, "Binary sizes")
+        label.deleteLater()  # the spin box stands without its "Bin count:" title here
+        # Synchronize Views above Symmetrical GUI; then Nice bins with its
+        # Bin count spin box behind it, and the spin box's slider below.
+        outer.insertWidget(outer.indexOf(self.symmetrical_buttons_cb), sync_copy)
         nice_row = QHBoxLayout()
         nice_row.setContentsMargins(0, 0, 0, 0)
-        row_spacing = nice_row.spacing() if nice_row.spacing() >= 0 else spacing
-        gap = column_w - nice_cb.sizeHint().width() - binary_cb.sizeHint().width() - row_spacing
-        nice_row.addWidget(nice_cb)
-        if gap >= 0:
-            # addSpacing adds a second inter-item spacing of its own.
-            nice_row.addSpacing(max(0, min(12, gap - row_spacing)))
-            nice_row.addWidget(binary_cb)
-            nice_row.addStretch(1)
-            outer.addLayout(nice_row)
-        else:
-            nice_row.addStretch(1)
-            outer.addLayout(nice_row)
-            outer.addWidget(binary_cb)
-        count_row = QHBoxLayout()
-        count_row.setContentsMargins(0, 0, 0, 0)
-        count_row.addWidget(label, 0, Qt.AlignVCenter)
-        count_row.addWidget(spin, 0, Qt.AlignVCenter)
-        if inline_groove >= 70:
-            count_row.addSpacing(8)
-            count_row.addWidget(self._nice_bins_copy_slider(spin, inline_groove), 0, Qt.AlignVCenter)
-            count_row.addStretch(1)
-            outer.addLayout(count_row)
-        else:
-            count_row.addStretch(1)
-            outer.addLayout(count_row)
-            slider_row = QHBoxLayout()
-            slider_row.setContentsMargins(0, 0, 0, 0)
-            groove = max(40, column_w - slider_extra)
-            slider_row.addWidget(self._nice_bins_copy_slider(spin, groove), 0, Qt.AlignVCenter)
-            slider_row.addStretch(1)
-            outer.addLayout(slider_row)
+        nice_row.addWidget(nice_cb, 0, Qt.AlignVCenter)
+        nice_row.addWidget(spin, 0, Qt.AlignVCenter)
+        nice_row.addStretch(1)
+        outer.addLayout(nice_row)
+        # The slider takes the column's width (the widest line above).
+        slider_extra = 2 * spin.sizeHint().height() + 2 * 2
+        groove = max(40, column_w - slider_extra)
+        slider_row = QHBoxLayout()
+        slider_row.setContentsMargins(0, 0, 0, 0)
+        slider_row.addWidget(self._nice_bins_copy_slider(spin, groove), 0, Qt.AlignVCenter)
+        slider_row.addStretch(1)
+        outer.addLayout(slider_row)
 
         outer.addStretch(1)
-        # Bottom row: a copy of Synchronize Views (as "Sync Views" if the
-        # full name doesn't fit beside Refresh) and Refresh.
-        sync_copy = self._mirror_checkbox(self.synchronize_views_cb)
-        sync_copy.setEnabled(True)  # always usable here, in either mode
-        avail = column_w - self.refresh_button.sizeHint().width() - 8
-        if sync_copy.sizeHint().width() > avail:
-            sync_copy.setText("Sync Views")
+        # Bottom row: Binary sizes (a copy of Use Binary sizes) and Refresh.
+        binary_cb = self._mirror_checkbox(self.use_binary_sizes_cb, "Binary sizes")
         bottom = QHBoxLayout()
         bottom.setContentsMargins(0, 0, 0, 0)
-        bottom.addWidget(sync_copy, 0, Qt.AlignVCenter)
+        bottom.addWidget(binary_cb, 0, Qt.AlignVCenter)
         bottom.addStretch(1)
         bottom.addWidget(self.refresh_button, 0, Qt.AlignRight)
         outer.addLayout(bottom)

@@ -14,12 +14,11 @@ Back up your files! (And also your folders!)
 
 ### Compare Folders (Gloaming Grey theme)
 
-<img width="1813" height="1183" alt="image" src="https://github.com/user-attachments/assets/a179218a-db52-40de-8a6e-cf4dbf73185b" />
-
+<img width="1765" height="1344" alt="image" src="https://github.com/user-attachments/assets/b052e2f7-c9b4-42fb-aeff-96e1b4642695" />
 
 ### Duplicate Finder (My Dark based colorful theme)
 
-<img width="1813" height="1183" alt="image" src="https://github.com/user-attachments/assets/42e4b714-00eb-439a-a3b2-f34e13caedc1" />
+<img width="1765" height="1344" alt="image" src="https://github.com/user-attachments/assets/7c608121-bcbe-4bde-bab1-a3adb6d2221f" />
 
 
 ## Features (WIP)
@@ -47,6 +46,8 @@ Python program that works in Windows and Linux (Tested Windows 10 and Linux Mint
       - In folders: Show all duplicate files with their parent folders (Tree view)
       - In file sets: Each item in the list represents a set of duplicate files in the left pane, with a count (Flat list)
     - Selecting duplicates on the right pane also selects all duplicates in the left pane
+      - Possible to select all duplicates, or all duplicates minus one copy
+        - Which copy you keep can be filtered for
 - Filtering
   - File Filter (editable filters)
   - Hide selections (Hide selected items, work on the rest, repeat as needed)

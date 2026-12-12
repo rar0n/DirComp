@@ -371,7 +371,19 @@ class ComparisonCopyMixin:
             outer.addLayout(slider_row)
 
         outer.addStretch(1)
-        outer.addWidget(self.refresh_button, 0, Qt.AlignRight)
+        # Bottom row: a copy of Synchronize Views (as "Sync Views" if the
+        # full name doesn't fit beside Refresh) and Refresh.
+        sync_copy = self._mirror_checkbox(self.synchronize_views_cb)
+        sync_copy.setEnabled(True)  # always usable here, in either mode
+        avail = column_w - self.refresh_button.sizeHint().width() - 8
+        if sync_copy.sizeHint().width() > avail:
+            sync_copy.setText("Sync Views")
+        bottom = QHBoxLayout()
+        bottom.setContentsMargins(0, 0, 0, 0)
+        bottom.addWidget(sync_copy, 0, Qt.AlignVCenter)
+        bottom.addStretch(1)
+        bottom.addWidget(self.refresh_button, 0, Qt.AlignRight)
+        outer.addLayout(bottom)
 
     # ------------------------------------------- Nice bins / Bin count copy
 

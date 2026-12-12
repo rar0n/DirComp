@@ -2049,10 +2049,9 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         self.main_comparison_type_combo.activated.connect(self._on_main_comparison_type_activated)
 
         # Duplicate Finder mode (Compare folders off): Quick Options is laid
-        # out differently (_quick_options_outer below). Synchronize
-        # Views (disabled in this mode anyway) and the comparison type
-        # drop-down (the Comparison Options copy below the right pane has
-        # one) stay as live widgets, just not shown.
+        # out differently (_quick_options_outer below). Synchronize Views
+        # and the comparison type drop-down stay as live widgets, just not
+        # shown there (each has a copy in that layout).
         one_line = not self._dual_pane_enabled
 
         row2.addSpacing(20)
@@ -2063,12 +2062,9 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             "expanded/collapsed folders -- and make \"Make New Folder\" create the new "
             "folder in both locations at once. Items with no counterpart on the other "
             "side are simply left alone. The two panes' own root folders are never "
-            "affected by this. Meaningless (and disabled) with Compare folders off, since "
-            "there's no second pane to stay in step with."
+            "affected by this. With Compare folders off (Duplicate Finder), it keeps the "
+            "left pane's selection and view in step with the right pane's list of duplicates."
         )
-        self.synchronize_views_cb.setEnabled(self._dual_pane_enabled)
-        self.dual_pane_cb.toggled.connect(self.synchronize_views_cb.setEnabled)
-        self.synchronize_views_cb.setStyleSheet(_DISABLED_CHECKBOX_STYLE)
         if one_line:
             self.synchronize_views_cb.setParent(group)
             self.synchronize_views_cb.hide()

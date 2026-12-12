@@ -181,13 +181,13 @@ class ComparisonCopyMixin:
         self._set_excerpt_stage(0)
         return group
 
-    _EXCERPT_STAGES = 3
+    _EXCERPT_STAGES = 4
 
     def _set_excerpt_stage(self, stage: int):
         """Lays the Comparison Options excerpt's controls out in rows:
         stage 0 is the wide one (4 rows), 1 pairs them up more densely (5
-        rows, about 80 px narrower) and 2 is one column (7 rows, the
-        narrowest). Called as the room beside the Both Panes group changes
+        rows), 2 is one column (7 rows) and 3 also puts the Comparison type
+        drop-down under its label (8 rows, the narrowest). Called as the room beside the Both Panes group changes
         (see _update_cmp_copy_offset)."""
         if stage == self._excerpt_stage:
             return
@@ -217,7 +217,11 @@ class ComparisonCopyMixin:
             outer.insertLayout(len(self._excerpt_rows), layout)
             self._excerpt_rows.append(layout)
 
-        row("type_label", "type_combo", indent=0)
+        if stage == 3:
+            row("type_label", indent=0)
+            row("type_combo", indent=0)
+        else:
+            row("type_label", "type_combo", indent=0)
         if stage == 0:
             row("ext", 12, "first")
             row("alg_label", "alg_combo", 10, "same_size")
@@ -227,7 +231,7 @@ class ComparisonCopyMixin:
             row("first", 12, "links")
             row("alg_label", "alg_combo")
             row("same_size")
-        else:
+        else:  # 2 and 3
             row("ext")
             row("first")
             row("alg_label", "alg_combo")
@@ -313,7 +317,6 @@ class ComparisonCopyMixin:
         self.prefer_clear_button.setFixedSize(*self._refresh_button_size())
         self.prefer_clear_button.setToolTip("Clear the Prefer names text.")
         self.prefer_clear_button.clicked.connect(lambda checked=False: self.prefer_names_entry.clear())
-        grid.addWidget(self.prefer_clear_button, 1, drop_col, left_edge | Qt.AlignVCenter)
         self.prefer_names_entry.textChanged.connect(lambda *_: self._update_prefer_clear_style())
         self._update_prefer_clear_style()
 
@@ -323,33 +326,52 @@ class ComparisonCopyMixin:
         self.prefer_ignore_case_cb.setChecked(True)
         self.prefer_ignore_case_cb.setToolTip(
             "On: 'Photo' also finds photo, PHOTO ...; off: capitalisation must match.")
+        # The whole second row is one layout under both columns. A spacer
+        # after (mirrored: before) Clear keeps Invert / Ignore case where
+        # the entry starts while there's room, and gives way first, so the
+        # options use the free space beside Clear when the group is narrow
+        # -- the group never gets taller for it.
         options = QHBoxLayout()
         options.setContentsMargins(0, 0, 0, 0)
-        checks = (self.prefer_ignore_case_cb, self.prefer_invert_cb) if mirrored else (
-            self.prefer_invert_cb, self.prefer_ignore_case_cb)
+        options.setSpacing(0)  # gaps are explicit, so the lead spacer's arithmetic is exact
+        hspace = grid.horizontalSpacing()
+        hspace = 6 if hspace < 0 else hspace
+        lead = max(0, self.prefer_names_dropdown.sizeHint().width() + hspace
+                   - self.prefer_clear_button.width())
+        lead_spacer = QSpacerItem(lead, 0, QSizePolicy.Maximum, QSizePolicy.Minimum)
+        self._keep_lead_spacer = lead_spacer
+        self._keep_options_layout = options
+        self._keep_mirrored = mirrored
         keep_label = QLabel("Keep:")
         self.extra_copies_keep_copy = self._mirror_combo(self.extra_copies_keep_combo)
         self.extra_copies_keep_copy.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
         self.extra_copies_keep_copy.setMinimumContentsLength(7)
         self._update_keep_size_items()
-        # Not mirrored: Invert, Ignore case ... Keep: [drop-down]. Mirrored:
-        # [drop-down] : keep ... Ignore case, Invert.
         if mirrored:
-            # Mirrored all the way: the drop-down first, then ": keep".
+            # Mirrored all the way: [drop-down] : keep ... Ignore case,
+            # Invert, then Clear at the right end.
             keep_label.setText(": keep")
             options.addWidget(self.extra_copies_keep_copy)
+            options.addSpacing(6)
             options.addWidget(keep_label)
             options.addStretch(1)
-        options.addWidget(checks[0])
-        options.addSpacing(12)
-        options.addWidget(checks[1])
-        if not mirrored:
+            options.addWidget(self.prefer_ignore_case_cb)
+            options.addSpacing(12)
+            options.addWidget(self.prefer_invert_cb)
+            options.addSpacerItem(lead_spacer)
+            options.addWidget(self.prefer_clear_button)
+        else:
+            # Clear, Invert, Ignore case ... Keep: [drop-down].
+            options.addWidget(self.prefer_clear_button)
+            options.addSpacerItem(lead_spacer)
+            options.addWidget(self.prefer_invert_cb)
+            options.addSpacing(12)
+            options.addWidget(self.prefer_ignore_case_cb)
             options.addStretch(1)
-        # (The drop-down gives way first when the group is narrow.)
-        if not mirrored:
             options.addWidget(keep_label)
+            options.addSpacing(6)
             options.addWidget(self.extra_copies_keep_copy)
-        grid.addLayout(options, 1, entry_col)
+        grid.addLayout(options, 1, 0, 1, 2)
         return group
 
     def _update_prefer_clear_style(self):
@@ -565,6 +587,33 @@ class ComparisonCopyMixin:
         self._cmp_copy_offset_pending = True
         QTimer.singleShot(0, self._update_cmp_copy_offset)
 
+    def _update_keep_lead(self):
+        """Sets the "Extra copies keep" second row's lead spacer (beside
+        Clear) to the width that puts Invert / Ignore case right under the
+        text field (mirrored: ends them at its right edge) -- from where the
+        entry really sits, so it is exact whatever the style's metrics."""
+        spacer = getattr(self, "_keep_lead_spacer", None)
+        entry, clear = getattr(self, "prefer_names_entry", None), getattr(self, "prefer_clear_button", None)
+        group = getattr(self, "extra_copies_keep_group", None)
+        if spacer is None or entry is None or clear is None or group is None:
+            return
+        try:
+            if not group.isVisible() or entry.width() <= 0:
+                return
+            e_left = entry.mapTo(group, QPoint(0, 0)).x()
+            c_left = clear.mapTo(group, QPoint(0, 0)).x()
+            gap = 0
+            if self._keep_mirrored:
+                lead = c_left - (e_left + entry.width()) - gap
+            else:
+                lead = e_left - (c_left + clear.width()) - gap
+            lead = max(0, lead)
+        except RuntimeError:
+            return  # replaced by a UI rebuild
+        if spacer.sizeHint().width() != lead:
+            spacer.changeSize(lead, 0, QSizePolicy.Maximum, QSizePolicy.Minimum)
+            self._keep_options_layout.invalidate()
+
     def _update_cmp_copy_offset(self):
         """Duplicate Finder mode: the Comparison Options excerpt's left edge
         sits as far from the window's right edge as the left pane's
@@ -572,6 +621,7 @@ class ComparisonCopyMixin:
         arranged denser (more rows) when the room next to the Both Panes
         group gets short."""
         self._cmp_copy_offset_pending = False
+        self._update_keep_lead()
         spacer = getattr(self, "_cmp_copy_spacer", None)
         holder = getattr(self, "_cmp_copy_holder", None)
         row = getattr(self, "_cluster_row", None)
@@ -593,7 +643,7 @@ class ComparisonCopyMixin:
             needs = self._excerpt_need_widths()
             # The densest-needed arrangement that fits right of the Both
             # Panes group (the narrowest one if none does).
-            room = column_w - extra
+            room = column_w - extra - 16  # a little to spare (fonts differ)
             stage = next((i for i, need in enumerate(needs) if need <= room), len(needs) - 1)
             self._set_excerpt_stage(stage)
             # From the mirrored position, further left only as far as the

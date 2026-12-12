@@ -267,10 +267,12 @@ class ComparisonCopyMixin:
         self.extra_copies_keep_copy.setMinimumContentsLength(7)
         self._update_keep_size_items()
         # Not mirrored: Invert, Ignore case ... Keep: [drop-down]. Mirrored:
-        # Keep: [drop-down] ... Ignore case, Invert.
+        # [drop-down] : Keep ... Ignore case, Invert.
         if mirrored:
-            options.addWidget(keep_label)
+            # Mirrored all the way: the drop-down first, then ": Keep".
+            keep_label.setText(": Keep")
             options.addWidget(self.extra_copies_keep_copy)
+            options.addWidget(keep_label)
             options.addStretch(1)
         options.addWidget(checks[0])
         options.addSpacing(12)

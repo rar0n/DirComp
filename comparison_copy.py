@@ -172,6 +172,7 @@ class ComparisonCopyMixin:
         }
         for widget in self._excerpt_widgets.values():
             widget.setParent(group)
+        self._excerpt_full_labels = {k: self._excerpt_widgets[k].text() for k in self._EXCERPT_SHORT_LABELS}
         self._excerpt_rows = []
         self._excerpt_stage = None
         self._excerpt_needs = None
@@ -181,13 +182,17 @@ class ComparisonCopyMixin:
         self._set_excerpt_stage(0)
         return group
 
-    _EXCERPT_STAGES = 4
+    _EXCERPT_STAGES = 5
+    _EXCERPT_SHORT_LABELS = {"ext": "Ignore file ext.", "first": "Only first part",
+                             "same_size": "Hash same size"}
 
     def _set_excerpt_stage(self, stage: int):
         """Lays the Comparison Options excerpt's controls out in rows:
         stage 0 is the wide one (4 rows), 1 pairs them up more densely (5
-        rows), 2 is one column (7 rows) and 3 also puts the Comparison type
-        drop-down under its label (8 rows, the narrowest). Called as the room beside the Both Panes group changes
+        rows), 2 is one column (7 rows), 3 also puts the Comparison type
+        drop-down under its label (8 rows) and 4 the hash algorithm
+        drop-down too, with three of the labels shortened (9 rows, the
+        narrowest). Called as the room beside the Both Panes group changes
         (see _update_cmp_copy_offset)."""
         if stage == self._excerpt_stage:
             return
@@ -217,7 +222,7 @@ class ComparisonCopyMixin:
             outer.insertLayout(len(self._excerpt_rows), layout)
             self._excerpt_rows.append(layout)
 
-        if stage == 3:
+        if stage >= 3:
             row("type_label", indent=0)
             row("type_combo", indent=0)
         else:
@@ -231,13 +236,20 @@ class ComparisonCopyMixin:
             row("first", 12, "links")
             row("alg_label", "alg_combo")
             row("same_size")
-        else:  # 2 and 3
+        else:  # 2, 3 and 4
             row("ext")
             row("first")
-            row("alg_label", "alg_combo")
+            if stage == 4:
+                row("alg_label", indent=8)
+                row("alg_combo", indent=8)
+            else:
+                row("alg_label", "alg_combo")
             row("same_size")
             row("empty")
             row("links")
+        # The shortened labels only in the narrowest arrangement.
+        for key, short in self._EXCERPT_SHORT_LABELS.items():
+            w[key].setText(short if stage == 4 else self._excerpt_full_labels[key])
         self._excerpt_stage = stage
         for widget in w.values():
             widget.show()

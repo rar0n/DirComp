@@ -263,6 +263,8 @@ class ComparisonCopyMixin:
             combo.setMaximumWidth(16777215)
         m = outer.contentsMargins()
         outer.setContentsMargins(m.left(), m.top(), 0 if stage == 4 else _CLUSTER_GROUP_PAD, m.bottom())
+        # The title too, in the narrowest arrangement.
+        group.setTitle("Comparison Options" if stage == 4 else "Comparison Options excerpt")
         # The shortened labels only in the narrowest arrangement.
         for key, short in self._EXCERPT_SHORT_LABELS.items():
             w[key].setText(short if stage == 4 else self._excerpt_full_labels[key])

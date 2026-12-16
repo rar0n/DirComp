@@ -1,4 +1,5 @@
 # DirComp - Directory Compare and Duplicate Finder
+Python app for Windows and Linux (Tested Windows 10 and Linux Mint 21.3)
 
 ## Two modes
 - Compare Folders
@@ -14,24 +15,23 @@ Back up your files! (And also your folders!)
 
 ### Compare Folders (Gloaming Grey theme)
 
-<img width="1765" height="1344" alt="image" src="https://github.com/user-attachments/assets/b052e2f7-c9b4-42fb-aeff-96e1b4642695" />
+<img width="3856" height="2688" alt="image" src="https://github.com/user-attachments/assets/a1322b80-0f58-4efc-a955-49808709c0df" />
 
 ### Duplicate Finder (My Dark based colorful theme)
 
-<img width="1765" height="1344" alt="image" src="https://github.com/user-attachments/assets/7c608121-bcbe-4bde-bab1-a3adb6d2221f" />
+<img width="3856" height="2688" alt="image" src="https://github.com/user-attachments/assets/8d47f838-f039-483a-86ea-f92ba4c362b4" />
 
 
 ## Features (WIP)
 
-Python program that works in Windows and Linux (Tested Windows 10 and Linux Mint 21.3)
-
 ### Mainly
 - Compare folders (side-by-side)
+  - Now more file explorer-like, and also with my own special sauce.
 - Duplicate Finder (within a folder)
 - Color coded at-a-glance visual comparison
 - Filtered list
   - File Filter
-  - Hide unselected items (Repeat as needed)
+  - Hide selected items (Repeat as needed)
 - Statistics View
 
 
@@ -49,7 +49,11 @@ Python program that works in Windows and Linux (Tested Windows 10 and Linux Mint
       - Possible to select all duplicates, or all duplicates minus one copy
         - Which copy you keep can be filtered for
 - Filtering
-  - File Filter (editable filters)
+  - Global File Filter
+    - File types (editable)
+  - Extra copies keep (from Duplicate finder mode), base conditions on:
+    - File size and other metadata
+    - File filter (editable)
   - Hide selections (Hide selected items, work on the rest, repeat as needed)
   - Recursive Folder Selections - Whether or not to include non-expanded folders
 - Comparing files based on
@@ -79,6 +83,10 @@ Python program that works in Windows and Linux (Tested Windows 10 and Linux Mint
 ### Nice-to-have
 - Save selected items as a plain text list
 - Custom colors saved per-theme
+- STICKY SCROLL (VSCode like but for folders)
+  - Pin outermost or innermost x folders
+- Indentation lines
+  - Optional indentation line breaks for collapsed folders or sticky scroll pinned folders
 
 ### Road map / planned wish list / Maybe
 
@@ -368,5 +376,4 @@ Fingerprint is a shortened hash value, very fast but it's only hashing the file 
 ## Known issues
 
 Nothing major, but starting the program has become a bit slow lately, 2-3 seconds ish (not measured).
-
-
+- Behold: The Splash screen!

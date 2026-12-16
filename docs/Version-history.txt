@@ -1,0 +1,80 @@
+DirComp - Version history
+=========================
+Version format: YYYY.MM.DD.N (shown in the title bar since 2026-11-21).
+Earlier entries have dates only. Dates before 2026-11-07 are approximate
+(taken from session notes, not git). From 2026-11-07 on, dates come from git.
+
+
+--- Prototype ---------------------------------------------------------------
+
+2024-07      First try: simple Python/tkinter folder comparer. Compared folders,
+             but no clipboard for files/folders -- abandoned.
+
+
+--- "Directory compare take 2" (Python / PySide6) ---------------------------
+
+2026-08      Restart in PySide6. Dual-pane File List Views, diff coloring,
+             clipboard ops, Select group, Synchronize Views, Symmetrical GUI.
+~2026-08-22  Timeline Explorer (standalone histogram app) merged in as the
+             per-pane Statistics View: selection sync, filter-aware, log size axis.
+~2026-08-28  Settings tab (theme, colors, Global Options grid), narrow/wide
+             layout, Dual Pane option, bottom status line + progress bars,
+             transparent selection highlight, first ui_builder.py split
+             (custom_widgets.py), settings-load color fixes.
+
+~2026-09-19  Fixes: black-background folders on huge trees, slow Expand All,
+             progress bar overcounting. FLV indentation setting, Comparison
+             type colors table, empty-state messages.
+~2026-09-21  SV auto axis label angle, x-axis label skip/centering,
+             sliders next to spin boxes.
+~2026-09-22  SV hover color, ranged/hover opacity.
+~2026-09-24  FLV settings rework (font size, background, FLV Colors table).
+~2026-09-26  Unnatural scrolling, invert SV zoom direction.
+~2026-09-27  Folder history drop-down, history limit / Clear History.
+~2026-09-29  Copy/Move across buttons into Clipboard group; SV title line,
+             Free: color, Misc Colors.
+~2026-09-30  Select buttons work per pane, mirrored with Synchronize Views.
+
+2026-10      (no notes)
+
+
+--- On GitHub (rar0n/DirComp) -----------------------------------------------
+
+2026-11-07   Repo created. Comparison types, Ignore file extensions, hashing
+             (Hash button, Content differs), folder snapshots (.fss),
+             read-only snapshot mode, Item Parent.
+2026-11-15   Dynamic button-group layout (narrow mode + center divider
+             removed), equal-width panes, label wrapping.
+2026-11-18   Persistent hash cache (SQLite), "Changed since cached",
+             per-pane upper status line, Refresh, Open with.
+2026-11-19   Duplicate Finder mode (grouping, Duplicates/Extra copies,
+             duplicate colors, right-pane duplicate list).
+2026-11-20   Settings packing layout; mode buttons, Swap, perf fix for
+             Compare folders toggle.
+2026.11.21.9 Both Panes group, Quick Options, Name / Name and size types,
+             Sel. dups/extras, list modes + Count column, Copy Metadata menu,
+             scrollbar marker luminance threshold, version in title bar.
+2026.11.22.49 File Filter tab (any-part match, wildcards, separators), SV File
+             Filter metric, Copy FLV data, Binary sizes, Item/All Childs,
+             Copy flat, Clipboard re-arrangement, 2-way Sync button.
+2026-11-23   Group borders, Settings width grid, FlowLayout branch-and-bound,
+             selected-folder indent line highlight, colors split into blocks.
+2026.11.24.9 default_settings.json / Reload Defaults, pane drag and drop,
+             Sync selects results, hash progress bars in FLV, default theme
+             colors (Dark / Light / Gloaming Grey), Sync summary table.
+2026.11.26.8 SV nested log size bins, log base 2/e/10, SV scrollbar markers.
+2026-11-30   Main tab re-arrangement, Duplicate Finder 3x4 Select grid.
+2026-12-02   Quick Options: Nice bins / Bin count, Binary sizes; Reset view fit.
+2026.12.03.3 Hide unsel. / Unhide all, hidden count, context-menu Delete.
+2026.12.04.11 Settings kept across UI rebuilds, 5x faster mode switch,
+             title/overview counts, Sync overview columns, Overwrite option.
+2026.12.05.11 Wheel guard for lists/tables, Sync selects folders, calendar
+             unit stripping in SV, new-project docs.
+2026.12.06.5 Settings packing spot search, compact layout, splash screen,
+             official name "DirComp", startup time shown.
+2026.12.09.2 Color picker fixes (hex field focus, opens on current color).
+2026.12.12.12 Extra copies keep: Largest/Smallest + Prefer names; context menu
+             Select all / explorer-style Paste; Comparison Options excerpt layouts.
+2026.12.16.10 Byte-based transfer progress, speed + time left, Cancel confirm,
+             Sync in-place overwrite, File Operations menu, FLV sticky scroll,
+             collapsed-folder indent markers.

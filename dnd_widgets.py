@@ -757,7 +757,16 @@ class DirDropTreeWidget(QTreeWidget):
         # Qt scrolls by moving the viewport's pixels, pinned rows included,
         # and repaints only the strip that came into view -- so the area the
         # pinned rows held and now hold has to be repainted too.
+        # Scrolling up moves the old pinned rows *down* by the scrolled
+        # distance, so that stretch below them needs repainting as well --
+        # missing that left copies of them riding along with the list.
+        # (dy is in rows when the view scrolls per item, else pixels.)
+        old_height = self._sticky_painted_h
         super().scrollContentsBy(dx, dy)
+        if old_height and dy > 0:
+            moved = dy * self._sticky_row_height() \
+                if self.verticalScrollMode() == QAbstractItemView.ScrollPerItem else dy
+            self.viewport().update(QRect(0, 0, self.viewport().width(), old_height + moved))
         self._invalidate_sticky_area()
 
     def dataChanged(self, top_left, bottom_right, roles=()):
@@ -780,12 +789,8 @@ class DirDropTreeWidget(QTreeWidget):
             # Deepest first, so a row being pushed up slides under its
             # parent's pinned row rather than over it.
             for item, top, height in reversed(rows):
-                index = self.indexFromItem(item, 0)
-                option = QStyleOptionViewItem()
-                self.initViewItemOption(option)
-                option.rect = QRect(0, top, max(width, self.header().length()), height)
                 painter.fillRect(QRect(0, top, width, height), base)
-                self.drawRow(painter, option, index)
+                self._paint_sticky_row(painter, item, top, height)
             bottom = max(top + height for _, top, height in rows)
             gradient = QLinearGradient(0, bottom, 0, bottom + _STICKY_SHADOW_PX)
             gradient.setColorAt(0.0, QColor(0, 0, 0, 70))
@@ -794,6 +799,87 @@ class DirDropTreeWidget(QTreeWidget):
         finally:
             painter.end()
         self._sticky_painted_h = bottom + _STICKY_SHADOW_PX
+
+    def _paint_sticky_row(self, painter, item, top, height):
+        """Paints `item`'s row at y=`top`: what QTreeView::drawRow does for
+        a row, minus its one catch -- drawRow takes the row's indentation
+        (and alternate-row shading) from an internal "row being drawn now"
+        counter that only its own paint loop sets, so called from here it
+        indented a pinned row like whichever row Qt happened to paint last
+        (the names jumping about on every hover repaint). Here the
+        indentation comes from the item's own depth instead. Columns in
+        their on-screen order, each: row background, then for the Name
+        column the indentation area (background + our drawBranches guide
+        lines/arrow), then the delegate's cell."""
+        header = self.header()
+        selection = self.selectionModel()
+        style = self.style()
+        index0 = self.indexFromItem(item, 0)
+        depth = len(self._ancestor_chain(item))
+        indent_w = self.indentation() * (depth + (1 if self.rootIsDecorated() else 0))
+        focused = self.hasFocus()
+        current = self.currentIndex()
+        cursor = self.viewport().mapFromGlobal(QCursor.pos())
+        hovered = (self.viewport().underMouse() and top <= cursor.y() < top + height
+                   and 0 <= cursor.x() < self.viewport().width())
+        columns = [header.logicalIndex(v) for v in range(header.count())]
+        columns = [c for c in columns if not header.isSectionHidden(c)]
+        for n, column in enumerate(columns):
+            index = index0.sibling(index0.row(), column)
+            if not index.isValid():
+                continue
+            position = self.columnViewportPosition(column)
+            col_w = header.sectionSize(column)
+            opt = QStyleOptionViewItem()
+            self.initViewItemOption(opt)
+            opt.showDecorationSelected = True  # whole rows are selected
+            if len(columns) == 1:
+                opt.viewItemPosition = QStyleOptionViewItem.OnlyOne
+            elif n == 0:
+                opt.viewItemPosition = QStyleOptionViewItem.Beginning
+            elif n == len(columns) - 1:
+                opt.viewItemPosition = QStyleOptionViewItem.End
+            else:
+                opt.viewItemPosition = QStyleOptionViewItem.Middle
+            if selection is not None and selection.isSelected(index):
+                opt.state |= QStyle.State_Selected
+            if focused and current == index:
+                opt.state |= QStyle.State_HasFocus
+            if hovered:
+                opt.state |= QStyle.State_MouseOver
+            opt.palette.setCurrentColorGroup(
+                QPalette.Active if opt.state & QStyle.State_Active else QPalette.Inactive)
+            if column == 0:
+                branches = QRect(position, top, indent_w, height)
+                clip = branches.width() > col_w
+                if clip:
+                    painter.save()
+                    painter.setClipRect(QRect(position, top, col_w, height), Qt.IntersectClip)
+                show_dec = opt.showDecorationSelected
+                opt.showDecorationSelected = bool(style.styleHint(
+                    QStyle.SH_ItemView_ShowDecorationSelected, opt, self))
+                opt.features |= QStyleOptionViewItem.HasDecoration
+                opt.rect = branches
+                style.drawPrimitive(QStyle.PE_PanelItemViewRow, opt, painter, self)
+                opt.features &= ~QStyleOptionViewItem.HasDecoration
+                state = opt.state
+                opt.state &= ~QStyle.State_Selected
+                opt.rect = QRect(position + indent_w, top, col_w - indent_w, height)
+                style.drawPrimitive(QStyle.PE_PanelItemViewRow, opt, painter, self)
+                opt.state = state
+                opt.showDecorationSelected = show_dec
+                if self.indentation():
+                    self.drawBranches(painter, branches, index0)
+                if clip:
+                    painter.restore()
+            else:
+                state = opt.state
+                opt.state &= ~QStyle.State_Selected
+                opt.rect = QRect(position, top, col_w, height)
+                style.drawPrimitive(QStyle.PE_PanelItemViewRow, opt, painter, self)
+                opt.state = state
+            delegate = self.itemDelegateForIndex(index) or self.itemDelegate()
+            delegate.paint(painter, opt, index)
 
     def _sticky_press(self, event, item) -> bool:
         """A left press on `item`'s pinned row: scroll back to the folder

@@ -480,9 +480,11 @@ class DirDropTreeWidget(QTreeWidget):
       navigates this view into it
     - lets selected items be dragged out as real files/folders, e.g. onto a
       file manager window
-    - takes items dragged from this or the other pane only with a modifier:
-      Ctrl+drop copies, Shift+drop moves (see _internal_drop_plan);
-      a plain drop does nothing
+    - with "Pane drag'n'drop" on (Settings > Global Options), takes items
+      dragged from this or the other pane as a file explorer does: into the
+      folder they are dropped on or in; a plain drop moves within one pane
+      and copies across panes, Ctrl copies, Shift moves (see
+      _internal_drop_plan). Off, items dropped from either pane are ignored.
     """
     directoryDropped = Signal(str)
     # (paths, target folder or "" for this pane's own root, move?, source tree)
@@ -498,6 +500,8 @@ class DirDropTreeWidget(QTreeWidget):
         self.header().sectionResized.connect(self._on_section_resized)
         # Set by the owner to get notified once an outgoing drag finishes.
         self.after_drag = None
+        # Set by the owner to a zero-arg callable: is "Pane drag'n'drop" on?
+        self.pane_dnd_enabled = None
         # Set by the owner (UiBuilderMixin._build_directory_widgets) to a
         # zero-arg callable returning the current indentation-line
         # settings as a tuple: (enabled, thickness_px, steps, color1_hex,
@@ -981,37 +985,52 @@ class DirDropTreeWidget(QTreeWidget):
         """For a drag that started in one of the app's own file lists (either
         pane, or this one): (paths, target folder or "" for this pane's own
         root, move) when dropping here would do something, else None.
-        Nothing happens without a modifier, so an accidental drag-and-drop
-        is harmless: Ctrl+drop copies, Shift+drop moves (Shift wins if both
-        are held). Dropped on a folder row the items go into that folder;
-        anywhere else, into the pane's root folder (not from this same
-        pane, where that would be a no-op)."""
-        modifiers = event.modifiers()
-        move = bool(modifiers & Qt.ShiftModifier)
-        if not (move or modifiers & Qt.ControlModifier):
+
+        Only with "Pane drag'n'drop" on (pane_dnd_enabled); off, nothing
+        happens. On, as in a file explorer: dropped on a folder row the
+        items go into that folder, on a file row into that file's folder,
+        anywhere else into the pane's own folder. A plain drop moves within
+        one pane and copies across panes (whatever drives they are on);
+        Ctrl copies, Shift moves (Shift wins if both are held)."""
+        enabled = self.pane_dnd_enabled
+        if not (enabled and enabled()):
             return None
         paths = [u.toLocalFile() for u in event.mimeData().urls() if u.isLocalFile()]
         if not paths:
             return None
+        same_pane = event.source() is self
+        modifiers = event.modifiers()
+        if modifiers & Qt.ShiftModifier:
+            move = True
+        elif modifiers & Qt.ControlModifier:
+            move = False
+        else:
+            move = same_pane
         item = self.itemAt(event.position().toPoint())
         target = ""
         if item is not None:
             path = item.data(0, PATH_ROLE)
-            if path and os.path.isdir(path):
-                target = path
-        if event.source() is self:
-            if not target:
-                return None
-            norm = os.path.normpath
-            # Not onto itself or into its own subtree, and not into the
-            # folder it is already in.
-            paths = [p for p in paths
-                     if norm(p) != norm(target)
-                     and not norm(target).startswith(norm(p) + os.sep)
-                     and norm(os.path.dirname(p)) != norm(target)]
-            if not paths:
-                return None
+            if path:
+                target = path if item.data(0, IS_DIR_ROLE) else os.path.dirname(path)
+        dest = target or self.root_folder()
+        if not dest:
+            return None
+        norm = os.path.normpath
+        # Never onto itself or into its own subtree; a move also skips
+        # what is already in that folder (nothing to do). A copy into its
+        # own folder is left to Paste's name-conflict question.
+        paths = [p for p in paths
+                 if norm(p) != norm(dest)
+                 and not norm(dest).startswith(norm(p) + os.sep)
+                 and not (move and norm(os.path.dirname(p)) == norm(dest))]
+        if not paths:
+            return None
         return paths, target, move
+
+    def root_folder(self) -> str:
+        """The pane's own folder (set by the owner via root_folder_getter)."""
+        getter = getattr(self, "root_folder_getter", None)
+        return getter() if getter else ""
 
     def dragMoveEvent(self, event):
         if not event.mimeData().hasUrls():

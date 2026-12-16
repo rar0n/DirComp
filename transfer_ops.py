@@ -48,13 +48,16 @@ class _CopyCancelled(Exception):
 
 
 class _TransferTally:
-    """Live "N of M items, X of Y, S/s" status text during a transfer (the
-    bar itself counts bytes, see _transfer_paths), refreshed about once a
-    second. The speed is the bytes copied over the last few seconds (so it
-    follows the drive, not the whole run's average), shown once there is
-    at least half a second of data."""
+    """Live "N of M items, X of Y, S/s, T left" status text during a
+    transfer (the bar itself counts bytes, see _transfer_paths), refreshed
+    about once a second. Speed and time left come from the last few
+    seconds (so they follow the drive, not the whole run's average), shown
+    once there is at least half a second of data. Time left uses the same
+    work measure as the bar -- bytes plus a share per item -- so a run of
+    many small files is estimated as well as one big file."""
 
     _SPEED_WINDOW = 3.0
+    _ITEM_BYTES = _ITEM_UNITS * _UNIT
 
     def __init__(self, app, total_items: int, total_bytes: int):
         self._app = app
@@ -63,25 +66,37 @@ class _TransferTally:
         self.items = 0
         self.bytes = 0
         self._last = None
-        self._samples = collections.deque()  # (time, bytes so far)
+        self._samples = collections.deque()  # (time, bytes, work) so far
 
-    def speed(self, now: float):
-        """Bytes per second over the window, or None if too early."""
+    def _work(self, n_bytes, n_items):
+        return n_bytes + n_items * self._ITEM_BYTES
+
+    def rates(self, now: float):
+        """(bytes/s, work/s) over the window, or None if too early."""
         samples = self._samples
         while len(samples) > 1 and now - samples[1][0] >= self._SPEED_WINDOW:
             samples.popleft()
-        t0, b0 = samples[0]
-        if now - t0 < 0.5:
+        t0, b0, w0 = samples[0]
+        dt = now - t0
+        if dt < 0.5:
             return None
-        return (self.bytes - b0) / (now - t0)
+        return (self.bytes - b0) / dt, (self._work(self.bytes, self.items) - w0) / dt
+
+    @staticmethod
+    def _format_left(seconds: float) -> str:
+        s = int(seconds + 0.5)
+        if s < 60:
+            return f"{s} s left"
+        if s < 3600:
+            return f"{s // 60} min {s % 60:02d} s left"
+        return f"{s // 3600} h {s % 3600 // 60:02d} min left"
 
     def add(self, n_bytes: int, item: bool):
         self.bytes += n_bytes
         if item:
             self.items += 1
         now = time.monotonic()
-        if n_bytes or not self._samples:
-            self._samples.append((now, self.bytes))
+        self._samples.append((now, self.bytes, self._work(self.bytes, self.items)))
         if self._last is not None and now - self._last < 1.0:
             return
         self._last = now
@@ -89,12 +104,17 @@ class _TransferTally:
         if label is None:
             return
         text = f"{self.items} of {self.total_items} items"
+        fmt = self._app.format_size
+        rates = self.rates(now)
         if self.total_bytes:
-            fmt = self._app.format_size
             text += f", {fmt(self.bytes)} of {fmt(self.total_bytes)}"
-            speed = self.speed(now)
-            if speed is not None:
-                text += f", {fmt(int(speed))}/s"
+            if rates is not None:
+                text += f", {fmt(int(rates[0]))}/s"
+        if rates is not None and rates[1] > 0:
+            left = (self._work(self.total_bytes, self.total_items)
+                    - self._work(self.bytes, self.items)) / rates[1]
+            if left >= 1:
+                text += f", {self._format_left(left)}"
         duration = self._app._format_last_operation_duration()
         label.setText(f"{text} ({duration})" if duration else text)
 
@@ -1575,13 +1595,13 @@ class TransferMixin:
         return names_by_target, overwrite
 
     def _on_paths_dropped(self, pane: DirectoryPane, paths, target_dir: str, move: bool, source_tree):
-        """Items dragged from one of the file lists and dropped (with Ctrl =
-        copy, Shift = move -- see DirDropTreeWidget._internal_drop_plan) on
-        `pane`: into `target_dir`, or the pane's own folder when that is
-        "". Runs the same way Paste does, and selects what arrived. Deferred
-        to the next event-loop turn so the drag itself finishes first (the
-        drag's own after-drag refresh then finds the transfer running and
-        stays out of the way)."""
+        """Items dragged from one of the file lists and dropped on `pane`
+        with "Pane drag'n'drop" on (see DirDropTreeWidget._internal_drop_plan
+        for move/copy and the target): into `target_dir`, or the pane's own
+        folder when that is "". Works as Paste does -- items directly into
+        the folder by name, the same Overwrite / Rename / Cancel question
+        if a name is taken there -- and selects what arrived. Deferred to
+        the next event-loop turn so the drag itself finishes first."""
         def run():
             if getattr(self, "active_transfer_progress", None) is not None:
                 return
@@ -1592,8 +1612,12 @@ class TransferMixin:
             if not base_dir or not os.path.isdir(base_dir):
                 QMessageBox.warning(self, "Copy/Move", "Select a valid destination directory first.")
                 return
-            rel_root = self._safe_rel_root(paths, source_pane.entry.text())
-            self._paste_paths(pane, list(paths), base_dir, move, rel_root, source_pane=source_pane)
+            plan = self._flat_paste_plan(list(paths), [base_dir], move)
+            if plan is None:
+                return  # Cancel
+            names_by_target, overwrite = plan
+            self._paste_paths(pane, list(paths), base_dir, move, None, source_pane=source_pane,
+                              names_by_target=names_by_target, overwrite_policy=overwrite)
         QTimer.singleShot(0, run)
 
     def _paste_paths(self, pane: DirectoryPane, paths, base_dir: str, cut: bool, rel_root,
@@ -1607,9 +1631,6 @@ class TransferMixin:
         into as well (never with a move). `names_by_target` /
         `overwrite_policy`: Paste's answer to name conflicts, per target
         folder (see _flat_paste_plan / _transfer_paths)."""
-        if not from_clipboard:
-            rel_root = self._safe_rel_root(paths, self._clipboard_source_base_dir)
-
         progress = self._start_transfer_progress(label="Enumerating...", pane=pane)
         errors, dest_paths = [], []
         try:
@@ -1624,6 +1645,9 @@ class TransferMixin:
 
             if cut and from_clipboard:
                 QApplication.clipboard().clear()
+                self._clear_cut_marks()
+            elif cut and self._cut_paths & set(paths):
+                # A drag-move of items that were also Cut: they have moved.
                 self._clear_cut_marks()
 
             self._update_listings_after_transfer(progress)

@@ -290,6 +290,10 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             # Settings tab -> Options -> "Use Binary sizes" (see
             # constants.format_bytes): off = decimal kB/MB, on = KiB/MiB.
             self._binary_sizes = False
+            # Settings tab -> Options -> "Pane drag'n'drop" (see
+            # DirDropTreeWidget._internal_drop_plan): off = items dropped
+            # on the file lists are ignored.
+            self._pane_dnd = False
             # Settings tab -> Sync Settings (see FolderSyncMixin._sync_mismatch).
             self._sync_warn_enabled = True
             self._sync_warn_percent = 50

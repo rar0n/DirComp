@@ -273,10 +273,17 @@ class PaneBuilderMixin:
         # "defer past the current call stack" fix
         # _schedule_selection_markers_update already relies on for a
         # near-identical reason.
+        # Only a drag that ended as a Move somewhere else (another file
+        # manager) can have changed this list: a drop on one of these
+        # lists is accepted as a Copy (the transfer refreshes on its own),
+        # and a drag dropped nowhere or copied out changes nothing.
         tree.after_drag = lambda action: QTimer.singleShot(
             0, lambda: self.update_listings()
             if getattr(self, "active_transfer_progress", None) is None else None
-        )
+        ) if action == Qt.MoveAction else None
+        # "Pane drag'n'drop" (Settings > Global Options): read live.
+        tree.pane_dnd_enabled = lambda: getattr(self, "_pane_dnd", False)
+        tree.root_folder_getter = lambda p=pane: p.entry.text()
         pane.tree = tree
         # This tree is a brand new, empty widget -- but pane.snapshot_root/
         # pane._last_listed_dir (see listing_ops.py) live on the

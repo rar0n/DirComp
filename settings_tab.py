@@ -433,6 +433,20 @@ class SettingsTabMixin:
         global_grid.addWidget(self.use_binary_sizes_cb, 1, 4)
         self._apply_binary_sizes(self._binary_sizes)
 
+        # Row 2, column 4 (under Use Binary sizes): "Pane drag'n'drop".
+        # Only on this tab; read live by both file lists.
+        self.pane_dnd_cb = QCheckBox("Pane drag'n'drop")
+        self.pane_dnd_cb.setChecked(self._pane_dnd)
+        self.pane_dnd_cb.setToolTip(
+            "On: drag items within a pane or between the panes as in a file explorer --\n"
+            "dropped on a folder they go into it, on a file into its folder, elsewhere into\n"
+            "the pane's folder. A plain drop moves within a pane and copies across panes;\n"
+            "hold Ctrl to copy, Shift to move.\n"
+            "Off: items dropped on the file lists are ignored (dragging out to other\n"
+            "programs, and dropping a folder in to open it, still work).")
+        self.pane_dnd_cb.toggled.connect(lambda checked: setattr(self, "_pane_dnd", bool(checked)))
+        global_grid.addWidget(self.pane_dnd_cb, 2, 4)
+
         # Row 2: dependents, each indented below its decider.
         # Symmetrical GUI/Synchronize Views depend on Dual Pane; Expand
         # To Selection depends on Recursive Folder Selections; Sort

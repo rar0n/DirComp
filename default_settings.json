@@ -25,6 +25,7 @@
   "folder_counts_include_subfolders": true,
   "compact_settings_layout": true,
   "binary_sizes": true,
+  "pane_drag_and_drop": false,
   "context_menu_separator": 1,
   "context_menu_column_spaces": 2,
   "context_menu_indent_spaces": 2,

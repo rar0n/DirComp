@@ -162,7 +162,7 @@ is; it took many rounds to get right.
 - `pin_first=True` (default): the first block always stays top-left
   (e.g. "Theme" first in Global Settings).
 - `reorder=False` where order has meaning (Left pane / Right pane).
-- `compact` (DirComp: Global Options -> "Compact Settings layout"): a taller
+- `compact` (DirComp: Global Options -> "Settings compacter 2", formerly "Compact Settings layout"): a taller
   arrangement may win if it is narrower by a larger *share* of the width than
   the share of height it adds. Shares, not pixels: in pixels a wide section
   traded lots of height for width its frame takes up anyway. Ragnar keeps it

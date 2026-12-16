@@ -1695,7 +1695,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         self.left_cancel_button.setFixedSize(cancel_w, uniform_h)
         self.left_cancel_button.setStyleSheet(self._cancel_button_stylesheet())
         self.left_cancel_button.setToolTip("Stop the current operation")
-        self.left_cancel_button.clicked.connect(self._cancel_transfer_progress)
+        self.left_cancel_button.clicked.connect(self._on_cancel_button_clicked)
         self.left_cancel_button.setEnabled(False)
 
         self.right_progress_bar = QProgressBar()
@@ -1710,7 +1710,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         self.right_cancel_button.setFixedSize(cancel_w, uniform_h)
         self.right_cancel_button.setStyleSheet(self._cancel_button_stylesheet())
         self.right_cancel_button.setToolTip("Stop the current operation")
-        self.right_cancel_button.clicked.connect(self._cancel_transfer_progress)
+        self.right_cancel_button.clicked.connect(self._on_cancel_button_clicked)
         self.right_cancel_button.setEnabled(False)
 
         # Left/right pane selection counts -- moved here from the

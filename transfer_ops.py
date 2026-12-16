@@ -18,7 +18,8 @@ import time
 
 from PySide6.QtCore import Qt, QTimer, QUrl, QMimeData
 from PySide6.QtGui import QFont
-from PySide6.QtWidgets import QApplication, QInputDialog, QMessageBox
+from PySide6.QtWidgets import (QApplication, QDialog, QHBoxLayout, QInputDialog, QLabel, QMessageBox,
+                               QPushButton, QVBoxLayout)
 
 from constants import PATH_ROLE, GNOME_COPIED_FILES_MIME
 from listing_ops import COLUMN_COUNT
@@ -37,6 +38,11 @@ _ITEM_UNITS = 16
 # chunks; smaller ones are quick enough to copy in one go.
 _CHUNK = 4 * 1024 * 1024
 _CHUNK_MIN = _CHUNK
+# A big file that replaces an existing one is written to a part-file next
+# to it first (the old one stays until the new one is complete) -- if the
+# drive has room for the whole new file plus this much. Otherwise it is
+# rewritten in place, which needs no room beyond the size difference.
+_PART_FILE_MARGIN = 16 * 1024 * 1024
 
 
 def _units(n_bytes: int) -> int:
@@ -479,6 +485,77 @@ class TransferMixin:
         not yet reached are skipped; see _transfer_paths."""
         if self.active_transfer_progress is not None:
             self.active_transfer_progress.cancelled = True
+
+    def _on_cancel_button_clicked(self):
+        """Either side's Cancel button. During a copy, move or Sync (a
+        progress with a `cancel_verb`, see _transfer_paths/_sync_execute)
+        it asks first -- the work pauses while the question is open;
+        anything else (a search, a recount, a listing) stops at once."""
+        progress = self.active_transfer_progress
+        if progress is None:
+            return
+        verb = getattr(progress, "cancel_verb", None)
+        if verb and not self._confirm_cancel_transfer(verb):
+            return
+        self._cancel_transfer_progress()
+
+    def _confirm_cancel_transfer(self, verb: str) -> bool:
+        """"Really cancel" / "Continue <verb>" -- the two buttons far apart,
+        continuing the default (Enter, Esc and closing the window all
+        continue). Mentions a file being rewritten in place (see
+        _copy_file_in_chunks): cancelling leaves that one incomplete."""
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Cancel?")
+        layout = QVBoxLayout(dialog)
+        done = {"copying": "copied", "moving": "moved"}.get(verb, "done")
+        text = (f"Stop {verb}?\n\nWhat is already {done} stays as it is; "
+                f"the rest is skipped.")
+        in_place = getattr(self, "_overwriting_in_place", None)
+        if in_place:
+            text += (f"\n\n\"{os.path.basename(in_place)}\" is being overwritten in place "
+                     f"(too little free space for a safe copy): stopping now leaves it "
+                     f"incomplete -- its old contents are already gone.")
+        label = QLabel(text)
+        label.setWordWrap(True)
+        layout.addWidget(label)
+        row = QHBoxLayout()
+        continue_btn = QPushButton(f"Continue {verb}")
+        cancel_btn = QPushButton("Really cancel")
+        row.addWidget(continue_btn)
+        row.addSpacing(120)
+        row.addStretch(1)
+        row.addWidget(cancel_btn)
+        layout.addSpacing(8)
+        layout.addLayout(row)
+        continue_btn.setDefault(True)
+        continue_btn.setAutoDefault(True)
+        cancel_btn.setAutoDefault(False)
+        continue_btn.clicked.connect(dialog.reject)
+        cancel_btn.clicked.connect(dialog.accept)
+        dialog.setMinimumWidth(420)
+        return dialog.exec() == QDialog.Accepted
+
+    def _switch_transfer_side(self, progress, pane: DirectoryPane):
+        """Move a running `progress` onto `pane`'s side of the status line
+        (bar, status text, Cancel) -- Sync's second direction (see
+        _sync_execute). The side it leaves is reset the way
+        _finish_transfer_progress resets it."""
+        old_bar = getattr(self, "_active_progress_bar", None)
+        if old_bar is not None:
+            old_bar.setProperty("busy", False)
+            old_bar.style().unpolish(old_bar)
+            old_bar.style().polish(old_bar)
+            old_bar.setRange(0, 1)
+            old_bar.setValue(0)
+        old_cancel = getattr(self, "_active_cancel_button", None)
+        if old_cancel is not None:
+            old_cancel.setEnabled(False)
+        is_right = pane is self.right
+        self._active_progress_bar = self.right_progress_bar if is_right else self.left_progress_bar
+        self._active_status_label = self.right_selection_label if is_right else self.left_selection_label
+        self._active_cancel_button = self.right_cancel_button if is_right else self.left_cancel_button
+        progress._bar = self._active_progress_bar
+        self._active_cancel_button.setEnabled(True)
 
     def _update_listings_after_transfer(self, progress, **update_kwargs):
         """self.update_listings(), but not short-circuited by `progress`
@@ -929,8 +1006,7 @@ class TransferMixin:
                 counted.add(f)
         return sizes, counted
 
-    @staticmethod
-    def _copy_file_in_chunks(src, dest, advance, before_replace=None) -> bool:
+    def _copy_file_in_chunks(self, src, dest, advance, before_replace=None) -> str:
         """Copy `src` to `dest` (contents and metadata, like shutil.copy2)
         a chunk at a time, calling advance(bytes) after each one -- so the
         bar moves during a big file and Cancel is noticed within it.
@@ -939,7 +1015,23 @@ class TransferMixin:
         the part-file and leaves any existing `dest` untouched.
         `before_replace()`, if given, runs once the copy is complete, just
         before the rename (Sync sends the old version to the trash there,
-        so a cancelled copy never leaves the target missing)."""
+        so a cancelled copy never leaves the target missing).
+
+        Overwriting an existing file (no before_replace) on a drive without
+        room for the whole new file plus _PART_FILE_MARGIN: the old file is
+        rewritten in place instead -- no room needed beyond the size
+        difference, but a Cancel midway then leaves it incomplete.
+
+        Returns "done", "cancelled" (nothing changed) or "partial"
+        (cancelled while rewriting in place: `dest` is incomplete)."""
+        if before_replace is None and os.path.isfile(dest):
+            try:
+                size = os.path.getsize(src)
+                free = shutil.disk_usage(os.path.dirname(dest) or ".").free
+            except OSError:
+                size, free = 0, None
+            if free is not None and free < size + _PART_FILE_MARGIN:
+                return self._rewrite_file_in_place(src, dest, advance)
         part = os.path.join(os.path.dirname(dest), f".{os.path.basename(dest)}.dircomp-part")
         try:
             with open(src, "rb") as fin, open(part, "wb") as fout:
@@ -971,19 +1063,39 @@ class TransferMixin:
             if before_replace is not None:
                 before_replace()
             os.replace(part, dest)
-            return True
+            return "done"
         except _CopyCancelled:
             try:
                 os.remove(part)
             except OSError:
                 pass
-            return False
+            return "cancelled"
         except Exception:  # OSError, or whatever before_replace raised
             try:
                 os.remove(part)
             except OSError:
                 pass
             raise
+
+    def _rewrite_file_in_place(self, src, dest, advance) -> str:
+        """Overwrite `dest` with `src` in place, in chunks (see
+        _copy_file_in_chunks for when): truncating it first frees its old
+        space. While running, self._overwriting_in_place names it so the
+        Cancel question can warn. "done" or "partial"."""
+        self._overwriting_in_place = dest
+        try:
+            with open(src, "rb") as fin, open(dest, "wb") as fout:
+                while True:
+                    data = fin.read(_CHUNK)
+                    if not data:
+                        break
+                    fout.write(data)
+                    if not advance(len(data)):
+                        return "partial"
+            shutil.copystat(src, dest)
+            return "done"
+        finally:
+            self._overwriting_in_place = None
 
     def _transfer_paths(self, paths, dest_dir, move: bool, rel_root=None, progress=None,
                         names=None, overwrite_policy=None):
@@ -1022,7 +1134,17 @@ class TransferMixin:
         paths = self._dedupe_nested_paths(paths)
         if not self._check_space_for_transfer(paths, dest_dir, move):
             return [], []
+        if progress is not None:
+            # Cancel asks first while this runs (see _on_cancel_button_clicked).
+            progress.cancel_verb = "moving" if move else "copying"
+        try:
+            return self._transfer_paths_run(paths, dest_dir, move, rel_root, progress, names, overwrite_policy)
+        finally:
+            if progress is not None:
+                progress.cancel_verb = None
 
+    def _transfer_paths_run(self, paths, dest_dir, move, rel_root, progress, names, overwrite_policy):
+        """The body of _transfer_paths (see there)."""
         if progress is not None:
             self._set_transfer_label("Enumerating...")
         dirs, files = self._enumerate_transfer_items(paths, progress=progress)
@@ -1157,9 +1279,11 @@ class TransferMixin:
                 if pending_bytes >= _CHUNK_MIN:
                     # Big file, really copied (a copy, or a move to
                     # another drive): in chunks, the bar moving with it.
-                    done = self._copy_file_in_chunks(src, dest, advance)
-                    if not done:
-                        break  # cancelled midway; partial copy removed
+                    status = self._copy_file_in_chunks(src, dest, advance)
+                    if status == "partial":
+                        errors.append(f"{dest}: cancelled while overwriting -- this file is incomplete")
+                    if status != "done":
+                        break  # cancelled midway (a part-file copy is removed)
                     if move:
                         os.remove(src)
                 else:

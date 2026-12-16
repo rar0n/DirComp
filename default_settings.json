@@ -10,8 +10,6 @@
   "hash_progress_in_list": true,
   "invert_statistics_zoom": false,
   "file_list_history_limit": 30,
-  "sticky_scroll": true,
-  "sticky_scroll_max_rows": 5,
   "comparison_type": 0,
   "hash_algorithm": 2,
   "fingerprint_start_kb": 64,

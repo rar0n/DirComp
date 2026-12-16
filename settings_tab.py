@@ -1071,8 +1071,10 @@ class SettingsTabMixin:
 
         # ---- Sticky scroll (Level 2): while scrolling through an expanded
         # folder, its row and its parent folders' rows stay pinned at the
-        # top of the list (see DirDropTreeWidget._sticky_rows). Global, not
-        # per theme. ----
+        # top of the list (see DirDropTreeWidget._sticky_rows). Per theme
+        # (font sizes differ between themes): the controls through the
+        # color set's "widgets", the separator color as its own color-set
+        # entry. ----
         sticky_group = QGroupBox("")
         sticky_outer = QVBoxLayout(sticky_group)
         sticky_enable_row = QHBoxLayout()
@@ -1087,22 +1089,78 @@ class SettingsTabMixin:
         sticky_enable_row.addWidget(self.sticky_scroll_cb)
         sticky_enable_row.addStretch(1)
         sticky_outer.addLayout(sticky_enable_row)
-        sticky_rows_row = QHBoxLayout()
-        self.sticky_scroll_max_rows_label = QLabel("Max sticky rows:")
-        self.sticky_scroll_max_rows_spin = SliderSpinBox()
-        self.sticky_scroll_max_rows_spin.setRange(1, 20)
-        self.sticky_scroll_max_rows_spin.setValue(self._sticky_scroll_max_rows)
-        self.sticky_scroll_max_rows_spin.setToolTip(
-            "How many folder levels can be pinned at once; deeper levels scroll "
-            "normally. Never more than half the list's height, whatever this is set to."
+
+        # Which folder levels get pinned when they don't all fit.
+        sticky_mode_row = QHBoxLayout()
+        self.sticky_scroll_mode_label = QLabel("Pin:")
+        sticky_mode_row.addWidget(self.sticky_scroll_mode_label)
+        self.sticky_scroll_mode_group = QButtonGroup(sticky_group)
+        self._sticky_mode_radios = []
+        for mode_id, text, tip in (
+            (0, "Outermost folders",
+             "Pin the folder levels from the top: the folder you opened first, then the "
+             "one inside it, and so on, as many as fit in Max height."),
+            (1, "Innermost folders (rolling)",
+             "Pin the folder levels closest to where you are: deep down in nested "
+             "folders, only the last ones that fit in Max height are pinned, rolling "
+             "deeper as you go. The same as Outermost while every level fits."),
+        ):
+            radio = QRadioButton(text)
+            radio.setToolTip(tip)
+            self.sticky_scroll_mode_group.addButton(radio, mode_id)
+            self._sticky_mode_radios.append(radio)
+            sticky_mode_row.addWidget(radio)
+            if mode_id == self._sticky_scroll_mode:
+                radio.setChecked(True)
+        sticky_mode_row.addStretch(1)
+        self.sticky_scroll_mode_group.idToggled.connect(self._on_sticky_scroll_changed)
+        sticky_outer.addLayout(sticky_mode_row)
+
+        sticky_height_row = QHBoxLayout()
+        self.sticky_scroll_max_height_label = QLabel("Max height:")
+        self.sticky_scroll_max_height_spin = SliderSpinBox()
+        self.sticky_scroll_max_height_spin.setRange(0, 90)
+        self.sticky_scroll_max_height_spin.setSuffix("%")
+        self.sticky_scroll_max_height_spin.setValue(self._sticky_scroll_max_height)
+        self.sticky_scroll_max_height_spin.setToolTip(
+            "How much of the File List View's height the pinned rows may take up, at "
+            "most -- as many whole rows as fit. 0% pins nothing (the same as off)."
         )
-        self.sticky_scroll_max_rows_spin.valueChanged.connect(self._on_sticky_scroll_changed)
-        sticky_rows_row.addWidget(spin_slider_inline(
-            self.sticky_scroll_max_rows_label, self.sticky_scroll_max_rows_spin,
-            SpinSlider(self.sticky_scroll_max_rows_spin),
+        self.sticky_scroll_max_height_spin.valueChanged.connect(self._on_sticky_scroll_changed)
+        sticky_height_row.addWidget(spin_slider_inline(
+            self.sticky_scroll_max_height_label, self.sticky_scroll_max_height_spin,
+            SpinSlider(self.sticky_scroll_max_height_spin),
         ), 0, Qt.AlignVCenter)
-        sticky_rows_row.addStretch(1)
-        sticky_outer.addLayout(sticky_rows_row)
+        sticky_height_row.addStretch(1)
+        sticky_outer.addLayout(sticky_height_row)
+
+        # Separator line under the pinned rows: color + thickness.
+        sticky_sep_row = QHBoxLayout()
+        self.sticky_separator_label = QLabel("Separator line:")
+        sticky_sep_row.addWidget(self.sticky_separator_label)
+        self.sticky_separator_swatch = self._make_color_swatch(
+            lambda: self._sticky_separator_color, self._on_sticky_separator_color_changed,
+        )
+        self.sticky_separator_swatch.setToolTip(
+            "Color of the line between the pinned rows and the rest of the list.")
+        sticky_sep_row.addWidget(self.sticky_separator_swatch)
+        sticky_sep_row.addSpacing(8)
+        self.sticky_separator_thickness_spin = SliderSpinBox()
+        self.sticky_separator_thickness_spin.setRange(0, 10)
+        self.sticky_separator_thickness_spin.setSuffix(" px")
+        self.sticky_separator_thickness_spin.setValue(self._sticky_separator_thickness)
+        self.sticky_separator_thickness_spin.setToolTip(
+            "Thickness of the separator line, in pixels (0: no line). It is drawn over "
+            "the top of the first row below the pinned rows, the whole width of the list."
+        )
+        self.sticky_separator_thickness_spin.valueChanged.connect(self._on_sticky_scroll_changed)
+        self.sticky_separator_thickness_label = QLabel("Thickness:")
+        sticky_sep_row.addWidget(spin_slider_inline(
+            self.sticky_separator_thickness_label, self.sticky_separator_thickness_spin,
+            SpinSlider(self.sticky_separator_thickness_spin),
+        ), 0, Qt.AlignVCenter)
+        sticky_sep_row.addStretch(1)
+        sticky_outer.addLayout(sticky_sep_row)
         self._sync_sticky_scroll_states()
         flv_flow.addWidget(self._l2_block("Sticky scroll", sticky_group, "third"))
 
@@ -3063,21 +3121,34 @@ class SettingsTabMixin:
         self.apply_filter()  # relists (deferred, see there) so the counts update
 
     def _sync_sticky_scroll_states(self):
-        """Max sticky rows is greyed out while sticky scroll is off."""
+        """Everything below Enable is greyed out while sticky scroll is off."""
         enabled = self.sticky_scroll_cb.isChecked()
-        self.sticky_scroll_max_rows_label.setEnabled(enabled)
-        self.sticky_scroll_max_rows_spin.setEnabled(enabled)
+        for widget in (self.sticky_scroll_mode_label, *self._sticky_mode_radios,
+                       self.sticky_scroll_max_height_label, self.sticky_scroll_max_height_spin,
+                       self.sticky_separator_label, self.sticky_separator_swatch,
+                       self.sticky_separator_thickness_label, self.sticky_separator_thickness_spin):
+            widget.setEnabled(enabled)
 
-    def _on_sticky_scroll_changed(self, *_):
-        """Settings tab -> File List View -> Sticky scroll: Enable / Max
-        sticky rows. Both trees read these on every paint (their
-        sticky_scroll_provider), so a repaint is all it takes."""
-        self._sticky_scroll_enabled = self.sticky_scroll_cb.isChecked()
-        self._sticky_scroll_max_rows = self.sticky_scroll_max_rows_spin.value()
-        self._sync_sticky_scroll_states()
+    def _repaint_trees(self):
         for pane in (getattr(self, "left", None), getattr(self, "right", None)):
             if pane is not None and getattr(pane, "tree", None) is not None:
                 pane.tree.viewport().update()
+
+    def _on_sticky_scroll_changed(self, *_):
+        """Settings tab -> File List View -> Sticky scroll: Enable / Pin /
+        Max height / Separator thickness. Both trees read these on every
+        paint (their sticky_scroll_provider), so a repaint is all it takes."""
+        self._sticky_scroll_enabled = self.sticky_scroll_cb.isChecked()
+        mode = self.sticky_scroll_mode_group.checkedId()
+        self._sticky_scroll_mode = mode if mode >= 0 else 0
+        self._sticky_scroll_max_height = self.sticky_scroll_max_height_spin.value()
+        self._sticky_separator_thickness = self.sticky_separator_thickness_spin.value()
+        self._sync_sticky_scroll_states()
+        self._repaint_trees()
+
+    def _on_sticky_separator_color_changed(self, hex_color: str):
+        self._sticky_separator_color = hex_color
+        self._repaint_trees()
 
     def _l2_block(self, title: str, group: QGroupBox, width_class: str) -> QWidget:
         """A Level 2 block (see _settings_subsection) that takes part in the

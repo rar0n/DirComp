@@ -1271,6 +1271,7 @@ class ThemeOpsMixin:
             "indent_lines_enabled": True,
             "indent_line_thickness": 1,
             "indent_line_style": 0,
+            "sticky_separator_color": "#606060" if theme == "light" else "#A0A0A0",
             **{key: default for _attr, key, default in _INDENT_TICK_STATE},
             # Every other per-theme setting that lives in a widget
             # (see settings_ops._per_theme_widgets), at its built-in
@@ -1347,6 +1348,7 @@ class ThemeOpsMixin:
             "indent_lines_enabled": self._indent_lines_enabled,
             "indent_line_thickness": self._indent_line_thickness,
             "indent_line_style": self._indent_line_style,
+            "sticky_separator_color": self._sticky_separator_color,
             **{key: getattr(self, attr, default) for attr, key, default in _INDENT_TICK_STATE},
             "widgets": self._capture_theme_widget_values(),
         }
@@ -1466,6 +1468,8 @@ class ThemeOpsMixin:
         self._indent_lines_enabled = bool(cs["indent_lines_enabled"])
         self._indent_line_thickness = int(cs["indent_line_thickness"])
         self._indent_line_style = int(cs.get("indent_line_style", 0))
+        if cs.get("sticky_separator_color"):
+            self._sticky_separator_color = cs["sticky_separator_color"]
         for attr, key, default in _INDENT_TICK_STATE:
             setattr(self, attr, type(default)(cs.get(key, default)))
 

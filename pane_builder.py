@@ -151,7 +151,9 @@ class PaneBuilderMixin:
         # Settings tab -> File List View -> Sticky scroll: re-read on every
         # paint, like indent_color_provider above.
         tree.sticky_scroll_provider = lambda: (
-            self._sticky_scroll_enabled, self._sticky_scroll_max_rows,
+            self._sticky_scroll_enabled, self._sticky_scroll_mode,
+            self._sticky_scroll_max_height, self._sticky_separator_color,
+            self._sticky_separator_thickness,
         )
         tree.header().setSectionResizeMode(QHeaderView.Interactive)
         tree.header().setStretchLastSection(False)

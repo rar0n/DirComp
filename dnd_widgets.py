@@ -12,20 +12,18 @@ import os
 
 from PySide6.QtCore import Qt, QEvent, QUrl, Signal, QMimeData, QRect, QPoint, QPointF
 from PySide6.QtGui import (
-    QBrush, QColor, QCursor, QDrag, QLinearGradient, QPainter, QPalette, QPolygonF,
+    QBrush, QColor, QCursor, QDrag, QPainter, QPalette, QPolygonF,
 )
 from PySide6.QtCore import QItemSelectionModel
 from PySide6.QtWidgets import (
     QComboBox, QLineEdit, QTreeWidget, QAbstractItemView, QStyle, QStyleOptionViewItem,
 )
 
-# Sticky scroll (Settings tab -> File List View -> Sticky scroll): the pinned
-# folder rows never cover more than this share of the list's height, however
-# high "Max sticky rows" is set -- so a short pane always keeps most of its
-# rows for the list itself.
-_STICKY_MAX_VIEW_FRACTION = 0.5
-# Height of the soft shadow under the pinned rows, in pixels.
-_STICKY_SHADOW_PX = 4
+# Sticky scroll modes (Settings tab -> File List View -> Sticky scroll):
+# pin the outermost folder levels (from the root down), or only the innermost
+# ones -- the levels closest to where you are, "rolling" deeper as you go.
+STICKY_OUTERMOST = 0
+STICKY_INNERMOST = 1
 
 from constants import IS_DIR_ROLE, PATH_ROLE
 from custom_widgets import _press_blend, _indent_wheel_color, hash_fill_for, paint_hash_fill
@@ -548,8 +546,9 @@ class DirDropTreeWidget(QTreeWidget):
         # line up across every row that shares that ancestor.
         self._hover_ancestor = None
         # Sticky scroll: set by the owner (PaneBuilderMixin) to a zero-arg
-        # callable returning (enabled, max_rows) -- re-read on every paint,
-        # like indent_color_provider. None = off.
+        # callable returning (enabled, mode, max_height_pct,
+        # separator_color_hex, separator_thickness_px) -- re-read on every
+        # paint, like indent_color_provider. None = off.
         self.sticky_scroll_provider = None
         # Bottom edge (px) of the pinned rows + shadow as last painted, so a
         # scroll can repaint exactly the area they occupied (see
@@ -615,12 +614,16 @@ class DirDropTreeWidget(QTreeWidget):
     # (see mousePressEvent).
 
     def _sticky_settings(self):
-        """(enabled, max_rows) from the owner's provider; off without one."""
+        """(enabled, mode, max_height_pct, separator_hex, separator_px)
+        from the owner's provider; off without one."""
         provider = self.sticky_scroll_provider
         if provider is None:
-            return False, 0
-        enabled, max_rows = provider()
-        return bool(enabled), int(max_rows)
+            return False, STICKY_OUTERMOST, 0, "#808080", 0
+        enabled, mode, pct, sep_hex, sep_px = provider()
+        return bool(enabled), int(mode), int(pct), sep_hex, max(0, int(sep_px))
+
+    def _sticky_separator_px(self) -> int:
+        return self._sticky_settings()[4]
 
     def _sticky_row_height(self) -> int:
         top = QTreeWidget.indexAt(self, QPoint(1, 0))
@@ -631,13 +634,12 @@ class DirDropTreeWidget(QTreeWidget):
         return max(1, self.fontMetrics().height())
 
     def _sticky_cap(self) -> int:
-        """How many rows may be pinned at most right now: the setting,
-        limited to _STICKY_MAX_VIEW_FRACTION of the list's height."""
-        enabled, max_rows = self._sticky_settings()
-        if not enabled or max_rows <= 0:
+        """How many rows may be pinned at most right now: as many whole
+        rows as fit in "Max height" (a share of the list's height)."""
+        enabled, _mode, pct, _hex, _px = self._sticky_settings()
+        if not enabled or pct <= 0:
             return 0
-        fit = int(self.viewport().height() * _STICKY_MAX_VIEW_FRACTION) // self._sticky_row_height()
-        return max(0, min(max_rows, fit))
+        return max(0, int(self.viewport().height() * pct / 100.0) // self._sticky_row_height())
 
     @staticmethod
     def _shown_children(item) -> list:
@@ -654,8 +656,48 @@ class DirDropTreeWidget(QTreeWidget):
         return node
 
     def _sticky_rows(self) -> list:
-        """The rows to pin right now, root-most first: [(item, y, height)].
-        Level L's slot is at y = L * row height; a folder is pinned there
+        """The rows to pin right now, root-most first: [(item, y, height)],
+        for the mode set (see _sticky_rows_outermost/_innermost)."""
+        if self._sticky_settings()[1] == STICKY_INNERMOST:
+            return self._sticky_rows_innermost()
+        return self._sticky_rows_outermost()
+
+    def _sticky_rows_innermost(self) -> list:
+        """"Rolling" mode: only the innermost folders get pinned -- with
+        room for n rows and the list scrolled 10 levels deep, levels 6-10
+        (the ones closest to where you are), in slots 0..n-1. Up to n levels
+        deep it's the same as the outermost mode.
+        Found by trying the tallest stack first: for m pinned rows the row
+        just under them (at y = m * row height) decides which folders you
+        are in; the last m of them are pinned if each one's own row has
+        scrolled above its slot. If not, one row fewer, and so on."""
+        cap = self._sticky_cap()
+        if cap <= 0:
+            return []
+        row_h = self._sticky_row_height()
+        for m in range(cap, 0, -1):
+            under = self.itemFromIndex(QTreeWidget.indexAt(self, QPoint(1, m * row_h)))
+            if under is None:
+                continue
+            chain = self._ancestor_chain(under)
+            if len(chain) < m:
+                continue
+            pinned = chain[-m:]
+            rects = [self.visualItemRect(folder) for folder in pinned]
+            if not all(r.isValid() and r.top() < slot * row_h for slot, r in enumerate(rects)):
+                continue
+            rows = [(folder, slot * row_h, rect.height())
+                    for slot, (folder, rect) in enumerate(zip(pinned, rects))]
+            # The innermost one is pushed up by the rows after its
+            # contents, as in the outermost mode.
+            folder, y, height = rows[-1]
+            last_rect = self.visualItemRect(self._last_shown_descendant(folder))
+            rows[-1] = (folder, min(y, last_rect.bottom() + 1 - height), height)
+            return rows
+        return []
+
+    def _sticky_rows_outermost(self) -> list:
+        """The outermost folder levels, from the root down. Level L's slot is at y = L * row height; a folder is pinned there
         when its own row has scrolled above that slot and the row now in the
         slot is inside it. Near the end of a folder's contents its pinned
         row is pushed up by the rows after it (y below its slot), and
@@ -749,7 +791,7 @@ class DirDropTreeWidget(QTreeWidget):
 
     def _invalidate_sticky_area(self):
         if self._sticky_painted_h or self._sticky_cap() > 0:
-            height = max(self._sticky_painted_h, self.sticky_height() + _STICKY_SHADOW_PX)
+            height = max(self._sticky_painted_h, self.sticky_height() + self._sticky_separator_px())
             if height > 0:
                 self.viewport().update(QRect(0, 0, self.viewport().width(), height))
 
@@ -792,13 +834,14 @@ class DirDropTreeWidget(QTreeWidget):
                 painter.fillRect(QRect(0, top, width, height), base)
                 self._paint_sticky_row(painter, item, top, height)
             bottom = max(top + height for _, top, height in rows)
-            gradient = QLinearGradient(0, bottom, 0, bottom + _STICKY_SHADOW_PX)
-            gradient.setColorAt(0.0, QColor(0, 0, 0, 70))
-            gradient.setColorAt(1.0, QColor(0, 0, 0, 0))
-            painter.fillRect(QRect(0, bottom, width, _STICKY_SHADOW_PX), QBrush(gradient))
+            # Separator line under the pinned rows, the whole width of the
+            # list (Settings: Separator line color/thickness).
+            _e, _m, _p, sep_hex, sep_px = self._sticky_settings()
+            if sep_px > 0:
+                painter.fillRect(QRect(0, bottom, width, sep_px), QColor(sep_hex))
         finally:
             painter.end()
-        self._sticky_painted_h = bottom + _STICKY_SHADOW_PX
+        self._sticky_painted_h = bottom + sep_px
 
     def _paint_sticky_row(self, painter, item, top, height):
         """Paints `item`'s row at y=`top`: what QTreeView::drawRow does for

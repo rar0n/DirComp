@@ -434,9 +434,8 @@ class ComparisonCopyMixin:
         """Duplicate Finder mode's Quick Options: one column -- Recursive
         Folder Selections, its two dependents indented below it (Expand To
         Selection, and a copy of Scan expanded folders), Synchronize Views,
-        Symmetrical GUI, Nice bins with its Bin count spin box (and the
-        spin box's slider below), and Binary sizes with Refresh at the
-        bottom right."""
+        Symmetrical GUI, Nice bins with its Bin count spin box, Binary
+        sizes, and Pane drag'n'drop with Refresh at the bottom right."""
         outer = getattr(self, "_quick_options_outer", None)
         if outer is None:
             return
@@ -457,19 +456,11 @@ class ComparisonCopyMixin:
         sync_copy = self._mirror_checkbox(self.synchronize_views_cb)
 
         # The Statistics View "Nice bins / Bin count" copy, folded into
-        # this narrow column -- no wider than the column's widest line
-        # above, so the group keeps its width.
-        column_w = max(
-            self.recursive_folder_contents_cb.sizeHint().width(),
-            20 + self.expand_matching_cb.sizeHint().width(),
-            20 + scan_copy.sizeHint().width(),
-            self.symmetrical_buttons_cb.sizeHint().width(),
-            sync_copy.sizeHint().width(),
-        )
+        # this narrow column (no slider here: the spin box is enough).
         nice_cb, label, spin = self._nice_bins_copy_widgets()
         label.deleteLater()  # the spin box stands without its "Bin count:" title here
         # Synchronize Views above Symmetrical GUI; then Nice bins with its
-        # Bin count spin box behind it, and the spin box's slider below.
+        # Bin count spin box behind it, and Binary sizes below.
         outer.insertWidget(outer.indexOf(self.symmetrical_buttons_cb), sync_copy)
         nice_row = QHBoxLayout()
         nice_row.setContentsMargins(0, 0, 0, 0)
@@ -477,21 +468,14 @@ class ComparisonCopyMixin:
         nice_row.addWidget(spin, 0, Qt.AlignVCenter)
         nice_row.addStretch(1)
         outer.addLayout(nice_row)
-        # The slider takes the column's width (the widest line above).
-        slider_extra = 2 * spin.sizeHint().height() + 2 * 2
-        groove = max(40, column_w - slider_extra)
-        slider_row = QHBoxLayout()
-        slider_row.setContentsMargins(0, 0, 0, 0)
-        slider_row.addWidget(self._nice_bins_copy_slider(spin, groove), 0, Qt.AlignVCenter)
-        slider_row.addStretch(1)
-        outer.addLayout(slider_row)
+        outer.addWidget(self._mirror_checkbox(self.use_binary_sizes_cb, "Binary sizes"))
 
         outer.addStretch(1)
-        # Bottom row: Binary sizes (a copy of Use Binary sizes) and Refresh.
-        binary_cb = self._mirror_checkbox(self.use_binary_sizes_cb, "Binary sizes")
+        # Bottom row: Pane drag'n'drop (a copy of the Settings tab's) and Refresh.
+        dnd_cb = self._mirror_checkbox(self.pane_dnd_cb, "Pane drag'n'drop")
         bottom = QHBoxLayout()
         bottom.setContentsMargins(0, 0, 0, 0)
-        bottom.addWidget(binary_cb, 0, Qt.AlignVCenter)
+        bottom.addWidget(dnd_cb, 0, Qt.AlignVCenter)
         bottom.addStretch(1)
         bottom.addWidget(self.refresh_button, 0, Qt.AlignRight)
         outer.addLayout(bottom)
@@ -538,9 +522,9 @@ class ComparisonCopyMixin:
 
     def _fill_quick_nice_bins(self):
         """Compare folders mode: fills Quick Options' two slots -- Nice
-        bins and Binary sizes (a copy of Use Binary sizes) on row 1 (after Expand To Selection), Bin
-        count + spin box +
-        slider on row 2 (after Symmetrical GUI)."""
+        bins, Binary sizes and Pane drag'n'drop (copies of the Settings
+        tab's) on row 1 (after Recursive Folder Selections), Bin count +
+        spin box + slider on row 2 (after Expand To Selection)."""
         slots = getattr(self, "_quick_nice_bins_slots", None)
         if not slots:
             return
@@ -550,6 +534,8 @@ class ComparisonCopyMixin:
         row1_slot.addWidget(nice_cb)
         row1_slot.addSpacing(12)
         row1_slot.addWidget(self._mirror_checkbox(self.use_binary_sizes_cb, "Binary sizes"))
+        row1_slot.addSpacing(12)
+        row1_slot.addWidget(self._mirror_checkbox(self.pane_dnd_cb, "Pane drag'n'drop"))
         row1_slot.addStretch(1)
         row2_slot.addSpacing(16)
         row2_slot.addWidget(label)

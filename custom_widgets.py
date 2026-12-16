@@ -183,11 +183,15 @@ _DEFAULT_MAIN_BUTTON_COLORS = {
     "copy_flat": ["#B5C7D3", "black"],
     "cut": ["#FFA0A0", "black"],
     "paste": ["#A9784B", "#F5F5F5"],
+    # Relative Paste: Paste's brown, darker -- a sibling of Paste.
+    "relative_paste": ["#7E5634", "#F5F5F5"],
     "paste_folders": ["#6E6694", "#F5F5F5"],
     "new_folder": ["#3355DD", "black"],
     "delete": ["#C0392B", "#F5F5F5"],
     # Both status-line Cancel buttons (Misc Buttons), while enabled.
     "cancel": ["#C0392B", "#F5F5F5"],
+    # The Cancel question's "Really cancel" (Misc Buttons) -- Cancel's red.
+    "cancel_really": ["#C0392B", "#F5F5F5"],
     # Main tab's Duplicate finder / Compare Folders mode switch, while
     # that mode is the active ("pressed in") one -- see _mode_button_stylesheet.
     "mode_pressed": ["#2F6DB5", "#F5F5F5"],
@@ -206,7 +210,7 @@ _DEFAULT_MAIN_BUTTON_COLORS = {
 # kind passed to _make_icon for whichever of the above (or "rename",
 # which has none) also draws an icon -- so a color change updates the
 # icon's fg right along with the button's own.
-_MAIN_BUTTON_ICON_KINDS = {"cut": "cut", "copy": "copy", "copy_flat": "copy", "paste": "paste", "paste_folders": "paste", "delete": "delete"}
+_MAIN_BUTTON_ICON_KINDS = {"cut": "cut", "copy": "copy", "copy_flat": "copy", "paste": "paste", "relative_paste": "paste", "paste_folders": "paste", "delete": "delete"}
 
 # Main-tab buttons whose color is customizable (self._main_button_colors)
 # but that have no fixed design color of their own -- each starts as None,
@@ -220,6 +224,7 @@ _THEME_DEFAULT_MAIN_BUTTON_KEYS = (
     "up", "select_dir", "clear_view", "expand_all", "collapse_all", "hash", "pane_refresh", "save_snapshot",
     "mode_unpressed", "swap_pane", "sync", "dup_list_unpressed",
     "filter_clear", "filter_apply", "unhide_all", "show_all", "prefer_clear",
+    "cancel_continue",
 )
 
 # Statistics View buttons (self._stats_button_colors, Settings tab ->

@@ -9,6 +9,8 @@ one such operation can ever be in flight at once.
 """
 
 import atexit
+import errno
+import collections
 import os
 import shutil
 import sys
@@ -16,13 +18,116 @@ import tempfile
 import time
 
 from PySide6.QtCore import Qt, QTimer, QUrl, QMimeData
-from PySide6.QtWidgets import QApplication, QInputDialog, QMessageBox
+from PySide6.QtGui import QFont
+from PySide6.QtWidgets import (QApplication, QDialog, QHBoxLayout, QInputDialog, QLabel, QMessageBox,
+                               QPushButton, QVBoxLayout)
 
 from constants import PATH_ROLE, GNOME_COPIED_FILES_MIME
+from custom_widgets import _bevel_button_stylesheet
 from listing_ops import COLUMN_COUNT
 from panes import DirectoryPane
 from progress import _CancellableProgress
 from trash_compat import send2trash, SEND2TRASH_AVAILABLE
+
+# Transfer progress (see _transfer_paths): the bar counts work in units of
+# _UNIT bytes (so even terabytes fit a QProgressBar's int range), and each
+# file or folder adds _ITEM_UNITS for the cost of creating it -- about what
+# copying 64 KiB takes, so lots of tiny files still move the bar evenly.
+_UNIT = 4096
+_ITEM_UNITS = 16
+# Files of at least _CHUNK_MIN bytes that are really copied go a chunk of
+# _CHUNK bytes at a time, with the bar moving (and Cancel noticed) between
+# chunks; smaller ones are quick enough to copy in one go.
+_CHUNK = 4 * 1024 * 1024
+_CHUNK_MIN = _CHUNK
+# A big file that replaces an existing one is written to a part-file next
+# to it first (the old one stays until the new one is complete) -- if the
+# drive has room for the whole new file plus this much. Otherwise it is
+# rewritten in place, which needs no room beyond the size difference.
+_PART_FILE_MARGIN = 16 * 1024 * 1024
+# ...and in place only if the old file's space plus the free space holds the
+# new one with this much to spare (else the file is skipped, left as it was).
+_IN_PLACE_MARGIN = 1024 * 1024
+
+
+def _units(n_bytes: int) -> int:
+    return n_bytes // _UNIT
+
+
+class _CopyCancelled(Exception):
+    pass
+
+
+class _TransferTally:
+    """Live "N of M items, X of Y, S/s, T left" status text during a
+    transfer (the bar itself counts bytes, see _transfer_paths), refreshed
+    about once a second. Speed and time left come from the last few
+    seconds (so they follow the drive, not the whole run's average), shown
+    once there is at least half a second of data. Time left uses the same
+    work measure as the bar -- bytes plus a share per item -- so a run of
+    many small files is estimated as well as one big file."""
+
+    _SPEED_WINDOW = 3.0
+    _ITEM_BYTES = _ITEM_UNITS * _UNIT
+
+    def __init__(self, app, total_items: int, total_bytes: int):
+        self._app = app
+        self.total_items = total_items
+        self.total_bytes = total_bytes
+        self.items = 0
+        self.bytes = 0
+        self._last = None
+        self._samples = collections.deque()  # (time, bytes, work) so far
+
+    def _work(self, n_bytes, n_items):
+        return n_bytes + n_items * self._ITEM_BYTES
+
+    def rates(self, now: float):
+        """(bytes/s, work/s) over the window, or None if too early."""
+        samples = self._samples
+        while len(samples) > 1 and now - samples[1][0] >= self._SPEED_WINDOW:
+            samples.popleft()
+        t0, b0, w0 = samples[0]
+        dt = now - t0
+        if dt < 0.5:
+            return None
+        return (self.bytes - b0) / dt, (self._work(self.bytes, self.items) - w0) / dt
+
+    @staticmethod
+    def _format_left(seconds: float) -> str:
+        s = int(seconds + 0.5)
+        if s < 60:
+            return f"{s} s left"
+        if s < 3600:
+            return f"{s // 60} min {s % 60:02d} s left"
+        return f"{s // 3600} h {s % 3600 // 60:02d} min left"
+
+    def add(self, n_bytes: int, item: bool):
+        self.bytes += n_bytes
+        if item:
+            self.items += 1
+        now = time.monotonic()
+        self._samples.append((now, self.bytes, self._work(self.bytes, self.items)))
+        if self._last is not None and now - self._last < 1.0:
+            return
+        self._last = now
+        label = getattr(self._app, "_active_status_label", None)
+        if label is None:
+            return
+        text = f"{self.items} of {self.total_items} items"
+        fmt = self._app.format_size
+        rates = self.rates(now)
+        if self.total_bytes:
+            text += f", {fmt(self.bytes)} of {fmt(self.total_bytes)}"
+            if rates is not None:
+                text += f", {fmt(int(rates[0]))}/s"
+        if rates is not None and rates[1] > 0:
+            left = (self._work(self.total_bytes, self.total_items)
+                    - self._work(self.bytes, self.items)) / rates[1]
+            if left >= 1:
+                text += f", {self._format_left(left)}"
+        duration = self._app._format_last_operation_duration()
+        label.setText(f"{text} ({duration})" if duration else text)
 
 
 class TransferMixin:
@@ -386,6 +491,84 @@ class TransferMixin:
         if self.active_transfer_progress is not None:
             self.active_transfer_progress.cancelled = True
 
+    def _on_cancel_button_clicked(self):
+        """Either side's Cancel button. During a copy, move or Sync (a
+        progress with a `cancel_verb`, see _transfer_paths/_sync_execute)
+        it asks first -- the work pauses while the question is open;
+        anything else (a search, a recount, a listing) stops at once."""
+        progress = self.active_transfer_progress
+        if progress is None:
+            return
+        verb = getattr(progress, "cancel_verb", None)
+        if verb and not self._confirm_cancel_transfer(verb):
+            return
+        self._cancel_transfer_progress()
+
+    def _confirm_cancel_transfer(self, verb: str) -> bool:
+        """"Really cancel" / "Continue <verb>" -- the two buttons far apart,
+        continuing the default (Enter, Esc and closing the window all
+        continue). Mentions a file being rewritten in place (see
+        _copy_file_in_chunks): cancelling leaves that one incomplete."""
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Cancel?")
+        layout = QVBoxLayout(dialog)
+        done = {"copying": "copied", "moving": "moved"}.get(verb, "done")
+        text = (f"Stop {verb}?\n\nWhat is already {done} stays as it is; "
+                f"the rest is skipped.")
+        in_place = getattr(self, "_overwriting_in_place", None)
+        if in_place:
+            text += (f"\n\n\"{os.path.basename(in_place)}\" is being overwritten in place "
+                     f"(too little free space for a safe copy): stopping now leaves it "
+                     f"incomplete -- its old contents are already gone.")
+        label = QLabel(text)
+        label.setWordWrap(True)
+        layout.addWidget(label)
+        row = QHBoxLayout()
+        continue_btn = QPushButton(f"Continue {verb}")
+        cancel_btn = QPushButton("Really cancel")
+        row.addWidget(continue_btn)
+        row.addSpacing(120)
+        row.addStretch(1)
+        row.addWidget(cancel_btn)
+        layout.addSpacing(8)
+        layout.addLayout(row)
+        # Colors: Settings > Misc Buttons ("Cancel?" rows).
+        # (Size by minimum, not padding: the bevel style sets its own
+        # padding per state, so the face stays the same size when pressed.)
+        continue_btn.setStyleSheet(_bevel_button_stylesheet(*self._main_button_color_for("cancel_continue")))
+        cancel_btn.setStyleSheet(_bevel_button_stylesheet(*self._main_button_color_for("cancel_really")))
+        for btn in (continue_btn, cancel_btn):
+            btn.setMinimumSize(btn.sizeHint().width() + 24, 28)
+        continue_btn.setDefault(True)
+        continue_btn.setAutoDefault(True)
+        cancel_btn.setAutoDefault(False)
+        continue_btn.clicked.connect(dialog.reject)
+        cancel_btn.clicked.connect(dialog.accept)
+        dialog.setMinimumWidth(420)
+        return dialog.exec() == QDialog.Accepted
+
+    def _switch_transfer_side(self, progress, pane: DirectoryPane):
+        """Move a running `progress` onto `pane`'s side of the status line
+        (bar, status text, Cancel) -- Sync's second direction (see
+        _sync_execute). The side it leaves is reset the way
+        _finish_transfer_progress resets it."""
+        old_bar = getattr(self, "_active_progress_bar", None)
+        if old_bar is not None:
+            old_bar.setProperty("busy", False)
+            old_bar.style().unpolish(old_bar)
+            old_bar.style().polish(old_bar)
+            old_bar.setRange(0, 1)
+            old_bar.setValue(0)
+        old_cancel = getattr(self, "_active_cancel_button", None)
+        if old_cancel is not None:
+            old_cancel.setEnabled(False)
+        is_right = pane is self.right
+        self._active_progress_bar = self.right_progress_bar if is_right else self.left_progress_bar
+        self._active_status_label = self.right_selection_label if is_right else self.left_selection_label
+        self._active_cancel_button = self.right_cancel_button if is_right else self.left_cancel_button
+        progress._bar = self._active_progress_bar
+        self._active_cancel_button.setEnabled(True)
+
     def _update_listings_after_transfer(self, progress, **update_kwargs):
         """self.update_listings(), but not short-circuited by `progress`
         already being marked cancelled from the transfer that just ran --
@@ -426,14 +609,59 @@ class TransferMixin:
     def _pane_for_tree(self, tree):
         return self.left if tree is self.left.tree else self.right
 
+    def _cut_font(self):
+        """The file lists' own font, in italics (a row's own font would
+        otherwise be the application's, ignoring the FLV font size)."""
+        tree = getattr(self.left, "tree", None)
+        font = QFont(tree.font()) if tree is not None else QFont()
+        font.setItalic(True)
+        return font
+
+    def _set_item_cut_font(self, item, cut: bool):
+        font = self._cut_font() if cut else None
+        for col in range(COLUMN_COUNT):
+            item.setData(col, Qt.FontRole, font)
+
+    def _mark_if_cut(self, item, path):
+        """Called for every row as it is built (see ListingMixin.
+        _make_child_items): a cut item keeps its italics through any
+        rebuild of the list."""
+        if self._cut_paths and path in self._cut_paths:
+            self._set_item_cut_font(item, True)
+
+    def _refresh_cut_marks(self):
+        """Re-applies the italics to rows already in the lists (after a
+        font size change)."""
+        if not self._cut_paths:
+            return
+        for pane in (self.left, self.right):
+            tree = getattr(pane, "tree", None)
+            if tree is None:
+                continue
+            for item in self._iter_items(tree):
+                if item.data(0, PATH_ROLE) in self._cut_paths:
+                    self._set_item_cut_font(item, True)
+
     def _clear_cut_marks(self):
-        for item in self._cut_items:
-            font = item.font(0)
-            font.setItalic(False)
-            for col in range(COLUMN_COUNT):
-                item.setFont(col, font)
-        self._cut_items = []
-        self._cut_source_tree = None
+        """Forget the cut and take the italics off whatever rows show it
+        now. Rows are looked up by path in the current lists, never kept
+        from the time of the Cut: those rows are deleted by any rebuild
+        in between (entering a folder, New Folder, Refresh), and touching
+        one raised "Internal C++ object already deleted" -- in the middle
+        of a Paste, after the files had moved but before the list was
+        refreshed."""
+        paths = self._cut_paths
+        self._cut_paths = set()
+        self._cut_source_pane = None
+        if not paths:
+            return
+        for pane in (self.left, self.right):
+            tree = getattr(pane, "tree", None)
+            if tree is None:
+                continue
+            for item in self._iter_items(tree):
+                if item.data(0, PATH_ROLE) in paths:
+                    self._set_item_cut_font(item, False)
 
     def copy_to_clipboard(self, pane: DirectoryPane):
         self._do_copy_or_cut(pane, cut=False)
@@ -561,13 +789,10 @@ class TransferMixin:
         # Clear any previous cut marks before applying a new state.
         self._clear_cut_marks()
         if cut:
-            self._cut_source_tree = pane.tree
-            self._cut_items = list(selected_items)
+            self._cut_source_pane = pane
+            self._cut_paths = {p for p in file_paths if p}
             for item in selected_items:
-                font = item.font(0)
-                font.setItalic(True)
-                for col in range(COLUMN_COUNT):
-                    item.setFont(col, font)
+                self._set_item_cut_font(item, True)
 
     def delete_selected(self, pane: DirectoryPane):
         if self._snapshot_blocks(pane, what="Delete"):
@@ -619,7 +844,7 @@ class TransferMixin:
             except Exception as e:
                 errors.append(f"{os.path.basename(path)}: {e}")
 
-        if pane.tree is self._cut_source_tree:
+        if pane is self._cut_source_pane:
             self._clear_cut_marks()
 
         self.update_listings(initiating_pane=pane)
@@ -770,7 +995,127 @@ class TransferMixin:
                 files.append(p)
         return dirs, files
 
-    def _transfer_paths(self, paths, dest_dir, move: bool, rel_root=None, progress=None):
+    def _transfer_weights(self, files, dest_dir, move: bool, progress=None):
+        """({file: size}, {files whose bytes are really copied}) for a
+        transfer's progress bar. A move within one drive is a rename, as
+        fast for a huge file as for a tiny one, so its bytes don't count;
+        a copy, or a move to another drive, copies every byte."""
+        try:
+            dest_dev = os.stat(dest_dir).st_dev
+        except OSError:
+            dest_dev = None
+        sizes = {}
+        counted = set()
+        for f in files:
+            if progress is not None and not progress.pump():
+                break
+            try:
+                st = os.stat(f)
+            except OSError:
+                continue
+            sizes[f] = st.st_size
+            if not move or dest_dev is None or st.st_dev != dest_dev:
+                counted.add(f)
+        return sizes, counted
+
+    def _copy_file_in_chunks(self, src, dest, advance, before_replace=None) -> str:
+        """Copy `src` to `dest` (contents and metadata, like shutil.copy2)
+        a chunk at a time, calling advance(bytes) after each one -- so the
+        bar moves during a big file and Cancel is noticed within it.
+        Written to a hidden part-file next to `dest` and renamed over it
+        only when complete: a Cancel (returns False) or an error removes
+        the part-file and leaves any existing `dest` untouched.
+        `before_replace()`, if given, runs once the copy is complete, just
+        before the rename (Sync sends the old version to the trash there,
+        so a cancelled copy never leaves the target missing).
+
+        Overwriting an existing file (no before_replace) on a drive without
+        room for the whole new file plus _PART_FILE_MARGIN: the old file is
+        rewritten in place instead -- no room needed beyond the size
+        difference, but a Cancel midway then leaves it incomplete.
+
+        Returns "done", "cancelled" (nothing changed) or "partial"
+        (cancelled while rewriting in place: `dest` is incomplete)."""
+        if before_replace is None and os.path.isfile(dest):
+            try:
+                size = os.path.getsize(src)
+                free = shutil.disk_usage(os.path.dirname(dest) or ".").free
+            except OSError:
+                size, free = 0, None
+            if free is not None and free < size + _PART_FILE_MARGIN:
+                # Even in place the new file needs the old one's space plus
+                # whatever free space is left: if that's not enough, leave
+                # the old file alone rather than truncate it and run out.
+                if free + os.path.getsize(dest) < size + _IN_PLACE_MARGIN:
+                    raise OSError(errno.ENOSPC, "not enough free space to replace it (left unchanged)")
+                return self._rewrite_file_in_place(src, dest, advance)
+        part = os.path.join(os.path.dirname(dest), f".{os.path.basename(dest)}.dircomp-part")
+        try:
+            with open(src, "rb") as fin, open(part, "wb") as fout:
+                use_sendfile = hasattr(os, "sendfile") and not sys.platform.startswith("win")
+                offset = 0
+                while True:
+                    n = 0
+                    if use_sendfile:
+                        try:
+                            n = os.sendfile(fout.fileno(), fin.fileno(), offset, _CHUNK)
+                        except OSError:
+                            # Not supported for these files: plain reads
+                            # from where sendfile stopped.
+                            use_sendfile = False
+                            fin.seek(offset)
+                            fout.seek(offset)
+                            continue
+                    else:
+                        data = fin.read(_CHUNK)
+                        if data:
+                            fout.write(data)
+                        n = len(data)
+                    if n == 0:
+                        break
+                    offset += n
+                    if not advance(n):
+                        raise _CopyCancelled()
+            shutil.copystat(src, part)
+            if before_replace is not None:
+                before_replace()
+            os.replace(part, dest)
+            return "done"
+        except _CopyCancelled:
+            try:
+                os.remove(part)
+            except OSError:
+                pass
+            return "cancelled"
+        except Exception:  # OSError, or whatever before_replace raised
+            try:
+                os.remove(part)
+            except OSError:
+                pass
+            raise
+
+    def _rewrite_file_in_place(self, src, dest, advance) -> str:
+        """Overwrite `dest` with `src` in place, in chunks (see
+        _copy_file_in_chunks for when): truncating it first frees its old
+        space. While running, self._overwriting_in_place names it so the
+        Cancel question can warn. "done" or "partial"."""
+        self._overwriting_in_place = dest
+        try:
+            with open(src, "rb") as fin, open(dest, "wb") as fout:
+                while True:
+                    data = fin.read(_CHUNK)
+                    if not data:
+                        break
+                    fout.write(data)
+                    if not advance(len(data)):
+                        return "partial"
+            shutil.copystat(src, dest)
+            return "done"
+        finally:
+            self._overwriting_in_place = None
+
+    def _transfer_paths(self, paths, dest_dir, move: bool, rel_root=None, progress=None,
+                        names=None, overwrite_policy=None):
         """Copy or move each path into dest_dir, confirming before overwrite.
         When rel_root is given, each item's path relative to rel_root is
         preserved under dest_dir -- recreating any subfolders as needed --
@@ -794,24 +1139,63 @@ class TransferMixin:
         doesn't mean a dialog per file; Cancel stops the whole transfer
         the same as clicking the progress bar's own Cancel button would.
 
+        `names` (no rel_root only): {top-level path: name to give it in
+        dest_dir} -- Paste's "Rename" answer to a name conflict (see
+        _flat_paste_plan); unlisted items keep their own name.
+        `overwrite_policy` presets the "to All" answer (True = overwrite
+        without asking, as Paste's "Overwrite" answer does).
+
         Returns (errors, dest_paths): a list of error strings, and the
         *top-level* destination paths that were actually reached (used to
         auto-select the transferred items afterward)."""
         paths = self._dedupe_nested_paths(paths)
         if not self._check_space_for_transfer(paths, dest_dir, move):
             return [], []
+        if progress is not None:
+            # Cancel asks first while this runs (see _on_cancel_button_clicked).
+            progress.cancel_verb = "moving" if move else "copying"
+        try:
+            return self._transfer_paths_run(paths, dest_dir, move, rel_root, progress, names, overwrite_policy)
+        finally:
+            if progress is not None:
+                progress.cancel_verb = None
 
+    def _transfer_paths_run(self, paths, dest_dir, move, rel_root, progress, names, overwrite_policy):
+        """The body of _transfer_paths (see there)."""
         if progress is not None:
             self._set_transfer_label("Enumerating...")
         dirs, files = self._enumerate_transfer_items(paths, progress=progress)
         if progress is not None and progress.cancelled:
             return [], []
 
+        # The bar counts work, not items: each file's bytes, plus a fixed
+        # per-item share (folders included) for the cost of creating it --
+        # so a big file moves the bar as it is copied and a run of tiny
+        # files still moves it. A move within one drive is only a rename:
+        # just the per-item share (see _transfer_weights).
+        sizes, byte_counted = self._transfer_weights(files, dest_dir, move, progress)
+        if progress is not None and progress.cancelled:
+            return [], []
+        total_bytes = sum(sizes[f] for f in files if f in byte_counted)
+        live = _TransferTally(self, len(dirs) + len(files), total_bytes)
         if progress is not None:
-            progress.start_phase(len(dirs) + len(files))
+            progress.start_phase(
+                max(1, _units(total_bytes) + _ITEM_UNITS * (len(dirs) + len(files))))
             self._set_transfer_label("Moving..." if move else "Copying...")
 
+        def advance(n_bytes=0, item=False) -> bool:
+            """Move the bar by `n_bytes` (+ one item's share); False once
+            cancelled."""
+            live.add(n_bytes, item)
+            if progress is None:
+                return True
+            return progress.advance(_units(n_bytes) + (_ITEM_UNITS if item else 0))
+
         tops = [os.path.normpath(os.path.abspath(p)) for p in paths]
+        top_names = {}
+        for p in paths:
+            top = os.path.normpath(os.path.abspath(p))
+            top_names[top] = (names or {}).get(p) or os.path.basename(top)
 
         def dest_for(src):
             if rel_root:
@@ -824,7 +1208,7 @@ class TransferMixin:
                 rel = os.path.basename(asrc)
                 for top in tops:
                     if asrc == top or asrc.startswith(top + os.sep):
-                        rel = os.path.join(os.path.basename(top), os.path.relpath(asrc, top)) if asrc != top else os.path.basename(top)
+                        rel = os.path.join(top_names[top], os.path.relpath(asrc, top)) if asrc != top else top_names[top]
                         break
             return os.path.join(dest_dir, rel)
 
@@ -833,7 +1217,7 @@ class TransferMixin:
         # Recreate the directory structure first -- including empty leaf
         # folders, which a plain file-by-file copy would otherwise drop.
         for d in dirs:
-            if progress is not None and not progress.tick():
+            if not advance(item=True):
                 break
             dest = dest_for(d)
             try:
@@ -842,14 +1226,18 @@ class TransferMixin:
                 errors.append(f"{d}: {e}")
 
         # None = ask on the next conflict; True/False = "to All" was
-        # already picked once this transfer, so every later conflict is
-        # resolved silently the same way instead of asking again.
-        overwrite_policy = None
+        # already picked once this transfer (or preset by the caller), so
+        # every later conflict is resolved silently the same way.
 
         moved_files = []
         transferred = []  # (src, dest) pairs, for the hash cache
         for src in files:
-            if progress is not None and not progress.tick():
+            if progress is not None and progress.cancelled:
+                break
+            # This file's own share of the bar, unless it ends up moved
+            # or copied below (which advances it chunk by chunk instead).
+            pending_bytes = sizes.get(src, 0) if src in byte_counted else 0
+            if not advance(item=True):
                 break
             if not os.path.exists(src):
                 errors.append(f"{src} (not found)")
@@ -857,6 +1245,7 @@ class TransferMixin:
 
             dest = dest_for(src)
             if os.path.abspath(src) == os.path.abspath(dest):
+                advance(pending_bytes)
                 continue
 
             dest_parent = os.path.dirname(dest)
@@ -887,23 +1276,42 @@ class TransferMixin:
                 else:
                     overwrite = overwrite_policy
                 if not overwrite:
+                    advance(pending_bytes)
                     continue
-                try:
-                    if os.path.isdir(dest):
-                        shutil.rmtree(dest)
-                    else:
-                        os.remove(dest)
-                except OSError as e:
-                    errors.append(f"{dest}: {e}")
-                    continue
+                # A file copied in chunks (see _copy_file_in_chunks)
+                # replaces the old one only once complete, so a Cancel
+                # midway leaves the old file as it was: keep it until then.
+                if not (pending_bytes >= _CHUNK_MIN and os.path.isfile(dest)):
+                    try:
+                        if os.path.isdir(dest):
+                            shutil.rmtree(dest)
+                        else:
+                            os.remove(dest)
+                    except OSError as e:
+                        errors.append(f"{dest}: {e}")
+                        advance(pending_bytes)
+                        continue
 
             try:
-                if move:
-                    shutil.move(src, dest)
+                if pending_bytes >= _CHUNK_MIN:
+                    # Big file, really copied (a copy, or a move to
+                    # another drive): in chunks, the bar moving with it.
+                    status = self._copy_file_in_chunks(src, dest, advance)
+                    if status == "partial":
+                        errors.append(f"{dest}: cancelled while overwriting -- this file is incomplete")
+                    if status != "done":
+                        break  # cancelled midway (a part-file copy is removed)
+                    if move:
+                        os.remove(src)
                 else:
-                    shutil.copy2(src, dest)
+                    if move:
+                        shutil.move(src, dest)
+                    else:
+                        shutil.copy2(src, dest)
+                    advance(pending_bytes)
             except OSError as e:
                 errors.append(f"{src}: {e}")
+                advance(pending_bytes)
                 continue
             moved_files.append(src)
             transferred.append((src, dest))
@@ -947,12 +1355,16 @@ class TransferMixin:
         same relative path under that pane's own root, the same
         correspondence Make New Folder and the Select-group searches
         use -- if one exists there."""
-        selected_items = pane.tree.selectedItems()
-        if len(selected_items) != 1:
+        # With Recursive Folder Selections a selected folder brings all
+        # of its contents into the selection: that still counts as one
+        # item (the folder) to rename.
+        selected = self._dedupe_nested_paths(
+            [p for p in (it.data(0, PATH_ROLE) for it in pane.tree.selectedItems()) if p])
+        if len(selected) != 1:
             QMessageBox.warning(self, "Rename", "Select exactly one item to rename.")
             return
 
-        old_path = selected_items[0].data(0, PATH_ROLE)
+        old_path = selected[0]
         if not old_path or not os.path.exists(old_path):
             QMessageBox.warning(self, "Rename", "That item no longer exists.")
             return
@@ -995,7 +1407,7 @@ class TransferMixin:
             except OSError as e:
                 errors.append(f"{src}: {e}")
 
-        if pane.tree is self._cut_source_tree:
+        if pane is self._cut_source_pane:
             self._clear_cut_marks()
 
         self.update_listings(initiating_pane=pane)
@@ -1005,13 +1417,16 @@ class TransferMixin:
         if errors:
             QMessageBox.warning(self, "Rename completed with errors", "\n".join(errors))
 
-    def create_new_folder(self, pane: DirectoryPane):
+    def create_new_folder(self, pane: DirectoryPane, parent_dir: "str | None" = None):
+        """Create a new folder in `parent_dir` -- the right-click menu's
+        current folder -- or, None, in `pane`'s own folder (the File Op
+        button). With Synchronize Views on, also creates one of the same
+        name at the same relative place in the other pane, if that folder
+        exists there."""
         if self._snapshot_blocks(pane, what="New Folder"):
             return
-        """Create a new folder in `pane`'s current directory. With
-        Synchronize Views on, also creates one of the same name in the
-        other pane's current directory (if it has a valid one)."""
-        current_dir = pane.entry.text()
+        root = pane.entry.text()
+        current_dir = parent_dir or root
         if not current_dir or not os.path.isdir(current_dir):
             QMessageBox.warning(self, "New Folder", "Select a valid directory first.")
             return
@@ -1030,6 +1445,10 @@ class TransferMixin:
         if self._synchronize_views_enabled():
             other_pane = self.right if pane is self.left else self.left
             other_dir = other_pane.entry.text()
+            if other_dir and current_dir != root:
+                # Same relative place as in this pane (Rename's rule).
+                other_dir = (os.path.join(other_dir, os.path.relpath(current_dir, root))
+                             if self._safe_rel_root([current_dir], root) else None)
             if other_dir and os.path.isdir(other_dir):
                 targets.append((other_pane, other_dir))
 
@@ -1075,7 +1494,7 @@ class TransferMixin:
         try:
             errors, dest_paths = self._transfer_paths(paths, dest_dir, move=move, rel_root=rel_root, progress=progress)
 
-            if move and source_pane.tree is self._cut_source_tree:
+            if move and source_pane is self._cut_source_pane:
                 self._clear_cut_marks()
 
             self._update_listings_after_transfer(progress)
@@ -1164,10 +1583,12 @@ class TransferMixin:
         # target_dir: where to paste -- one folder, or a list of them (the
         # right-click menu passes the folders its paste rule works out; with
         # more than one, the person is asked to confirm first); None = the
-        # pane's own root folder, as the Clipboard group's Paste button does.
-        # keep_path: each item lands at the same place relative to the folder
-        # it was copied from (what the Clipboard group's Paste does); off,
-        # every item goes directly into the target, as in a file explorer.
+        # pane's own folder, as the Clipboard group's Paste buttons do.
+        # keep_path (Relative Paste): each item lands at the same place
+        # relative to the folder it was copied from; off (Paste), every item
+        # goes directly into the target, as in a file explorer -- with one
+        # question first if names are already taken there (Overwrite /
+        # Rename / Cancel, see _flat_paste_plan).
         if isinstance(target_dir, (list, tuple)):
             targets = list(dict.fromkeys(target_dir))
         else:
@@ -1210,17 +1631,123 @@ class TransferMixin:
             if answer != QMessageBox.Yes:
                 return
 
-        rel_root = self._safe_rel_root(paths, self._clipboard_source_base_dir) if keep_path else None
-        self._paste_paths(pane, paths, base_dir, cut, rel_root, from_clipboard=True, extra_dirs=targets[1:])
+        if keep_path:
+            rel_root = self._safe_rel_root(paths, self._clipboard_source_base_dir)
+            self._paste_paths(pane, paths, base_dir, cut, rel_root, from_clipboard=True, extra_dirs=targets[1:])
+            return
+        plan = self._flat_paste_plan(paths, targets, cut)
+        if plan is None:
+            return  # Cancel
+        names_by_target, overwrite = plan
+        self._paste_paths(pane, paths, base_dir, cut, None, from_clipboard=True, extra_dirs=targets[1:],
+                          names_by_target=names_by_target, overwrite_policy=overwrite)
+
+    @staticmethod
+    def _numbered_name(name: str, is_dir: bool, taken: set) -> str:
+        """`name` with " (1)", " (2)", ... added (before the extension, for
+        files) -- the first one not in `taken` (normcased names). Same
+        numbering as Copy flat (see _unique_flat_names)."""
+        stem, ext = (name, "") if is_dir else os.path.splitext(name)
+        n = 0
+        while True:
+            n += 1
+            candidate = f"{stem} ({n}){ext}"
+            if os.path.normcase(candidate) not in taken:
+                return candidate
+
+    def _flat_paste_plan(self, paths, targets, cut: bool):
+        """What Paste (items directly into each target folder) does about
+        names: returns ({target: {path: new name}}, overwrite_policy), or
+        None if cancelled.
+
+        A name already used in the target is a conflict, and one question
+        covers them all: Overwrite (files are replaced without asking
+        again, folders merged), Rename (" (1)", " (2)", ... as Copy flat
+        does), or Cancel. Copying an item into its own folder is always a
+        conflict (it can only be pasted renamed: Overwrite leaves it as
+        it is); cutting one into its own folder is not (nothing to do).
+        Clipboard items that share a name with each other (from different
+        folders) are always numbered, without asking: one overwriting the
+        other would lose a file, a moved one for good."""
+        tops = self._dedupe_nested_paths(paths)
+        clashes = {}   # target -> [paths whose name is taken there]
+        internal = {}  # target -> [paths sharing a name with an earlier clipboard item]
+        taken_by_target = {}
+        for t in targets:
+            try:
+                taken = {os.path.normcase(n) for n in os.listdir(t)}
+            except OSError:
+                taken = set()
+            taken_by_target[t] = taken
+            seen = set()
+            t_norm = os.path.normcase(os.path.normpath(os.path.abspath(t)))
+            for p in tops:
+                name = os.path.basename(os.path.normpath(p))
+                key = os.path.normcase(name)
+                parent = os.path.normcase(os.path.dirname(os.path.normpath(os.path.abspath(p))))
+                if key in seen:
+                    internal.setdefault(t, []).append(p)
+                elif cut and parent == t_norm:
+                    pass  # already there: no-op
+                elif key in taken:
+                    clashes.setdefault(t, []).append(p)
+                seen.add(key)
+
+        overwrite = None
+        rename = False
+        count = sum(len(v) for v in clashes.values())
+        if count:
+            where = "the destination folder" if len(targets) == 1 else f"the {len(targets)} destination folders"
+            box = QMessageBox(self)
+            box.setIcon(QMessageBox.Question)
+            box.setWindowTitle("Paste")
+            box.setText(f"{count} item{'' if count == 1 else 's'} with the same name already "
+                        f"exist{'s' if count == 1 else ''} in {where}.")
+            box.setInformativeText(
+                "Overwrite: replace those files (folders are merged).\n"
+                "Rename: paste them as \"name (1)\", \"name (2)\", ...")
+            overwrite_btn = box.addButton("Overwrite", QMessageBox.DestructiveRole)
+            rename_btn = box.addButton("Rename", QMessageBox.AcceptRole)
+            cancel_btn = box.addButton("Cancel", QMessageBox.RejectRole)
+            box.setDefaultButton(rename_btn)
+            box.setEscapeButton(cancel_btn)
+            box.exec()
+            clicked = box.clickedButton()
+            if clicked is overwrite_btn:
+                overwrite = True
+            elif clicked is rename_btn:
+                rename = True
+            else:
+                return None
+
+        names_by_target = {}
+        for t in targets:
+            to_number = set(internal.get(t, []))
+            if rename:
+                to_number |= set(clashes.get(t, []))
+            if not to_number:
+                continue
+            # Names in use: the folder's own, plus every clipboard item's
+            # (so a new number can't land on an item pasted after it).
+            taken = set(taken_by_target[t])
+            taken |= {os.path.normcase(os.path.basename(os.path.normpath(p))) for p in tops}
+            names = {}
+            for p in tops:  # clipboard order, so the numbers follow it
+                if p in to_number:
+                    new = self._numbered_name(os.path.basename(os.path.normpath(p)), os.path.isdir(p), taken)
+                    taken.add(os.path.normcase(new))
+                    names[p] = new
+            names_by_target[t] = names
+        return names_by_target, overwrite
 
     def _on_paths_dropped(self, pane: DirectoryPane, paths, target_dir: str, move: bool, source_tree):
-        """Items dragged from one of the file lists and dropped (with Ctrl =
-        copy, Shift = move -- see DirDropTreeWidget._internal_drop_plan) on
-        `pane`: into `target_dir`, or the pane's own folder when that is
-        "". Runs the same way Paste does, and selects what arrived. Deferred
-        to the next event-loop turn so the drag itself finishes first (the
-        drag's own after-drag refresh then finds the transfer running and
-        stays out of the way)."""
+        """Items dragged from one of the file lists and dropped on `pane`
+        with "Pane drag'n'drop" on (see DirDropTreeWidget._internal_drop_plan
+        for move/copy and the target): into `target_dir`, or the pane's own
+        folder when that is "". Works as Paste does -- items directly into
+        the folder by name, the same Overwrite / Rename / Cancel question
+        if a name is taken there -- and selects what arrived. Deferred to
+        the next event-loop turn so the drag itself finishes first."""
         def run():
             if getattr(self, "active_transfer_progress", None) is not None:
                 return
@@ -1231,28 +1758,32 @@ class TransferMixin:
             if not base_dir or not os.path.isdir(base_dir):
                 QMessageBox.warning(self, "Copy/Move", "Select a valid destination directory first.")
                 return
-            rel_root = self._safe_rel_root(paths, source_pane.entry.text())
-            self._paste_paths(pane, list(paths), base_dir, move, rel_root, source_pane=source_pane)
+            plan = self._flat_paste_plan(list(paths), [base_dir], move)
+            if plan is None:
+                return  # Cancel
+            names_by_target, overwrite = plan
+            self._paste_paths(pane, list(paths), base_dir, move, None, source_pane=source_pane,
+                              names_by_target=names_by_target, overwrite_policy=overwrite)
         QTimer.singleShot(0, run)
 
     def _paste_paths(self, pane: DirectoryPane, paths, base_dir: str, cut: bool, rel_root,
                      from_clipboard: bool = False, source_pane: "DirectoryPane | None" = None,
-                     extra_dirs=()):
+                     extra_dirs=(), names_by_target=None, overwrite_policy=None):
         """Copies (or, `cut`, moves) `paths` into `base_dir` and selects the
         results in `pane` -- the second half of Paste, also used for drops.
         `from_clipboard` clears the clipboard/cut marks after a move; a drop
         passes `source_pane` instead, whose selection is put back after a
         copy (when it is another pane). `extra_dirs`: further folders to copy
-        into as well (never with a move)."""
-        if not from_clipboard:
-            rel_root = self._safe_rel_root(paths, self._clipboard_source_base_dir)
-
+        into as well (never with a move). `names_by_target` /
+        `overwrite_policy`: Paste's answer to name conflicts, per target
+        folder (see _flat_paste_plan / _transfer_paths)."""
         progress = self._start_transfer_progress(label="Enumerating...", pane=pane)
         errors, dest_paths = [], []
         try:
             for dest_dir in (base_dir, *extra_dirs):
                 part_errors, part_paths = self._transfer_paths(
-                    paths, dest_dir, move=cut, rel_root=rel_root, progress=progress)
+                    paths, dest_dir, move=cut, rel_root=rel_root, progress=progress,
+                    names=(names_by_target or {}).get(dest_dir), overwrite_policy=overwrite_policy)
                 errors += part_errors
                 dest_paths += part_paths
                 if progress.cancelled:
@@ -1260,6 +1791,9 @@ class TransferMixin:
 
             if cut and from_clipboard:
                 QApplication.clipboard().clear()
+                self._clear_cut_marks()
+            elif cut and self._cut_paths & set(paths):
+                # A drag-move of items that were also Cut: they have moved.
                 self._clear_cut_marks()
 
             self._update_listings_after_transfer(progress)

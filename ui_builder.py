@@ -290,6 +290,10 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             # Settings tab -> Options -> "Use Binary sizes" (see
             # constants.format_bytes): off = decimal kB/MB, on = KiB/MiB.
             self._binary_sizes = False
+            # Settings tab -> Options -> "Pane drag'n'drop" (see
+            # DirDropTreeWidget._internal_drop_plan): off = items dropped
+            # on the file lists are ignored.
+            self._pane_dnd = False
             # Settings tab -> Sync Settings (see FolderSyncMixin._sync_mismatch).
             self._sync_warn_enabled = True
             self._sync_warn_percent = 50
@@ -1691,7 +1695,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         self.left_cancel_button.setFixedSize(cancel_w, uniform_h)
         self.left_cancel_button.setStyleSheet(self._cancel_button_stylesheet())
         self.left_cancel_button.setToolTip("Stop the current operation")
-        self.left_cancel_button.clicked.connect(self._cancel_transfer_progress)
+        self.left_cancel_button.clicked.connect(self._on_cancel_button_clicked)
         self.left_cancel_button.setEnabled(False)
 
         self.right_progress_bar = QProgressBar()
@@ -1706,7 +1710,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         self.right_cancel_button.setFixedSize(cancel_w, uniform_h)
         self.right_cancel_button.setStyleSheet(self._cancel_button_stylesheet())
         self.right_cancel_button.setToolTip("Stop the current operation")
-        self.right_cancel_button.clicked.connect(self._cancel_transfer_progress)
+        self.right_cancel_button.clicked.connect(self._on_cancel_button_clicked)
         self.right_cancel_button.setEnabled(False)
 
         # Left/right pane selection counts -- moved here from the
@@ -2054,8 +2058,6 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         # shown there (each has a copy in that layout).
         one_line = not self._dual_pane_enabled
 
-        row2.addSpacing(20)
-
         self.synchronize_views_cb = QCheckBox("Synchronize Views")
         self.synchronize_views_cb.setToolTip(
             "Keep the two panes in step with each other -- scrolling, selection, and "
@@ -2142,19 +2144,32 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             # of its checkboxes) -- see ComparisonCopyMixin.
             self._quick_options_outer = outer
         else:
-            # Recursive Folder Selections now sits close to Dual Pane (no longer
-            # pushed over Expand To Selection, which is indented by its own
-            # amount below it).
+            # Two columns lined up across both rows:
+            #   Synchronize Views     | Recursive Folder Selections | Nice bins ...
+            #   Symmetrical (ish) GUI |    Expand To Selection      | Bin count ...
+            # Expand To Selection stays indented under Recursive Folder
+            # Selections (its dependent). Each column is as wide as its
+            # wider line, so the next column starts at the same x in both
+            # rows.
+            expand_indent = 20
+            col1_w = max(self.synchronize_views_cb.sizeHint().width(),
+                         self.symmetrical_buttons_cb.sizeHint().width())
+            col2_w = max(self.recursive_folder_contents_cb.sizeHint().width(),
+                         expand_indent + self.expand_matching_cb.sizeHint().width())
+            self.synchronize_views_cb.setMinimumWidth(col1_w)
+            self.symmetrical_buttons_cb.setMinimumWidth(col1_w)
+            self.recursive_folder_contents_cb.setMinimumWidth(col2_w)
+            self.expand_matching_cb.setMinimumWidth(col2_w - expand_indent)
             _recursive_indent, expand_extra_indent = self._global_options_row_indents(row1, row2)
             row2.addSpacing(expand_extra_indent)
             # (No stretch: the Bin count slot stretches instead -- see above.)
             row2.addWidget(self.refresh_button)
-            # Expand To Selection (a dependent of Recursive Folder
-            # Selections) now leads row 2, right under it.
-            row2.insertWidget(1, self.expand_matching_cb)
+            # Expand To Selection right after Symmetrical GUI, indented.
+            row2.insertSpacing(1, expand_indent)
+            row2.insertWidget(2, self.expand_matching_cb)
 
-            row1.addWidget(self.recursive_folder_contents_cb)
             row1.addWidget(self.synchronize_views_cb)
+            row1.addWidget(self.recursive_folder_contents_cb)
             # Stretches (in place of a plain stretch) up to the combo.
             row1.addLayout(self._quick_nice_bins_slots[0], 1)
             row1.addWidget(self.main_comparison_type_combo)

@@ -273,10 +273,17 @@ class PaneBuilderMixin:
         # "defer past the current call stack" fix
         # _schedule_selection_markers_update already relies on for a
         # near-identical reason.
+        # Only a drag that ended as a Move somewhere else (another file
+        # manager) can have changed this list: a drop on one of these
+        # lists is accepted as a Copy (the transfer refreshes on its own),
+        # and a drag dropped nowhere or copied out changes nothing.
         tree.after_drag = lambda action: QTimer.singleShot(
             0, lambda: self.update_listings()
             if getattr(self, "active_transfer_progress", None) is None else None
-        )
+        ) if action == Qt.MoveAction else None
+        # "Pane drag'n'drop" (Settings > Global Options): read live.
+        tree.pane_dnd_enabled = lambda: getattr(self, "_pane_dnd", False)
+        tree.root_folder_getter = lambda p=pane: p.entry.text()
         pane.tree = tree
         # This tree is a brand new, empty widget -- but pane.snapshot_root/
         # pane._last_listed_dir (see listing_ops.py) live on the
@@ -1000,7 +1007,7 @@ class PaneBuilderMixin:
         # group (see _layout_controls_group) in between.
 
         # --------------------------------------------------- File Op group
-        # Rename, New Folder, and Delete -- same vertical order for both
+        # New Folder, Rename, and Delete -- same vertical order for both
         # panes (there's no meaningful "mirror" for a single stacked
         # column), unaffected by Symmetrical Buttons.
         file_op_group = QGroupBox("File Op")
@@ -1079,10 +1086,26 @@ class PaneBuilderMixin:
         copy_button.setIconSize(QSize(14, 14))
         copy_button.setFixedSize(uniform_w, uniform_h)
 
+        # Paste: as in a file explorer -- every item directly into this
+        # pane's folder, by name (asks first if a name is taken there).
         paste_button = QPushButton("Paste")
-        paste_button.clicked.connect(lambda checked=False, p=pane: self.paste_from_clipboard(p))
+        paste_button.setToolTip(
+            "Paste the items directly into this pane's folder, as a file explorer does\n"
+            "(asks first if an item with the same name is already there).")
+        paste_button.clicked.connect(lambda checked=False, p=pane: self.paste_from_clipboard(p, keep_path=False))
         paste_button.setIconSize(QSize(14, 14))
         paste_button.setFixedSize(uniform_w, uniform_h)
+
+        # Relative Paste: each item keeps its place relative to the folder
+        # it was copied from (the earlier Paste). Longer label: exempt from
+        # the uniform width, like Paste Folders.
+        relative_paste_button = QPushButton("Relative Paste")
+        relative_paste_button.setToolTip(
+            "Paste each item at the same place relative to the folder it was copied from\n"
+            "(subfolders are created as needed).")
+        relative_paste_button.clicked.connect(lambda checked=False, p=pane: self.paste_from_clipboard(p, keep_path=True))
+        relative_paste_button.setIconSize(QSize(14, 14))
+        relative_paste_button.setFixedHeight(uniform_h)
 
         # Halfway between the blue used elsewhere for a "parents"-style
         # structural pick (e.g. select_parents_button's #3355DD) and
@@ -1106,7 +1129,7 @@ class PaneBuilderMixin:
 
         pane._clipboard_buttons = {
             "copy": copy_button, "copy_flat": copy_flat_button, "cut": cut_button, "paste": paste_button,
-            "paste_folders": paste_folders_button,
+            "relative_paste": relative_paste_button, "paste_folders": paste_folders_button,
         }
         # Colors (and icons, for the four with one) come from
         # self._main_button_colors -- customizable via the Settings

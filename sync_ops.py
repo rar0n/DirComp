@@ -42,6 +42,7 @@ from PySide6.QtWidgets import (QCheckBox, QDialog, QHBoxLayout, QLabel, QMessage
                                QStyle, QVBoxLayout)
 
 from trash_compat import send2trash, SEND2TRASH_AVAILABLE
+from transfer_ops import _CHUNK_MIN, _ITEM_UNITS, _TransferTally, _units
 
 _LR, _RL = "lr", "rl"
 _BANNER_RED = "#8B1A1A"  # the warning banners' background
@@ -565,11 +566,28 @@ class FolderSyncMixin:
                 f"<font color='#FFFFFF'><b>{text}</b></font></td></tr></table>")
 
     def _sync_execute(self, plan):
+        """Runs the plan in two phases, one per direction, each on its own
+        side of the status line: Left -> Right on the left bar (filling
+        rightwards, as the left pane's Copy -->), Right -> Left on the right
+        one. Each phase has its own items/bytes/speed/time left and ends
+        with its own count on its side; Cancel (asked first) stops the
+        whole Sync."""
         ops = plan["ops"]
-        progress = self._start_transfer_progress(label="Syncing...", pane=None)
-        errors, copied, pairs = [], 0, []
-        # "Overwrite files (no undo)": older files are replaced in place
-        # (copy2 truncates and rewrites them) instead of going to the trash.
+        phases = []
+        for pane, direction in ((self.left, _LR), (self.right, _RL)):
+            d_ops = [op for op in ops if op["dir"] == direction]
+            d_mkdirs = [m for m in plan["mkdirs"] if m[1] == direction]
+            if d_ops or d_mkdirs:
+                phases.append((pane, d_ops, d_mkdirs))
+        if not phases:
+            return
+        progress = self._start_transfer_progress(label="Syncing...", pane=phases[0][0])
+        errors, pairs = [], []
+        copied = {}  # pane -> files copied in its phase
+        # "Overwrite files (no undo)": older files are replaced instead of
+        # going to the trash (big files via a part-file that replaces the
+        # old one once complete, or rewritten in place when the drive is
+        # too full for that -- see _copy_file_in_chunks).
         overwrite = bool(getattr(self, "_sync_overwrite", False))
         # Everything the sync put into a pane -- new and updated files, and
         # every folder it created -- by the pane it landed in (a Left ->
@@ -590,40 +608,16 @@ class FolderSyncMixin:
             arrived[self.right if direction == _LR else self.left].extend(missing)
 
         try:
-            progress.start_phase(len(ops) + len(plan["mkdirs"]))
-            for path, direction in plan["mkdirs"]:
-                if not progress.tick():
+            for index, (side, d_ops, d_mkdirs) in enumerate(phases):
+                if index:
+                    # The first side keeps its own count; on to the other.
+                    self._show_result_count(copied.get(phases[index - 1][0], 0), pane=phases[index - 1][0])
+                    self._switch_transfer_side(progress, side)
+                    self._set_transfer_label("Syncing...")
+                self._sync_phase(progress, side, d_ops, d_mkdirs, overwrite, make_dirs,
+                                 arrived, errors, pairs, copied)
+                if progress.cancelled:
                     break
-                try:
-                    make_dirs(path, direction)
-                except OSError as e:
-                    errors.append(f"{path}: {e}")
-            for op in ops:
-                if progress.cancelled or not progress.tick():
-                    break
-                src, dest = op["src"], op["dest"]
-                try:
-                    if not os.path.exists(src):
-                        raise OSError("source no longer exists")
-                    if op["kind"] == "new" and os.path.lexists(dest):
-                        raise OSError("appeared since the scan -- skipped")
-                    make_dirs(os.path.dirname(dest), op["dir"])
-                    if op["kind"] == "update" and not overwrite:
-                        # The old version is kept in the trash.
-                        send2trash(dest)
-                except Exception as e:  # send2trash raises several kinds
-                    errors.append(f"{dest}: {e}")
-                    continue
-                try:
-                    shutil.copy2(src, dest)
-                except OSError as e:
-                    note = (" (the previous version is in the trash)"
-                            if op["kind"] == "update" and not overwrite else "")
-                    errors.append(f"{dest}: {e}{note}")
-                    continue
-                copied += 1
-                pairs.append((src, dest))
-                arrived[self.right if op["dir"] == _LR else self.left].append(dest)
             if pairs:
                 self._cache_files_copied(pairs)
             self._update_listings_after_transfer(progress)
@@ -644,7 +638,107 @@ class FolderSyncMixin:
                         pane.tree.clearSelection()
         finally:
             self._finish_transfer_progress()
-            self._show_result_count(copied)
+            for side, _ops, _mk in phases:
+                if side in copied:
+                    self._show_result_count(copied[side], pane=side)
+        self._sync_report_errors(errors)
+
+    def _sync_phase(self, progress, side, ops, mkdirs, overwrite, make_dirs, arrived, errors, pairs, copied):
+        """One direction of _sync_execute. Same progress as Copy/Paste (see
+        TransferMixin._transfer_paths): the bar counts bytes plus a share
+        per file/folder, big files are copied in chunks (the bar moving,
+        Cancel noticed within the file), and the status line shows items,
+        sizes, speed and time left."""
+        copied[side] = 0
+        if overwrite:
+            # Overwrites that make a file smaller go first: the space they
+            # free is then there for everything that needs room. That way,
+            # whenever the overview's space check says this direction fits
+            # (see _sync_space_needed), every single file fits too, in
+            # whatever order the plan listed them.
+            ops = sorted(ops, key=lambda op: not (op["kind"] == "update"
+                                                  and op.get("dest_size", 0) > op.get("size", 0)))
+        sizes = {}
+        for op in ops:
+            try:
+                sizes[op["src"]] = os.stat(op["src"]).st_size
+            except OSError:
+                sizes[op["src"]] = 0
+            if not progress.pump():
+                return
+        total_bytes = sum(sizes.values())
+        n_items = len(ops) + len(mkdirs)
+        live = _TransferTally(self, n_items, total_bytes)
+
+        def advance(n_bytes=0, item=False) -> bool:
+            live.add(n_bytes, item)
+            return progress.advance(_units(n_bytes) + (_ITEM_UNITS if item else 0))
+
+        progress.start_phase(max(1, _units(total_bytes) + _ITEM_UNITS * n_items))
+        progress.cancel_verb = "copying"  # Cancel asks first
+        try:
+            for path, direction in mkdirs:
+                if progress.cancelled or not advance(item=True):
+                    return
+                try:
+                    make_dirs(path, direction)
+                except OSError as e:
+                    errors.append(f"{path}: {e}")
+            for op in ops:
+                if progress.cancelled or not advance(item=True):
+                    return
+                src, dest = op["src"], op["dest"]
+                size = sizes.get(src, 0)
+                to_trash = op["kind"] == "update" and not overwrite
+                try:
+                    if not os.path.exists(src):
+                        raise OSError("source no longer exists")
+                    if op["kind"] == "new" and os.path.lexists(dest):
+                        raise OSError("appeared since the scan -- skipped")
+                    make_dirs(os.path.dirname(dest), op["dir"])
+                except Exception as e:
+                    errors.append(f"{dest}: {e}")
+                    advance(size)
+                    continue
+                if size >= _CHUNK_MIN:
+                    # Big file: copied in chunks to a part-file; the old
+                    # version goes to the trash (or is overwritten) only
+                    # once the new one is complete, so a Cancel or an
+                    # error leaves it where it was.
+                    try:
+                        status = self._copy_file_in_chunks(
+                            src, dest, advance, before_replace=(lambda d=dest: send2trash(d)) if to_trash else None)
+                    except Exception as e:  # send2trash raises several kinds
+                        errors.append(f"{dest}: {e}")
+                        continue
+                    if status == "partial":
+                        errors.append(f"{dest}: cancelled while overwriting -- this file is incomplete")
+                    if status != "done":
+                        return  # cancelled midway
+                else:
+                    try:
+                        if to_trash:
+                            # The old version is kept in the trash.
+                            send2trash(dest)
+                    except Exception as e:  # send2trash raises several kinds
+                        errors.append(f"{dest}: {e}")
+                        advance(size)
+                        continue
+                    try:
+                        shutil.copy2(src, dest)
+                    except OSError as e:
+                        note = " (the previous version is in the trash)" if to_trash else ""
+                        errors.append(f"{dest}: {e}{note}")
+                        advance(size)
+                        continue
+                    advance(size)
+                copied[side] += 1
+                pairs.append((src, dest))
+                arrived[self.right if op["dir"] == _LR else self.left].append(dest)
+        finally:
+            progress.cancel_verb = None
+
+    def _sync_report_errors(self, errors):
         if errors:
             shown = errors[:30] + ([f"... and {len(errors) - 30} more"] if len(errors) > 30 else [])
             QMessageBox.warning(self, "Sync completed with errors", "\n".join(shown))

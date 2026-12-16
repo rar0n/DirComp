@@ -1566,6 +1566,7 @@ class ListingMixin:
             item.setData(0, PATH_ROLE, e["full_path"])
             item.setData(0, IS_DIR_ROLE, e["is_dir"])
             self._apply_tag(item, tag)
+            self._mark_if_cut(item, e["full_path"])
             if e["is_dir"]:
                 item.setChildIndicatorPolicy(QTreeWidgetItem.ShowIndicator)
                 item.setData(0, POPULATED_ROLE, False)

@@ -25,6 +25,7 @@
   "folder_counts_include_subfolders": true,
   "compact_settings_layout": true,
   "binary_sizes": true,
+  "pane_drag_and_drop": false,
   "context_menu_separator": 1,
   "context_menu_column_spaces": 2,
   "context_menu_indent_spaces": 2,
@@ -348,6 +349,10 @@
             "#4b4b4b",
             "#F5F5F5"
           ],
+          "relative_paste": [
+            "#4b4b4b",
+            "#F5F5F5"
+          ],
           "paste_folders": [
             "#4b4b4b",
             "#F5F5F5"
@@ -361,6 +366,11 @@
             "#F5F5F5"
           ],
           "cancel": [
+            "#4b4b4b",
+            "#F5F5F5"
+          ],
+          "cancel_continue": null,
+          "cancel_really": [
             "#4b4b4b",
             "#F5F5F5"
           ],
@@ -733,6 +743,10 @@
             "#d9d9d9",
             "black"
           ],
+          "relative_paste": [
+            "#d9d9d9",
+            "black"
+          ],
           "paste_folders": [
             "#d9d9d9",
             "black"
@@ -746,6 +760,11 @@
             "black"
           ],
           "cancel": [
+            "#d9d9d9",
+            "black"
+          ],
+          "cancel_continue": null,
+          "cancel_really": [
             "#d9d9d9",
             "black"
           ],
@@ -1128,6 +1147,10 @@
             "#929292",
             "black"
           ],
+          "relative_paste": [
+            "#929292",
+            "black"
+          ],
           "paste_folders": [
             "#929292",
             "black"
@@ -1141,6 +1164,11 @@
             "black"
           ],
           "cancel": [
+            "#C0392B",
+            "#F5F5F5"
+          ],
+          "cancel_continue": null,
+          "cancel_really": [
             "#C0392B",
             "#F5F5F5"
           ],

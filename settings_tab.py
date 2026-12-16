@@ -433,6 +433,20 @@ class SettingsTabMixin:
         global_grid.addWidget(self.use_binary_sizes_cb, 1, 4)
         self._apply_binary_sizes(self._binary_sizes)
 
+        # Row 1, column 0 (top left): "Pane drag'n'drop".
+        # Only on this tab; read live by both file lists.
+        self.pane_dnd_cb = QCheckBox("Pane drag'n'drop")
+        self.pane_dnd_cb.setChecked(self._pane_dnd)
+        self.pane_dnd_cb.setToolTip(
+            "On: drag items within a pane or between the panes as in a file explorer --\n"
+            "dropped on a folder they go into it, on a file into its folder, elsewhere into\n"
+            "the pane's folder. A plain drop moves within a pane and copies across panes;\n"
+            "hold Ctrl to copy, Shift to move.\n"
+            "Off: items dropped on the file lists are ignored (dragging out to other\n"
+            "programs, and dropping a folder in to open it, still work).")
+        self.pane_dnd_cb.toggled.connect(lambda checked: setattr(self, "_pane_dnd", bool(checked)))
+        global_grid.addWidget(self.pane_dnd_cb, 0, 0)
+
         # Row 2: dependents, each indented below its decider.
         # Symmetrical GUI/Synchronize Views depend on Dual Pane; Expand
         # To Selection depends on Recursive Folder Selections; Sort
@@ -532,9 +546,9 @@ class SettingsTabMixin:
         global_grid.addWidget(scroll_gap, 3, 0, 1, 7)
         _add_synced("unnatural_scrolling_cb", "Unnatural scrolling", 4, 0)
         _add_synced("invert_statistics_zoom_cb", "Invert scrollwheel zoom direction", 4, 2)
-        # First row, first column: how this tab packs its blocks (see
+        # Row 3, column 4 (under Use Binary sizes): how this tab packs its blocks (see
         # FlowLayout's `compact`). Only exists here, no Main-tab primary.
-        self.compact_settings_layout_cb = QCheckBox("Compact Settings layout")
+        self.compact_settings_layout_cb = QCheckBox("Settings compacter 2")
         self.compact_settings_layout_cb.setChecked(self._compact_settings_layout)
         self.compact_settings_layout_cb.setToolTip(
             "How this tab packs the groups of each section. Off: always the "
@@ -544,7 +558,7 @@ class SettingsTabMixin:
             "sit more tightly together, at the cost of a little more scrolling."
         )
         self.compact_settings_layout_cb.toggled.connect(self._on_compact_settings_layout_toggled)
-        global_grid.addWidget(self.compact_settings_layout_cb, 0, 0)
+        global_grid.addWidget(self.compact_settings_layout_cb, 2, 4)
 
         # Row 7: File List View folder-open history -- how many entries
         # each pane's entry combo box keeps (see panes.DirectoryPane.
@@ -953,6 +967,8 @@ class SettingsTabMixin:
             ("filter_apply", "File Filter: Apply"),
             ("refresh", "Refresh (global)"),
             ("cancel", "Cancel"),
+            ("cancel_continue", "Cancel? Continue"),
+            ("cancel_really", "Cancel? Really cancel"),
         ], custom={
             "default_button": (
                 lambda: self._custom_default_button_colors or self._default_button_colors(),
@@ -967,6 +983,11 @@ class SettingsTabMixin:
                       "they are enabled; disabled they fade toward the window color).",
             "filter_clear_active": "The Global File Filter's Clear button while a filter "
                                    "is active (the file lists are incomplete).",
+            "cancel_continue": "The question shown when Cancel is clicked during a copy, move "
+                               "or Sync: its \"Continue copying/moving\" button. Uses the "
+                               "theme's default button colors until you pick one.",
+            "cancel_really": "The question shown when Cancel is clicked during a copy, move "
+                             "or Sync: its \"Really cancel\" button.",
         })
         global_settings_flow.addWidget(self._l2_block("Misc Buttons", misc_buttons_group, "third"))
 
@@ -2589,11 +2610,12 @@ class SettingsTabMixin:
         # button colors rather than a fixed design color of their own
         # (see _main_button_color_for) until customized here. ----
         clipboard_colors_group = self._main_button_color_table([
-            ("copy", "Copy"), ("copy_flat", "Copy flat"), ("cut", "Cut"), ("paste", "Paste"), ("paste_folders", "Paste Folders"),
+            ("copy", "Copy"), ("copy_flat", "Copy flat"), ("cut", "Cut"), ("paste", "Paste"), ("relative_paste", "Relative Paste"),
+            ("paste_folders", "Paste Folders"),
             ("copy_across", "Copy -->"), ("move_across", "Move -->"),
         ])
         file_op_colors_group = self._main_button_color_table(
-            [("rename", "Rename"), ("new_folder", "New Folder"), ("delete", "Delete")]
+            [("new_folder", "New Folder"), ("rename", "Rename"), ("delete", "Delete")]
         )
 
         # Both Panes Buttons: the central Both Panes group's buttons
@@ -2989,7 +3011,7 @@ class SettingsTabMixin:
         self.apply_filter()  # relists (deferred) so every size text is rebuilt
 
     def _on_compact_settings_layout_toggled(self, checked):
-        """Global Options -> Compact Settings layout: re-packs every section
+        """Global Options -> Settings compacter 2: re-packs every section
         of this tab at once (see FlowLayout.set_compact)."""
         self._compact_settings_layout = bool(checked)
         page = getattr(self, "_settings_page", None)

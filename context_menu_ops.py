@@ -6,8 +6,8 @@ ContextMenuMixin: the File List View's right-click menu.
     ------------------
     Select all              (the Select group's Select All)
     Copy / Copy Metadata  >  name, hash, fingerprint, list data (+ hash) / Cut / Paste
-    Paste special  >  Paste with path, Paste Folders only
-    Delete                  (File Op's Delete: to the trash)
+    Paste special  >  Relative Paste, Paste Folders only
+    File operations  >  New Folder, Rename, Delete   (the File Op group's)
     ------------------
     Properties
 
@@ -15,12 +15,17 @@ Copy/Cut reuse TransferMixin's Clipboard-group handlers on the tree's
 current selection. Paste works as in a file explorer: the items go directly
 into the folder(s) the selection points at (see _paste_targets_for_selection:
 the pane's folder when nothing is selected, else each selected folder, and
-the folder of each selected file). "Paste with path" is the Clipboard
-group's Paste (each item keeps its place relative to the folder it was
-copied from) into those folders, "Paste Folders only" recreates just the
-folders there. With several target folders Paste / Paste with path / Paste
-Folders only ask for confirmation and paste into each (a Cut can only land
-in one place, so Paste is disabled for it then).
+the folder of each selected file) -- the Clipboard group's Paste does the
+same into the pane's folder. "Relative Paste" (as the Clipboard group's
+button: each item keeps its place relative to the folder it was copied
+from) into those folders, "Paste Folders only" recreates just the folders
+there. With several target folders Paste / Relative Paste / Paste Folders
+only ask for confirmation and paste into each (a Cut can only land in one
+place, so Paste is disabled for it then).
+
+File operations > New Folder creates the folder in the right-clicked
+spot's own folder only (the clicked folder, the clicked file's folder, or
+the pane's folder on empty space), however many items are selected.
 
 Right-clicking an unselected item selects just that item first; right-
 clicking an already-selected item keeps the whole selection.
@@ -334,14 +339,25 @@ class ContextMenuMixin:
         add(menu, "Paste",
             lambda: self.paste_from_clipboard(pane, list(targets), keep_path=False), paste_ok)
         special = menu.addMenu("Paste special")
-        add(special, "Paste with path",
+        add(special, "Relative Paste",
             lambda: self.paste_from_clipboard(pane, list(targets), keep_path=True), paste_ok)
         add(special, "Paste Folders only",
             lambda: self.paste_folders_from_clipboard(pane, list(targets)),
             can_paste and bool(targets))
-        # Delete: the File Op group's Delete (to the trash, with its usual
-        # confirmation) on the current selection.
-        add(menu, "Delete", lambda: self.delete_selected(pane), has_sel)
+        # File operations: the File Op group's buttons, same order. New
+        # Folder goes into the right-clicked spot's folder; Rename and
+        # Delete (to the trash, with its usual confirmation) act on the
+        # current selection.
+        file_ops = menu.addMenu("File operations")
+        new_folder_dir = None
+        if clicked_path:
+            new_folder_dir = clicked_path if clicked.data(0, IS_DIR_ROLE) else os.path.dirname(clicked_path)
+        new_folder_dir = new_folder_dir or pane.entry.text()
+        add(file_ops, "New Folder", lambda: self.create_new_folder(pane, new_folder_dir),
+            bool(new_folder_dir) and not getattr(pane, "snapshot_file", None))
+        add(file_ops, "Rename", lambda: self.rename_selected(pane),
+            has_sel and len(self._dedupe_nested_paths(paths)) == 1)
+        add(file_ops, "Delete", lambda: self.delete_selected(pane), has_sel)
 
         menu.addSeparator()
         add(menu, "Properties", lambda: self._show_properties(paths), has_sel)

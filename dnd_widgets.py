@@ -34,6 +34,7 @@ MARKER_SINE = 2     # a short vertical sine wave joining it the same way
 MARKER_SLASH = 3    # the line runs on, ends in a short slash, then a gap
 MARKER_DOUBLE_TICK = 4  # two short parallel strokes across the line ("broken axis")
 MARKER_DOTTED = 5   # the line goes dotted
+MARKER_CAPACITOR = 6  # a capacitor symbol: two plates across the line, a gap between
 # Part of the row height the marker takes, centered on the row.
 _MARKER_BAND = 0.6
 
@@ -65,7 +66,20 @@ def _paint_collapsed_marker(painter, color, line_w, style, xt, yt, xb, yb, ampli
             painter.drawEllipse(QPointF(cx, cy), dot / 2.0 + 0.3, dot / 2.0 + 0.3)
         painter.restore()
         return
-    if style == MARKER_DOUBLE_TICK:
+    if style == MARKER_CAPACITOR:
+        # The line runs into a plate across it, a gap, a second plate, and
+        # carries on from there -- the circuit-diagram capacitor.
+        gap = max(3.0, float(line_w) * 2 + 2.0)
+        mid_x, mid_y = (xt + xb) / 2.0, yt + length / 2.0
+        y_a, y_b = mid_y - gap / 2.0, mid_y + gap / 2.0
+        path.lineTo(QPointF(xt + (xb - xt) * ((y_a - yt) / length if length else 0.5), y_a))
+        path.moveTo(QPointF(mid_x - amplitude, y_a))
+        path.lineTo(QPointF(mid_x + amplitude, y_a))
+        path.moveTo(QPointF(mid_x - amplitude, y_b))
+        path.lineTo(QPointF(mid_x + amplitude, y_b))
+        path.moveTo(QPointF(xt + (xb - xt) * ((y_b - yt) / length if length else 0.5), y_b))
+        path.lineTo(QPointF(xb, yb))
+    elif style == MARKER_DOUBLE_TICK:
         # The line runs through unbroken, with two short parallel slanted
         # strokes across its middle.
         path.lineTo(QPointF(xb, yb))

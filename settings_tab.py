@@ -1906,6 +1906,7 @@ class SettingsTabMixin:
             (3, "Slashed end", "The line ends in a short slash across it, followed by a gap."),
             (4, "Double tick", "Two short parallel strokes across the line, like a broken chart axis."),
             (5, "Dotted", "The line turns into dots for a short stretch."),
+            (6, "Capacitor", "Two plates across the line with a gap between, like a capacitor symbol."),
         ):
             radio = QRadioButton(text)
             radio.setToolTip(tip)

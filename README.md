@@ -26,7 +26,7 @@ Back up your files! (And also your folders!)
 
 ### Mainly
 - Compare folders (side-by-side)
-  - Now more file explorer-like, and also with my own special sauce.
+  - Now more file explorer-like
 - Duplicate Finder (within a folder)
 - Color coded at-a-glance visual comparison
 - Filtered list
@@ -40,6 +40,9 @@ Back up your files! (And also your folders!)
 - Two main modes (central buttons at the top of Main tab)
   - **Compare folders** side-by-side
     - Optionally manually synchronize their contents (1-way, 2-way, filtered only)
+    - More file explorer-like cut,copy, pasts, optional drag'n'drop
+    - Also my other copy / paste variant keeping the selected items locations relative to their root path
+      - Good for copying folder structure (with or without contents).
   - **Duplicate finder**
     - Re-uses right-side pane to display duplicate files that are in the left pane
     - **Two view modes**
@@ -97,7 +100,7 @@ Back up your files! (And also your folders!)
 
 Yes. Full disclosure: I don't know Python that well. Claude does though :-)
 
-Started with Claude 5 free over a couple of months, continued for a coupe more with a sub, mostly Claude Sonnet 5.5 at medium effort. This is not a one-shot slop (if I may say so myself). I'm happy with how this has turned out so far.
+Started with Claude 5 free over a couple of months, continued for a couple more with a sub, mostly Claude Sonnet 5.5 at medium effort. Currently Claude Opus 5.5. This is not a one-shot slop (if I may say so myself). Ok so it might have been a bit janky in the beginning, but it's a lot less now imho. I'm happy with how this has turned out so far.
 
 Note: Most of the source code comments is Claude's. Some (not all) of the
       reasoning behind _why_ something is done is Claude's assumption and

@@ -91,9 +91,12 @@ class DirectoryComparisonApp(
         self.right = DirectoryPane()
 
         # Tracks an in-progress "cut" so we can clear the visual mark and
-        # the system clipboard once the paste completes.
-        self._cut_source_tree = None
-        self._cut_items = []
+        # the system clipboard once the paste completes. Paths, not tree
+        # rows: any list rebuild (New Folder, entering a folder, Refresh)
+        # deletes the rows, and the italics are re-applied from these
+        # paths as rows are built (see TransferMixin._mark_if_cut).
+        self._cut_source_pane = None
+        self._cut_paths = set()
         # Base directory the current clipboard contents were copied/cut
         # from, used to preserve relative subfolder structure on paste.
         self._clipboard_source_base_dir = None

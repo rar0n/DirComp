@@ -415,6 +415,8 @@ class ThemeOpsMixin:
             font = QFont(tree.font())
             font.setPointSize(int(point_size))
             tree.setFont(font)
+        # Cut rows carry a font of their own (italic): follow the new size.
+        self._refresh_cut_marks()
 
     def _default_base_color(self, theme: str) -> QColor:
         """The theme's list/text-field background (the palette's Base):
@@ -1379,6 +1381,11 @@ class ThemeOpsMixin:
             moved = merged["stats_button_colors"].pop(key, None)
             if moved and not saved_main.get(key):
                 merged["main_button_colors"][key] = moved
+        # Paste became Relative Paste (and a new Paste took its key): a set
+        # saved before that gives Relative Paste the color it had picked
+        # for the old Paste.
+        if saved_main.get("paste") and not saved_main.get("relative_paste"):
+            merged["main_button_colors"]["relative_paste"] = list(saved_main["paste"])
         # The Statistics View's Files/Folders buttons got a mode-switch
         # pair (released/pressed) instead of one color each: carry a picked
         # Files color over as "released" and a Folders one as "pressed".

@@ -1161,6 +1161,21 @@ class SettingsTabMixin:
         self._aligned_option_rows.append(
             (self.sticky_separator_thickness_label, self.sticky_separator_thickness_spin))
 
+        sticky_bg_row = QHBoxLayout()
+        self.sticky_bg_label = QLabel("Background color:")
+        sticky_bg_row.addWidget(self.sticky_bg_label)
+        self.sticky_bg_swatch = self._make_color_swatch(
+            lambda: self._sticky_bg_color or self._effective_flv_bg(),
+            self._on_sticky_bg_color_changed,
+        )
+        self.sticky_bg_swatch.setToolTip(
+            "Background of the pinned rows wherever a row has no color of its own -- "
+            "mostly the indentation area at the left. Until you pick one, the list's "
+            "own background (File List View Colors).")
+        sticky_bg_row.addWidget(self.sticky_bg_swatch)
+        sticky_bg_row.addStretch(1)
+        sticky_outer.addLayout(sticky_bg_row)
+
         sticky_color_row = QHBoxLayout()
         self.sticky_separator_label = QLabel("Separator color:")
         sticky_color_row.addWidget(self.sticky_separator_label)
@@ -1709,6 +1724,20 @@ class SettingsTabMixin:
         indent_line_outer.addLayout(line_thickness_row)
         self._aligned_option_rows.append((self.indent_line_thickness_label, self.indent_line_thickness_spin))
 
+        # Bold name for the folder whose line is hovered (per theme, a
+        # persisted widget -- see settings_ops._settings_widgets).
+        hover_bold_row = QHBoxLayout()
+        self.indent_hover_bold_cb = QCheckBox("Hovered indentation line folder bold highlight")
+        self.indent_hover_bold_cb.setToolTip(
+            "While the mouse is over an indentation line, show the name of the folder "
+            "that line belongs to in bold (not while that folder is selected)."
+        )
+        self.indent_hover_bold_cb.setChecked(self._indent_hover_bold)
+        self.indent_hover_bold_cb.toggled.connect(self._on_indent_hover_bold_changed)
+        hover_bold_row.addWidget(self.indent_hover_bold_cb)
+        hover_bold_row.addStretch(1)
+        indent_line_outer.addLayout(hover_bold_row)
+
         self.indent_line_colors_block = self._settings_subsubsection("Line colors", indent_colors_group)
         indent_line_outer.addWidget(self.indent_line_colors_block)
 
@@ -1893,7 +1922,7 @@ class SettingsTabMixin:
         self._indent_line_dependents = [
             self.tree_indent_label, self.tree_indentation_spin,
             self.indent_line_thickness_label, self.indent_line_thickness_spin,
-            self.indent_line_colors_block, self.indent_line_style_block,
+            self.indent_hover_bold_cb, self.indent_line_colors_block, self.indent_line_style_block,
             self.indent_sel_block,
         ]
         self._sync_indent_line_enabled_states()
@@ -3137,6 +3166,7 @@ class SettingsTabMixin:
         for widget in (self.sticky_scroll_mode_label, *self._sticky_mode_radios,
                        self.sticky_scroll_max_height_label, self.sticky_scroll_max_height_spin,
                        self.sticky_separator_label, self.sticky_separator_swatch,
+                       self.sticky_bg_label, self.sticky_bg_swatch,
                        self.sticky_separator_thickness_label, self.sticky_separator_thickness_spin):
             widget.setEnabled(enabled)
 
@@ -3155,6 +3185,14 @@ class SettingsTabMixin:
         self._sticky_scroll_max_height = self.sticky_scroll_max_height_spin.value()
         self._sticky_separator_thickness = self.sticky_separator_thickness_spin.value()
         self._sync_sticky_scroll_states()
+        self._repaint_trees()
+
+    def _on_sticky_bg_color_changed(self, hex_color: str):
+        self._sticky_bg_color = hex_color
+        self._repaint_trees()
+
+    def _on_indent_hover_bold_changed(self, checked):
+        self._indent_hover_bold = bool(checked)
         self._repaint_trees()
 
     def _on_sticky_separator_color_changed(self, hex_color: str):

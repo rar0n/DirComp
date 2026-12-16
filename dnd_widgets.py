@@ -547,9 +547,12 @@ class DirDropTreeWidget(QTreeWidget):
         self._hover_ancestor = None
         # Sticky scroll: set by the owner (PaneBuilderMixin) to a zero-arg
         # callable returning (enabled, mode, max_height_pct,
-        # separator_color_hex, separator_thickness_px) -- re-read on every
-        # paint, like indent_color_provider. None = off.
+        # separator_color_hex, separator_thickness_px, background_hex) --
+        # re-read on every paint, like indent_color_provider. None = off.
         self.sticky_scroll_provider = None
+        # Set by the owner to a zero-arg callable: is "Hovered indentation
+        # line folder bold highlight" on? (see is_hover_bold)
+        self.hover_bold_provider = None
         # Bottom edge (px) of the pinned rows + shadow as last painted, so a
         # scroll can repaint exactly the area they occupied (see
         # scrollContentsBy).
@@ -619,8 +622,34 @@ class DirDropTreeWidget(QTreeWidget):
         provider = self.sticky_scroll_provider
         if provider is None:
             return False, STICKY_OUTERMOST, 0, "#808080", 0
-        enabled, mode, pct, sep_hex, sep_px = provider()
+        enabled, mode, pct, sep_hex, sep_px = tuple(provider())[:5]
         return bool(enabled), int(mode), int(pct), sep_hex, max(0, int(sep_px))
+
+    def _sticky_background(self) -> QColor:
+        """The pinned rows' own background (Settings: Sticky scroll ->
+        Background color) -- seen wherever a row has no color of its own,
+        mostly the indentation area. The list's background without one."""
+        provider = self.sticky_scroll_provider
+        values = tuple(provider()) if provider is not None else ()
+        if len(values) > 5 and values[5]:
+            return QColor(values[5])
+        return self.palette().color(QPalette.Base)
+
+    def is_hover_bold(self, index) -> bool:
+        """Whether the delegate should paint `index` in bold: the Name cell
+        of the folder whose indentation line is hovered (see
+        mouseMoveEvent/_hover_ancestor), with the "bold highlight" option on
+        -- unless that folder is selected, which has its own highlight."""
+        ancestor = self._hover_ancestor
+        if ancestor is None or index.column() != 0:
+            return False
+        provider = self.hover_bold_provider
+        if provider is None or not provider():
+            return False
+        if self.itemFromIndex(index) is not ancestor:
+            return False
+        selection = self.selectionModel()
+        return not (selection is not None and selection.isSelected(index))
 
     def _sticky_separator_px(self) -> int:
         return self._sticky_settings()[4]
@@ -838,7 +867,7 @@ class DirDropTreeWidget(QTreeWidget):
             return
         viewport = self.viewport()
         width = viewport.width()
-        base = self.palette().color(QPalette.Base)
+        base = self._sticky_background()
         painter = QPainter(viewport)
         try:
             # Deepest first, so a row being pushed up slides under its
@@ -1199,6 +1228,16 @@ class DirDropTreeWidget(QTreeWidget):
         # above it (see scrollTo).
         if rect.top() < self._sticky_target_top(ancestor) or rect.bottom() > viewport_height:
             self.scrollToItem(ancestor, QAbstractItemView.PositionAtTop)
+
+    def scrollToItem(self, item, hint=QAbstractItemView.EnsureVisible):
+        # QTreeWidget::scrollToItem calls QTreeView::scrollTo by its full
+        # name, skipping our scrollTo override -- so the sticky-scroll
+        # placement (below the pinned rows) never happened for it, e.g.
+        # when clicking an indentation line. Routed through scrollTo here,
+        # which covers every Python caller of scrollToItem in the app.
+        if item is None:
+            return
+        self.scrollTo(self.indexFromItem(item, 0), hint)
 
     def leaveEvent(self, event):
         if self._hover_ancestor is not None:

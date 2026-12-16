@@ -1162,7 +1162,7 @@ class SettingsTabMixin:
         sticky_sep_row.addStretch(1)
         sticky_outer.addLayout(sticky_sep_row)
         self._sync_sticky_scroll_states()
-        flv_flow.addWidget(self._l2_block("Sticky scroll", sticky_group, "third"))
+        flv_flow.addWidget(self._l2_block("Sticky scroll", sticky_group, "two_thirds"))
 
         # ---- Row 3: File List View Colors -- same Item | Fg | Bg
         # table shape as Misc Colors (see there); a row with only one

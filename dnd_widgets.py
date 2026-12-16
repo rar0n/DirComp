@@ -667,10 +667,17 @@ class DirDropTreeWidget(QTreeWidget):
         room for n rows and the list scrolled 10 levels deep, levels 6-10
         (the ones closest to where you are), in slots 0..n-1. Up to n levels
         deep it's the same as the outermost mode.
-        Found by trying the tallest stack first: for m pinned rows the row
-        just under them (at y = m * row height) decides which folders you
-        are in; the last m of them are pinned if each one's own row has
-        scrolled above its slot. If not, one row fewer, and so on."""
+        The tallest stack that works wins: with m rows pinned, the row just
+        under them (at y = m * row height) decides which folders you are in,
+        and its m innermost folders are pinned. Every one of them is above
+        that row, so each is scrolled off or hidden under the stack anyway.
+        (An earlier version also required each folder's own row to be above
+        its slot. In a run of nested folders listed one under the other,
+        their rows sit exactly at the slots, so that test failed for every m
+        in turn -- the stack, and its separator line, flickered between
+        sizes and vanished.) When the pinned rows would look exactly like
+        the rows already there, nothing is pinned, so there's no separator
+        line at the top of an unscrolled list."""
         cap = self._sticky_cap()
         if cap <= 0:
             return []
@@ -684,9 +691,9 @@ class DirDropTreeWidget(QTreeWidget):
                 continue
             pinned = chain[-m:]
             rects = [self.visualItemRect(folder) for folder in pinned]
-            if not all(r.isValid() and r.top() < slot * row_h for slot, r in enumerate(rects)):
-                continue
-            rows = [(folder, slot * row_h, rect.height())
+            if all(r.isValid() and r.top() == slot * row_h for slot, r in enumerate(rects)):
+                return []
+            rows = [(folder, slot * row_h, rect.height() or row_h)
                     for slot, (folder, rect) in enumerate(zip(pinned, rects))]
             # The innermost one is pushed up by the rows after its
             # contents, as in the outermost mode.

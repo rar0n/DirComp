@@ -1870,6 +1870,54 @@ class SettingsTabMixin:
         self.indent_line_style_block = self._settings_subsubsection("Line style", indent_style_group)
         indent_line_outer.addWidget(self.indent_line_style_block)
 
+        # ---- Collapsed markers (Level 3, below Line style): a marker in
+        # place of the middle of the line next to a folder whose contents
+        # are hidden -- pinned (sticky scroll) folders, and optionally
+        # folders that aren't expanded. Per theme (persisted widgets). See
+        # DirDropTreeWidget._collapsed_marker_for. ----
+        marker_group = QGroupBox("")
+        marker_outer = QVBoxLayout(marker_group)
+        self.indent_mark_sticky_cb = QCheckBox("Mark pinned folders with hidden contents")
+        self.indent_mark_sticky_cb.setToolTip(
+            "In the sticky scroll rows, mark the line next to a pinned folder when some "
+            "of its contents are scrolled away under the pinned rows (not when the row "
+            "right below it is its first item)."
+        )
+        self.indent_mark_sticky_cb.setChecked(self._indent_mark_sticky)
+        self.indent_mark_sticky_cb.toggled.connect(self._on_indent_marker_changed)
+        marker_outer.addWidget(self.indent_mark_sticky_cb)
+        self.indent_mark_collapsed_cb = QCheckBox("Mark collapsed folders")
+        self.indent_mark_collapsed_cb.setToolTip(
+            "Also mark the line next to every folder that isn't expanded but has "
+            "contents (empty folders hide nothing, so they get no marker)."
+        )
+        self.indent_mark_collapsed_cb.setChecked(self._indent_mark_collapsed)
+        self.indent_mark_collapsed_cb.toggled.connect(self._on_indent_marker_changed)
+        marker_outer.addWidget(self.indent_mark_collapsed_cb)
+        marker_style_row = QHBoxLayout()
+        self.indent_marker_style_label = QLabel("Marker:")
+        marker_style_row.addWidget(self.indent_marker_style_label)
+        self.indent_marker_style_group = QButtonGroup(marker_group)
+        self._indent_marker_radios = []
+        for marker_id, text, tip in (
+            (0, "Line gap", "A short gap in the line."),
+            (1, "Zig-zag", "A short zig-zag joining the line above and below it."),
+            (2, "Sine wave", "A short vertical wave joining the line above and below it."),
+        ):
+            radio = QRadioButton(text)
+            radio.setToolTip(tip)
+            self.indent_marker_style_group.addButton(radio, marker_id)
+            self._indent_marker_radios.append(radio)
+            marker_style_row.addWidget(radio)
+            if marker_id == self._indent_marker_style:
+                radio.setChecked(True)
+        marker_style_row.addStretch(1)
+        self.indent_marker_style_group.idToggled.connect(self._on_indent_marker_changed)
+        marker_outer.addLayout(marker_style_row)
+        self._sync_indent_marker_states()
+        self.indent_marker_block = self._settings_subsubsection("Collapsed markers", marker_group)
+        indent_line_outer.addWidget(self.indent_marker_block)
+
         # ---- Selected folders indentation line highlight (Level 3): the
         # lines of folders that are selected (and expanded) get thicker.
         # Everything but its own Enable is greyed while that is off. ----
@@ -1922,7 +1970,7 @@ class SettingsTabMixin:
         self._indent_line_dependents = [
             self.tree_indent_label, self.tree_indentation_spin,
             self.indent_line_thickness_label, self.indent_line_thickness_spin,
-            self.indent_hover_bold_cb, self.indent_line_colors_block, self.indent_line_style_block,
+            self.indent_hover_bold_cb, self.indent_line_colors_block, self.indent_marker_block, self.indent_line_style_block,
             self.indent_sel_block,
         ]
         self._sync_indent_line_enabled_states()
@@ -3189,6 +3237,23 @@ class SettingsTabMixin:
 
     def _on_sticky_bg_color_changed(self, hex_color: str):
         self._sticky_bg_color = hex_color
+        self._repaint_trees()
+
+    def _sync_indent_marker_states(self):
+        """The marker shape is greyed out while neither mark option is on."""
+        on = self.indent_mark_sticky_cb.isChecked() or self.indent_mark_collapsed_cb.isChecked()
+        self.indent_marker_style_label.setEnabled(on)
+        for radio in self._indent_marker_radios:
+            radio.setEnabled(on)
+
+    def _on_indent_marker_changed(self, *_):
+        """Indentation Line -> Collapsed markers: both trees read these on
+        every paint (collapsed_marker_provider), so a repaint does it."""
+        self._indent_mark_sticky = self.indent_mark_sticky_cb.isChecked()
+        self._indent_mark_collapsed = self.indent_mark_collapsed_cb.isChecked()
+        marker = self.indent_marker_style_group.checkedId()
+        self._indent_marker_style = marker if marker >= 0 else 0
+        self._sync_indent_marker_states()
         self._repaint_trees()
 
     def _on_indent_hover_bold_changed(self, checked):

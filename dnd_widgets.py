@@ -675,9 +675,11 @@ class DirDropTreeWidget(QTreeWidget):
         its slot. In a run of nested folders listed one under the other,
         their rows sit exactly at the slots, so that test failed for every m
         in turn -- the stack, and its separator line, flickered between
-        sizes and vanished.) When the pinned rows would look exactly like
-        the rows already there, nothing is pinned, so there's no separator
-        line at the top of an unscrolled list."""
+        sizes and vanished.) Only the innermost pinned folder is held to
+        that: its own row must have gone up under the stack, else a shorter
+        stack is tried -- so a folder you clicked to scroll to (placed just
+        below the stack, see scrollTo) is never pulled into the pinned rows
+        together with the folders inside it."""
         cap = self._sticky_cap()
         if cap <= 0:
             return []
@@ -691,8 +693,12 @@ class DirDropTreeWidget(QTreeWidget):
                 continue
             pinned = chain[-m:]
             rects = [self.visualItemRect(folder) for folder in pinned]
-            if all(r.isValid() and r.top() == slot * row_h for slot, r in enumerate(rects)):
-                return []
+            # The innermost folder's own row must have gone up under the
+            # stack. If it is at (or below) its slot it's in plain view, and
+            # pinning it would just put it -- and folders inside it --
+            # inside the pinned area; then a shorter stack is what fits.
+            if not rects[-1].isValid() or rects[-1].top() >= (m - 1) * row_h:
+                continue
             rows = [(folder, slot * row_h, rect.height() or row_h)
                     for slot, (folder, rect) in enumerate(zip(pinned, rects))]
             # The innermost one is pushed up by the rows after its

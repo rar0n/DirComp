@@ -1134,33 +1134,44 @@ class SettingsTabMixin:
         sticky_height_row.addStretch(1)
         sticky_outer.addLayout(sticky_height_row)
 
-        # Separator line under the pinned rows: color + thickness.
-        sticky_sep_row = QHBoxLayout()
-        self.sticky_separator_label = QLabel("Separator line:")
-        sticky_sep_row.addWidget(self.sticky_separator_label)
-        self.sticky_separator_swatch = self._make_color_swatch(
-            lambda: self._sticky_separator_color, self._on_sticky_separator_color_changed,
-        )
-        self.sticky_separator_swatch.setToolTip(
-            "Color of the line between the pinned rows and the rest of the list.")
-        sticky_sep_row.addWidget(self.sticky_separator_swatch)
-        sticky_sep_row.addSpacing(8)
+        self._aligned_option_rows.append(
+            (self.sticky_scroll_max_height_label, self.sticky_scroll_max_height_spin))
+
+        # Separator line under the pinned rows: thickness on a row of its
+        # own (label/spin box/slider lined up with the other Settings-tab
+        # spin box rows via _aligned_option_rows), then the color.
+        sticky_thick_row = QHBoxLayout()
+        self.sticky_separator_thickness_label = QLabel("Separator thickness:")
         self.sticky_separator_thickness_spin = SliderSpinBox()
         self.sticky_separator_thickness_spin.setRange(0, 10)
         self.sticky_separator_thickness_spin.setSuffix(" px")
         self.sticky_separator_thickness_spin.setValue(self._sticky_separator_thickness)
         self.sticky_separator_thickness_spin.setToolTip(
-            "Thickness of the separator line, in pixels (0: no line). It is drawn over "
-            "the top of the first row below the pinned rows, the whole width of the list."
+            "Thickness of the line between the pinned rows and the rest of the list, in "
+            "pixels (0: no line). It is drawn over the top of the first row below the "
+            "pinned rows, the whole width of the list."
         )
         self.sticky_separator_thickness_spin.valueChanged.connect(self._on_sticky_scroll_changed)
-        self.sticky_separator_thickness_label = QLabel("Thickness:")
-        sticky_sep_row.addWidget(spin_slider_inline(
+        sticky_thick_row.addWidget(spin_slider_inline(
             self.sticky_separator_thickness_label, self.sticky_separator_thickness_spin,
             SpinSlider(self.sticky_separator_thickness_spin),
         ), 0, Qt.AlignVCenter)
-        sticky_sep_row.addStretch(1)
-        sticky_outer.addLayout(sticky_sep_row)
+        sticky_thick_row.addStretch(1)
+        sticky_outer.addLayout(sticky_thick_row)
+        self._aligned_option_rows.append(
+            (self.sticky_separator_thickness_label, self.sticky_separator_thickness_spin))
+
+        sticky_color_row = QHBoxLayout()
+        self.sticky_separator_label = QLabel("Separator color:")
+        sticky_color_row.addWidget(self.sticky_separator_label)
+        self.sticky_separator_swatch = self._make_color_swatch(
+            lambda: self._sticky_separator_color, self._on_sticky_separator_color_changed,
+        )
+        self.sticky_separator_swatch.setToolTip(
+            "Color of the line between the pinned rows and the rest of the list.")
+        sticky_color_row.addWidget(self.sticky_separator_swatch)
+        sticky_color_row.addStretch(1)
+        sticky_outer.addLayout(sticky_color_row)
         self._sync_sticky_scroll_states()
         flv_flow.addWidget(self._l2_block("Sticky scroll", sticky_group, "two_thirds"))
 

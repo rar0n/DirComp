@@ -25,6 +25,58 @@ from panes import DirectoryPane
 from progress import _CancellableProgress
 from trash_compat import send2trash, SEND2TRASH_AVAILABLE
 
+# Transfer progress (see _transfer_paths): the bar counts work in units of
+# _UNIT bytes (so even terabytes fit a QProgressBar's int range), and each
+# file or folder adds _ITEM_UNITS for the cost of creating it -- about what
+# copying 64 KiB takes, so lots of tiny files still move the bar evenly.
+_UNIT = 4096
+_ITEM_UNITS = 16
+# Files of at least _CHUNK_MIN bytes that are really copied go a chunk of
+# _CHUNK bytes at a time, with the bar moving (and Cancel noticed) between
+# chunks; smaller ones are quick enough to copy in one go.
+_CHUNK = 4 * 1024 * 1024
+_CHUNK_MIN = _CHUNK
+
+
+def _units(n_bytes: int) -> int:
+    return n_bytes // _UNIT
+
+
+class _CopyCancelled(Exception):
+    pass
+
+
+class _TransferTally:
+    """Live "N of M items, X of Y" status text during a transfer (the bar
+    itself counts bytes, see _transfer_paths), refreshed about once a
+    second."""
+
+    def __init__(self, app, total_items: int, total_bytes: int):
+        self._app = app
+        self.total_items = total_items
+        self.total_bytes = total_bytes
+        self.items = 0
+        self.bytes = 0
+        self._last = None
+
+    def add(self, n_bytes: int, item: bool):
+        self.bytes += n_bytes
+        if item:
+            self.items += 1
+        now = time.monotonic()
+        if self._last is not None and now - self._last < 1.0:
+            return
+        self._last = now
+        label = getattr(self._app, "_active_status_label", None)
+        if label is None:
+            return
+        text = f"{self.items} of {self.total_items} items"
+        if self.total_bytes:
+            fmt = self._app.format_size
+            text += f", {fmt(self.bytes)} of {fmt(self.total_bytes)}"
+        duration = self._app._format_last_operation_duration()
+        label.setText(f"{text} ({duration})" if duration else text)
+
 
 class TransferMixin:
     def _start_transfer_progress(self, total=None, label="", pane=None, silent=False) -> "_CancellableProgress":
@@ -813,6 +865,80 @@ class TransferMixin:
                 files.append(p)
         return dirs, files
 
+    def _transfer_weights(self, files, dest_dir, move: bool, progress=None):
+        """({file: size}, {files whose bytes are really copied}) for a
+        transfer's progress bar. A move within one drive is a rename, as
+        fast for a huge file as for a tiny one, so its bytes don't count;
+        a copy, or a move to another drive, copies every byte."""
+        try:
+            dest_dev = os.stat(dest_dir).st_dev
+        except OSError:
+            dest_dev = None
+        sizes = {}
+        counted = set()
+        for f in files:
+            if progress is not None and not progress.pump():
+                break
+            try:
+                st = os.stat(f)
+            except OSError:
+                continue
+            sizes[f] = st.st_size
+            if not move or dest_dev is None or st.st_dev != dest_dev:
+                counted.add(f)
+        return sizes, counted
+
+    @staticmethod
+    def _copy_file_in_chunks(src, dest, advance) -> bool:
+        """Copy `src` to `dest` (contents and metadata, like shutil.copy2)
+        a chunk at a time, calling advance(bytes) after each one -- so the
+        bar moves during a big file and Cancel is noticed within it.
+        Written to a hidden part-file next to `dest` and renamed over it
+        only when complete: a Cancel (returns False) or an error removes
+        the part-file and leaves any existing `dest` untouched."""
+        part = os.path.join(os.path.dirname(dest), f".{os.path.basename(dest)}.dircomp-part")
+        try:
+            with open(src, "rb") as fin, open(part, "wb") as fout:
+                use_sendfile = hasattr(os, "sendfile") and not sys.platform.startswith("win")
+                offset = 0
+                while True:
+                    n = 0
+                    if use_sendfile:
+                        try:
+                            n = os.sendfile(fout.fileno(), fin.fileno(), offset, _CHUNK)
+                        except OSError:
+                            # Not supported for these files: plain reads
+                            # from where sendfile stopped.
+                            use_sendfile = False
+                            fin.seek(offset)
+                            fout.seek(offset)
+                            continue
+                    else:
+                        data = fin.read(_CHUNK)
+                        if data:
+                            fout.write(data)
+                        n = len(data)
+                    if n == 0:
+                        break
+                    offset += n
+                    if not advance(n):
+                        raise _CopyCancelled()
+            shutil.copystat(src, part)
+            os.replace(part, dest)
+            return True
+        except _CopyCancelled:
+            try:
+                os.remove(part)
+            except OSError:
+                pass
+            return False
+        except OSError:
+            try:
+                os.remove(part)
+            except OSError:
+                pass
+            raise
+
     def _transfer_paths(self, paths, dest_dir, move: bool, rel_root=None, progress=None,
                         names=None, overwrite_policy=None):
         """Copy or move each path into dest_dir, confirming before overwrite.
@@ -857,9 +983,28 @@ class TransferMixin:
         if progress is not None and progress.cancelled:
             return [], []
 
+        # The bar counts work, not items: each file's bytes, plus a fixed
+        # per-item share (folders included) for the cost of creating it --
+        # so a big file moves the bar as it is copied and a run of tiny
+        # files still moves it. A move within one drive is only a rename:
+        # just the per-item share (see _transfer_weights).
+        sizes, byte_counted = self._transfer_weights(files, dest_dir, move, progress)
+        if progress is not None and progress.cancelled:
+            return [], []
+        total_bytes = sum(sizes[f] for f in files if f in byte_counted)
+        live = _TransferTally(self, len(dirs) + len(files), total_bytes)
         if progress is not None:
-            progress.start_phase(len(dirs) + len(files))
+            progress.start_phase(
+                max(1, _units(total_bytes) + _ITEM_UNITS * (len(dirs) + len(files))))
             self._set_transfer_label("Moving..." if move else "Copying...")
+
+        def advance(n_bytes=0, item=False) -> bool:
+            """Move the bar by `n_bytes` (+ one item's share); False once
+            cancelled."""
+            live.add(n_bytes, item)
+            if progress is None:
+                return True
+            return progress.advance(_units(n_bytes) + (_ITEM_UNITS if item else 0))
 
         tops = [os.path.normpath(os.path.abspath(p)) for p in paths]
         top_names = {}
@@ -887,7 +1032,7 @@ class TransferMixin:
         # Recreate the directory structure first -- including empty leaf
         # folders, which a plain file-by-file copy would otherwise drop.
         for d in dirs:
-            if progress is not None and not progress.tick():
+            if not advance(item=True):
                 break
             dest = dest_for(d)
             try:
@@ -902,7 +1047,12 @@ class TransferMixin:
         moved_files = []
         transferred = []  # (src, dest) pairs, for the hash cache
         for src in files:
-            if progress is not None and not progress.tick():
+            if progress is not None and progress.cancelled:
+                break
+            # This file's own share of the bar, unless it ends up moved
+            # or copied below (which advances it chunk by chunk instead).
+            pending_bytes = sizes.get(src, 0) if src in byte_counted else 0
+            if not advance(item=True):
                 break
             if not os.path.exists(src):
                 errors.append(f"{src} (not found)")
@@ -910,6 +1060,7 @@ class TransferMixin:
 
             dest = dest_for(src)
             if os.path.abspath(src) == os.path.abspath(dest):
+                advance(pending_bytes)
                 continue
 
             dest_parent = os.path.dirname(dest)
@@ -940,23 +1091,40 @@ class TransferMixin:
                 else:
                     overwrite = overwrite_policy
                 if not overwrite:
+                    advance(pending_bytes)
                     continue
-                try:
-                    if os.path.isdir(dest):
-                        shutil.rmtree(dest)
-                    else:
-                        os.remove(dest)
-                except OSError as e:
-                    errors.append(f"{dest}: {e}")
-                    continue
+                # A file copied in chunks (see _copy_file_in_chunks)
+                # replaces the old one only once complete, so a Cancel
+                # midway leaves the old file as it was: keep it until then.
+                if not (pending_bytes >= _CHUNK_MIN and os.path.isfile(dest)):
+                    try:
+                        if os.path.isdir(dest):
+                            shutil.rmtree(dest)
+                        else:
+                            os.remove(dest)
+                    except OSError as e:
+                        errors.append(f"{dest}: {e}")
+                        advance(pending_bytes)
+                        continue
 
             try:
-                if move:
-                    shutil.move(src, dest)
+                if pending_bytes >= _CHUNK_MIN:
+                    # Big file, really copied (a copy, or a move to
+                    # another drive): in chunks, the bar moving with it.
+                    done = self._copy_file_in_chunks(src, dest, advance)
+                    if not done:
+                        break  # cancelled midway; partial copy removed
+                    if move:
+                        os.remove(src)
                 else:
-                    shutil.copy2(src, dest)
+                    if move:
+                        shutil.move(src, dest)
+                    else:
+                        shutil.copy2(src, dest)
+                    advance(pending_bytes)
             except OSError as e:
                 errors.append(f"{src}: {e}")
+                advance(pending_bytes)
                 continue
             moved_files.append(src)
             transferred.append((src, dest))

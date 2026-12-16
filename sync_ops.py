@@ -42,6 +42,7 @@ from PySide6.QtWidgets import (QCheckBox, QDialog, QHBoxLayout, QLabel, QMessage
                                QStyle, QVBoxLayout)
 
 from trash_compat import send2trash, SEND2TRASH_AVAILABLE
+from transfer_ops import _CHUNK_MIN, _ITEM_UNITS, _TransferTally, _units
 
 _LR, _RL = "lr", "rl"
 _BANNER_RED = "#8B1A1A"  # the warning banners' background
@@ -569,7 +570,8 @@ class FolderSyncMixin:
         progress = self._start_transfer_progress(label="Syncing...", pane=None)
         errors, copied, pairs = [], 0, []
         # "Overwrite files (no undo)": older files are replaced in place
-        # (copy2 truncates and rewrites them) instead of going to the trash.
+        # instead of going to the trash (big files via a part-file that
+        # replaces the old one once complete -- see _copy_file_in_chunks).
         overwrite = bool(getattr(self, "_sync_overwrite", False))
         # Everything the sync put into a pane -- new and updated files, and
         # every folder it created -- by the pane it landed in (a Left ->
@@ -589,38 +591,82 @@ class FolderSyncMixin:
             os.makedirs(path, exist_ok=True)
             arrived[self.right if direction == _LR else self.left].extend(missing)
 
+        # Same progress as Copy/Paste (see TransferMixin._transfer_paths):
+        # the bar counts bytes plus a share per file/folder, big files are
+        # copied in chunks (the bar moving, Cancel noticed within the file),
+        # and the status line shows items, sizes, speed and time left.
+        sizes = {}
+        for op in ops:
+            try:
+                sizes[op["src"]] = os.stat(op["src"]).st_size
+            except OSError:
+                sizes[op["src"]] = 0
+            if not progress.pump():
+                break
+        total_bytes = sum(sizes.values())
+        n_items = len(ops) + len(plan["mkdirs"])
+        live = _TransferTally(self, n_items, total_bytes)
+
+        def advance(n_bytes=0, item=False) -> bool:
+            live.add(n_bytes, item)
+            return progress.advance(_units(n_bytes) + (_ITEM_UNITS if item else 0))
+
         try:
-            progress.start_phase(len(ops) + len(plan["mkdirs"]))
+            progress.start_phase(max(1, _units(total_bytes) + _ITEM_UNITS * n_items))
+            self._set_transfer_label("Syncing...")
             for path, direction in plan["mkdirs"]:
-                if not progress.tick():
+                if progress.cancelled or not advance(item=True):
                     break
                 try:
                     make_dirs(path, direction)
                 except OSError as e:
                     errors.append(f"{path}: {e}")
             for op in ops:
-                if progress.cancelled or not progress.tick():
+                if progress.cancelled or not advance(item=True):
                     break
                 src, dest = op["src"], op["dest"]
+                size = sizes.get(src, 0)
+                to_trash = op["kind"] == "update" and not overwrite
                 try:
                     if not os.path.exists(src):
                         raise OSError("source no longer exists")
                     if op["kind"] == "new" and os.path.lexists(dest):
                         raise OSError("appeared since the scan -- skipped")
                     make_dirs(os.path.dirname(dest), op["dir"])
-                    if op["kind"] == "update" and not overwrite:
-                        # The old version is kept in the trash.
-                        send2trash(dest)
-                except Exception as e:  # send2trash raises several kinds
+                except Exception as e:
                     errors.append(f"{dest}: {e}")
+                    advance(size)
                     continue
-                try:
-                    shutil.copy2(src, dest)
-                except OSError as e:
-                    note = (" (the previous version is in the trash)"
-                            if op["kind"] == "update" and not overwrite else "")
-                    errors.append(f"{dest}: {e}{note}")
-                    continue
+                if size >= _CHUNK_MIN:
+                    # Big file: copied in chunks to a part-file; the old
+                    # version goes to the trash (or is overwritten) only
+                    # once the new one is complete, so a Cancel or an
+                    # error leaves it where it was.
+                    try:
+                        done = self._copy_file_in_chunks(
+                            src, dest, advance, before_replace=(lambda d=dest: send2trash(d)) if to_trash else None)
+                    except Exception as e:  # send2trash raises several kinds
+                        errors.append(f"{dest}: {e}")
+                        continue
+                    if not done:
+                        break  # cancelled midway
+                else:
+                    try:
+                        if to_trash:
+                            # The old version is kept in the trash.
+                            send2trash(dest)
+                    except Exception as e:  # send2trash raises several kinds
+                        errors.append(f"{dest}: {e}")
+                        advance(size)
+                        continue
+                    try:
+                        shutil.copy2(src, dest)
+                    except OSError as e:
+                        note = " (the previous version is in the trash)" if to_trash else ""
+                        errors.append(f"{dest}: {e}{note}")
+                        advance(size)
+                        continue
+                    advance(size)
                 copied += 1
                 pairs.append((src, dest))
                 arrived[self.right if op["dir"] == _LR else self.left].append(dest)

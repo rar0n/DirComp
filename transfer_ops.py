@@ -930,13 +930,16 @@ class TransferMixin:
         return sizes, counted
 
     @staticmethod
-    def _copy_file_in_chunks(src, dest, advance) -> bool:
+    def _copy_file_in_chunks(src, dest, advance, before_replace=None) -> bool:
         """Copy `src` to `dest` (contents and metadata, like shutil.copy2)
         a chunk at a time, calling advance(bytes) after each one -- so the
         bar moves during a big file and Cancel is noticed within it.
         Written to a hidden part-file next to `dest` and renamed over it
         only when complete: a Cancel (returns False) or an error removes
-        the part-file and leaves any existing `dest` untouched."""
+        the part-file and leaves any existing `dest` untouched.
+        `before_replace()`, if given, runs once the copy is complete, just
+        before the rename (Sync sends the old version to the trash there,
+        so a cancelled copy never leaves the target missing)."""
         part = os.path.join(os.path.dirname(dest), f".{os.path.basename(dest)}.dircomp-part")
         try:
             with open(src, "rb") as fin, open(part, "wb") as fout:
@@ -965,6 +968,8 @@ class TransferMixin:
                     if not advance(n):
                         raise _CopyCancelled()
             shutil.copystat(src, part)
+            if before_replace is not None:
+                before_replace()
             os.replace(part, dest)
             return True
         except _CopyCancelled:
@@ -973,7 +978,7 @@ class TransferMixin:
             except OSError:
                 pass
             return False
-        except OSError:
+        except Exception:  # OSError, or whatever before_replace raised
             try:
                 os.remove(part)
             except OSError:

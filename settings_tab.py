@@ -967,6 +967,8 @@ class SettingsTabMixin:
             ("filter_apply", "File Filter: Apply"),
             ("refresh", "Refresh (global)"),
             ("cancel", "Cancel"),
+            ("cancel_continue", "Cancel? Continue"),
+            ("cancel_really", "Cancel? Really cancel"),
         ], custom={
             "default_button": (
                 lambda: self._custom_default_button_colors or self._default_button_colors(),
@@ -981,6 +983,11 @@ class SettingsTabMixin:
                       "they are enabled; disabled they fade toward the window color).",
             "filter_clear_active": "The Global File Filter's Clear button while a filter "
                                    "is active (the file lists are incomplete).",
+            "cancel_continue": "The question shown when Cancel is clicked during a copy, move "
+                               "or Sync: its \"Continue copying/moving\" button. Uses the "
+                               "theme's default button colors until you pick one.",
+            "cancel_really": "The question shown when Cancel is clicked during a copy, move "
+                             "or Sync: its \"Really cancel\" button.",
         })
         global_settings_flow.addWidget(self._l2_block("Misc Buttons", misc_buttons_group, "third"))
 

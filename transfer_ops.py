@@ -9,6 +9,7 @@ one such operation can ever be in flight at once.
 """
 
 import atexit
+import errno
 import collections
 import os
 import shutil
@@ -22,6 +23,7 @@ from PySide6.QtWidgets import (QApplication, QDialog, QHBoxLayout, QInputDialog,
                                QPushButton, QVBoxLayout)
 
 from constants import PATH_ROLE, GNOME_COPIED_FILES_MIME
+from custom_widgets import _bevel_button_stylesheet
 from listing_ops import COLUMN_COUNT
 from panes import DirectoryPane
 from progress import _CancellableProgress
@@ -43,6 +45,9 @@ _CHUNK_MIN = _CHUNK
 # drive has room for the whole new file plus this much. Otherwise it is
 # rewritten in place, which needs no room beyond the size difference.
 _PART_FILE_MARGIN = 16 * 1024 * 1024
+# ...and in place only if the old file's space plus the free space holds the
+# new one with this much to spare (else the file is skipped, left as it was).
+_IN_PLACE_MARGIN = 1024 * 1024
 
 
 def _units(n_bytes: int) -> int:
@@ -527,6 +532,13 @@ class TransferMixin:
         row.addWidget(cancel_btn)
         layout.addSpacing(8)
         layout.addLayout(row)
+        # Colors: Settings > Misc Buttons ("Cancel?" rows).
+        # (Size by minimum, not padding: the bevel style sets its own
+        # padding per state, so the face stays the same size when pressed.)
+        continue_btn.setStyleSheet(_bevel_button_stylesheet(*self._main_button_color_for("cancel_continue")))
+        cancel_btn.setStyleSheet(_bevel_button_stylesheet(*self._main_button_color_for("cancel_really")))
+        for btn in (continue_btn, cancel_btn):
+            btn.setMinimumSize(btn.sizeHint().width() + 24, 28)
         continue_btn.setDefault(True)
         continue_btn.setAutoDefault(True)
         cancel_btn.setAutoDefault(False)
@@ -1031,6 +1043,11 @@ class TransferMixin:
             except OSError:
                 size, free = 0, None
             if free is not None and free < size + _PART_FILE_MARGIN:
+                # Even in place the new file needs the old one's space plus
+                # whatever free space is left: if that's not enough, leave
+                # the old file alone rather than truncate it and run out.
+                if free + os.path.getsize(dest) < size + _IN_PLACE_MARGIN:
+                    raise OSError(errno.ENOSPC, "not enough free space to replace it (left unchanged)")
                 return self._rewrite_file_in_place(src, dest, advance)
         part = os.path.join(os.path.dirname(dest), f".{os.path.basename(dest)}.dircomp-part")
         try:

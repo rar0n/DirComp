@@ -190,6 +190,8 @@ _DEFAULT_MAIN_BUTTON_COLORS = {
     "delete": ["#C0392B", "#F5F5F5"],
     # Both status-line Cancel buttons (Misc Buttons), while enabled.
     "cancel": ["#C0392B", "#F5F5F5"],
+    # The Cancel question's "Really cancel" (Misc Buttons) -- Cancel's red.
+    "cancel_really": ["#C0392B", "#F5F5F5"],
     # Main tab's Duplicate finder / Compare Folders mode switch, while
     # that mode is the active ("pressed in") one -- see _mode_button_stylesheet.
     "mode_pressed": ["#2F6DB5", "#F5F5F5"],
@@ -222,6 +224,7 @@ _THEME_DEFAULT_MAIN_BUTTON_KEYS = (
     "up", "select_dir", "clear_view", "expand_all", "collapse_all", "hash", "pane_refresh", "save_snapshot",
     "mode_unpressed", "swap_pane", "sync", "dup_list_unpressed",
     "filter_clear", "filter_apply", "unhide_all", "show_all", "prefer_clear",
+    "cancel_continue",
 )
 
 # Statistics View buttons (self._stats_button_colors, Settings tab ->

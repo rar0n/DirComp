@@ -369,6 +369,11 @@
             "#4b4b4b",
             "#F5F5F5"
           ],
+          "cancel_continue": null,
+          "cancel_really": [
+            "#4b4b4b",
+            "#F5F5F5"
+          ],
           "mode_pressed": [
             "#2F6DB5",
             "#F5F5F5"
@@ -755,6 +760,11 @@
             "black"
           ],
           "cancel": [
+            "#d9d9d9",
+            "black"
+          ],
+          "cancel_continue": null,
+          "cancel_really": [
             "#d9d9d9",
             "black"
           ],
@@ -1154,6 +1164,11 @@
             "black"
           ],
           "cancel": [
+            "#C0392B",
+            "#F5F5F5"
+          ],
+          "cancel_continue": null,
+          "cancel_really": [
             "#C0392B",
             "#F5F5F5"
           ],

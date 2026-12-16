@@ -274,6 +274,11 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
 
         if not hasattr(self, "_tree_indentation"):
             self._tree_indentation = _DEFAULT_TREE_INDENTATION
+        if not hasattr(self, "_sticky_scroll_enabled"):
+            # Settings tab -> File List View -> Sticky scroll (see
+            # DirDropTreeWidget._sticky_rows). Global, not per theme.
+            self._sticky_scroll_enabled = True
+            self._sticky_scroll_max_rows = 5
         if not hasattr(self, "_file_list_history_limit"):
             # Settings tab -> Global Options -> "Nr. of history entries in
             # File List View" (see panes.DirectoryPane.folder_history /

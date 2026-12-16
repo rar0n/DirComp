@@ -59,6 +59,7 @@ _SHARED_WIDGET_KEYS = frozenset({
     "sort_directories_first", "symmetrical_buttons", "synchronize_views",
     "unnatural_scrolling", "hash_progress_in_list",
     "invert_statistics_zoom", "file_list_history_limit",
+    "sticky_scroll", "sticky_scroll_max_rows",
     "comparison_type", "hash_algorithm", "fingerprint_start_kb", "fingerprint_end_kb",
     "ignore_file_extensions", "first_name_only",
     "cache_hashed_folders",
@@ -170,6 +171,8 @@ class SettingsMixin:
             "file_list_indentation": getattr(self, "tree_indentation_spin", None),
             "flv_font_size": getattr(self, "flv_font_size_spin", None),
             "file_list_history_limit": getattr(self, "file_list_history_limit_spin", None),
+            "sticky_scroll": getattr(self, "sticky_scroll_cb", None),
+            "sticky_scroll_max_rows": getattr(self, "sticky_scroll_max_rows_spin", None),
             # A QButtonGroup, not a widget: see _widget_value below.
             "scrollbar_handle_style": getattr(self, "scrollbar_handle_style_group", None),
             "comparison_type": getattr(self, "comparison_type_combo", None),

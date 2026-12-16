@@ -10,11 +10,22 @@ GNOME/Nemo/Nautilus/Dolphin-compatible drag source (see
 import math
 import os
 
-from PySide6.QtCore import Qt, QEvent, QUrl, Signal, QMimeData, QRect, QPointF
-from PySide6.QtGui import QBrush, QColor, QCursor, QDrag, QPainter, QPalette, QPolygonF
+from PySide6.QtCore import Qt, QEvent, QUrl, Signal, QMimeData, QRect, QPoint, QPointF
+from PySide6.QtGui import (
+    QBrush, QColor, QCursor, QDrag, QLinearGradient, QPainter, QPalette, QPolygonF,
+)
+from PySide6.QtCore import QItemSelectionModel
 from PySide6.QtWidgets import (
     QComboBox, QLineEdit, QTreeWidget, QAbstractItemView, QStyle, QStyleOptionViewItem,
 )
+
+# Sticky scroll (Settings tab -> File List View -> Sticky scroll): the pinned
+# folder rows never cover more than this share of the list's height, however
+# high "Max sticky rows" is set -- so a short pane always keeps most of its
+# rows for the list itself.
+_STICKY_MAX_VIEW_FRACTION = 0.5
+# Height of the soft shadow under the pinned rows, in pixels.
+_STICKY_SHADOW_PX = 4
 
 from constants import IS_DIR_ROLE, PATH_ROLE
 from custom_widgets import _press_blend, _indent_wheel_color, hash_fill_for, paint_hash_fill
@@ -536,6 +547,293 @@ class DirDropTreeWidget(QTreeWidget):
         # given level is this item, so the highlight "just happens" to
         # line up across every row that shares that ancestor.
         self._hover_ancestor = None
+        # Sticky scroll: set by the owner (PaneBuilderMixin) to a zero-arg
+        # callable returning (enabled, max_rows) -- re-read on every paint,
+        # like indent_color_provider. None = off.
+        self.sticky_scroll_provider = None
+        # Bottom edge (px) of the pinned rows + shadow as last painted, so a
+        # scroll can repaint exactly the area they occupied (see
+        # scrollContentsBy).
+        self._sticky_painted_h = 0
+        # A press on a pinned row that was handled here rather than by Qt
+        # (see mousePressEvent): its release must not reach Qt either.
+        self._sticky_swallow_release = False
+        # normpath -> item, for Synchronize Views' row matching while
+        # scrolling (see item_for_path). Built on demand, dropped whenever
+        # rows are added/removed/reset.
+        self._path_index = None
+        model = self.model()
+        for signal in (model.rowsInserted, model.rowsRemoved, model.modelReset,
+                       model.layoutChanged, model.rowsMoved):
+            signal.connect(self._drop_path_index)
+
+    # ------------------------------------------------------ path lookup
+
+    def _drop_path_index(self, *args):
+        self._path_index = None
+
+    def item_for_path(self, path):
+        """The item whose PATH_ROLE is `path` (normalized), among the items
+        that exist right now (never-expanded folders have none), or None.
+        O(1) after a one-off walk that is redone only after rows change --
+        unlike SyncMixin._find_item_by_path, which walks the tree each call
+        and is too slow to run for many rows on every scroll step."""
+        if not path:
+            return None
+        if self._path_index is None:
+            index = {}
+            stack = [self.topLevelItem(i) for i in range(self.topLevelItemCount())]
+            while stack:
+                item = stack.pop()
+                p = item.data(0, PATH_ROLE)
+                if p:
+                    index[os.path.normpath(p)] = item
+                stack.extend(item.child(i) for i in range(item.childCount()))
+            self._path_index = index
+        item = self._path_index.get(os.path.normpath(path))
+        if item is None:
+            return None
+        try:
+            if item.treeWidget() is not self:
+                return None
+        except RuntimeError:  # the C++ item is gone
+            self._path_index = None
+            return None
+        return item
+
+    # ---------------------------------------------------- sticky scroll
+    #
+    # While scrolling through an expanded folder, the folder's own row (and
+    # its parent folders' rows) stays pinned at the top of the list once it
+    # has scrolled off, the way VS Code's explorer does. The pinned rows are
+    # painted over the top of the viewport after the normal paint (see
+    # paintEvent) with the tree's own drawRow, so they look exactly like
+    # their real rows -- every column, diff colors, selection, guide lines,
+    # hash fill. indexAt reports the pinned folder for a point on its pinned
+    # row, so hover, tooltips, the right-click menu and drops onto it all
+    # treat it as that folder. A click selects it and scrolls back to it
+    # (see mousePressEvent).
+
+    def _sticky_settings(self):
+        """(enabled, max_rows) from the owner's provider; off without one."""
+        provider = self.sticky_scroll_provider
+        if provider is None:
+            return False, 0
+        enabled, max_rows = provider()
+        return bool(enabled), int(max_rows)
+
+    def _sticky_row_height(self) -> int:
+        top = QTreeWidget.indexAt(self, QPoint(1, 0))
+        if top.isValid():
+            height = self.visualRect(top).height()
+            if height > 0:
+                return height
+        return max(1, self.fontMetrics().height())
+
+    def _sticky_cap(self) -> int:
+        """How many rows may be pinned at most right now: the setting,
+        limited to _STICKY_MAX_VIEW_FRACTION of the list's height."""
+        enabled, max_rows = self._sticky_settings()
+        if not enabled or max_rows <= 0:
+            return 0
+        fit = int(self.viewport().height() * _STICKY_MAX_VIEW_FRACTION) // self._sticky_row_height()
+        return max(0, min(max_rows, fit))
+
+    @staticmethod
+    def _shown_children(item) -> list:
+        return [item.child(i) for i in range(item.childCount()) if not item.child(i).isHidden()]
+
+    def _last_shown_descendant(self, item):
+        """The last row of `item`'s expanded contents (item itself if none)."""
+        node = item
+        while node.isExpanded():
+            children = self._shown_children(node)
+            if not children:
+                break
+            node = children[-1]
+        return node
+
+    def _sticky_rows(self) -> list:
+        """The rows to pin right now, root-most first: [(item, y, height)].
+        Level L's slot is at y = L * row height; a folder is pinned there
+        when its own row has scrolled above that slot and the row now in the
+        slot is inside it. Near the end of a folder's contents its pinned
+        row is pushed up by the rows after it (y below its slot), and
+        nothing deeper is pinned then."""
+        cap = self._sticky_cap()
+        rows = []
+        y = 0
+        while len(rows) < cap:
+            # The real row under the slot -- not our indexAt override.
+            under = self.itemFromIndex(QTreeWidget.indexAt(self, QPoint(1, y)))
+            if under is None:
+                break
+            chain = self._ancestor_chain(under)
+            if under.isExpanded() and self._shown_children(under):
+                chain.append(under)
+            level = len(rows)
+            if len(chain) <= level or (level and chain[level - 1] is not rows[-1][0]):
+                break
+            folder = chain[level]
+            rect = self.visualItemRect(folder)
+            if not rect.isValid() or rect.top() >= y:
+                break  # its own row is in view at or below the slot
+            height = rect.height()
+            last_rect = self.visualItemRect(self._last_shown_descendant(folder))
+            draw_y = min(y, last_rect.bottom() + 1 - height)
+            rows.append((folder, draw_y, height))
+            if draw_y < y:
+                break
+            y += height
+        return rows
+
+    def sticky_height(self) -> int:
+        """Bottom edge of the pinned rows right now (0 when none)."""
+        rows = self._sticky_rows()
+        return max((y + h for _, y, h in rows), default=0)
+
+    def _sticky_hit(self, pos):
+        """(item, level) of the pinned row under `pos`, or None. The
+        shallower row wins where a pushed-up row slides under its parent's,
+        matching the painting order."""
+        y = pos.y()
+        for level, (item, top, height) in enumerate(self._sticky_rows()):
+            if top <= y < top + height:
+                return item, level
+        return None
+
+    def _sticky_target_top(self, item) -> int:
+        """Where `item`'s row has to sit to be just below the rows that get
+        pinned above it: one row per ancestor, up to the cap."""
+        if self._sticky_cap() <= 0:
+            return 0
+        depth = len(self._ancestor_chain(item))
+        return min(depth, self._sticky_cap()) * self._sticky_row_height()
+
+    def scroll_by_pixels(self, dy: int):
+        """Scroll the list so every row moves up by `dy` pixels (down when
+        negative) -- in whole rows when the view scrolls per item."""
+        if not dy:
+            return
+        bar = self.verticalScrollBar()
+        if self.verticalScrollMode() == QAbstractItemView.ScrollPerItem:
+            step = round(dy / self._sticky_row_height())
+        else:
+            step = dy
+        if step:
+            bar.setValue(bar.value() + step)
+
+    def indexAt(self, pos):
+        hit = self._sticky_hit(pos)
+        if hit is not None:
+            column = max(0, self.columnAt(pos.x()))
+            return self.indexFromItem(hit[0], column)
+        return super().indexAt(pos)
+
+    def scrollTo(self, index, hint=QAbstractItemView.EnsureVisible):
+        """Qt's own scrolling, then -- with sticky scroll on -- moved so the
+        row doesn't end up hidden under the pinned rows (keyboard moves,
+        scrollToItem, revealing a clicked folder)."""
+        super().scrollTo(index, hint)
+        if hint not in (QAbstractItemView.EnsureVisible, QAbstractItemView.PositionAtTop):
+            return
+        if not index.isValid() or self._sticky_cap() <= 0:
+            return
+        item = self.itemFromIndex(index)
+        rect = self.visualRect(index)
+        if item is None or not rect.isValid():
+            return
+        target = self._sticky_target_top(item)
+        if rect.top() < target or (hint == QAbstractItemView.PositionAtTop and rect.top() != target):
+            self.scroll_by_pixels(rect.top() - target)
+
+    def _invalidate_sticky_area(self):
+        if self._sticky_painted_h or self._sticky_cap() > 0:
+            height = max(self._sticky_painted_h, self.sticky_height() + _STICKY_SHADOW_PX)
+            if height > 0:
+                self.viewport().update(QRect(0, 0, self.viewport().width(), height))
+
+    def scrollContentsBy(self, dx, dy):
+        # Qt scrolls by moving the viewport's pixels, pinned rows included,
+        # and repaints only the strip that came into view -- so the area the
+        # pinned rows held and now hold has to be repainted too.
+        super().scrollContentsBy(dx, dy)
+        self._invalidate_sticky_area()
+
+    def dataChanged(self, top_left, bottom_right, roles=()):
+        # A pinned folder's real row is off-screen, so Qt's own repaint of
+        # it (a recolor, a hash fill step) wouldn't reach the pinned copy.
+        super().dataChanged(top_left, bottom_right, roles)
+        self._invalidate_sticky_area()
+
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        rows = self._sticky_rows()
+        if not rows:
+            self._sticky_painted_h = 0
+            return
+        viewport = self.viewport()
+        width = viewport.width()
+        base = self.palette().color(QPalette.Base)
+        painter = QPainter(viewport)
+        try:
+            # Deepest first, so a row being pushed up slides under its
+            # parent's pinned row rather than over it.
+            for item, top, height in reversed(rows):
+                index = self.indexFromItem(item, 0)
+                option = QStyleOptionViewItem()
+                self.initViewItemOption(option)
+                option.rect = QRect(0, top, max(width, self.header().length()), height)
+                painter.fillRect(QRect(0, top, width, height), base)
+                self.drawRow(painter, option, index)
+            bottom = max(top + height for _, top, height in rows)
+            gradient = QLinearGradient(0, bottom, 0, bottom + _STICKY_SHADOW_PX)
+            gradient.setColorAt(0.0, QColor(0, 0, 0, 70))
+            gradient.setColorAt(1.0, QColor(0, 0, 0, 0))
+            painter.fillRect(QRect(0, bottom, width, _STICKY_SHADOW_PX), QBrush(gradient))
+        finally:
+            painter.end()
+        self._sticky_painted_h = bottom + _STICKY_SHADOW_PX
+
+    def _sticky_press(self, event, item) -> bool:
+        """A left press on `item`'s pinned row: scroll back to the folder
+        (as clicking its guide line does) and select it. Once it's back in
+        view under the cursor, a press on its name/columns is handed to Qt
+        as a normal press on the real row -- so Ctrl/Shift, dragging and
+        double-click (opening the folder) all work as on any row. A press
+        on the indentation/arrow area is handled here instead, so it never
+        collapses the folder. Returns True when the event was handled."""
+        index = self.indexFromItem(item, 0)
+        self.scrollTo(index, QAbstractItemView.PositionAtTop)
+        pos = event.position().toPoint()
+        on_real_row = self._sticky_hit(pos) is None and self.itemAt(pos) is item
+        in_branch_area = pos.x() < self.visualItemRect(item).left()
+        if on_real_row and not in_branch_area:
+            return False  # let Qt press the real row
+        selection = self.selectionModel()
+        if event.modifiers() & Qt.ControlModifier:
+            flags = QItemSelectionModel.Toggle | QItemSelectionModel.Rows
+        else:
+            flags = QItemSelectionModel.ClearAndSelect | QItemSelectionModel.Rows
+        selection.select(index, flags)
+        selection.setCurrentIndex(index, QItemSelectionModel.NoUpdate)
+        self._sticky_swallow_release = True
+        return True
+
+    def mouseReleaseEvent(self, event):
+        if self._sticky_swallow_release:
+            self._sticky_swallow_release = False
+            event.accept()
+            return
+        super().mouseReleaseEvent(event)
+
+    def mouseDoubleClickEvent(self, event):
+        if self._sticky_hit(event.position().toPoint()) is not None:
+            # Still on a pinned row (its folder couldn't be scrolled to
+            # that spot): the first press already selected it.
+            event.accept()
+            return
+        super().mouseDoubleClickEvent(event)
 
     def _ancestor_chain(self, item) -> list:
         """This item's ancestors, root-most first (chain[0] is the
@@ -700,9 +998,39 @@ class DirDropTreeWidget(QTreeWidget):
         if ancestor is not self._hover_ancestor:
             self._hover_ancestor = ancestor
             self.viewport().update()
+        elif self._sticky_painted_h:
+            # The hovered row may be (or have been) a pinned one, whose
+            # real row is off-screen where Qt's hover repaint goes.
+            self._invalidate_sticky_area()
 
     def mousePressEvent(self, event):
+        self._sticky_swallow_release = False
+        hit = self._sticky_hit(event.position().toPoint())
+        if hit is not None and event.button() != Qt.LeftButton:
+            # Right/middle press on a pinned row: select the folder (if it
+            # isn't already) without scrolling, so the right-click menu that
+            # follows is about it. Not handed to Qt, which would test the
+            # expand arrow of the real row hidden underneath.
+            index = self.indexFromItem(hit[0], 0)
+            selection = self.selectionModel()
+            if not selection.isSelected(index):
+                selection.select(index, QItemSelectionModel.ClearAndSelect | QItemSelectionModel.Rows)
+            auto_scroll = self.hasAutoScroll()
+            self.setAutoScroll(False)
+            try:
+                selection.setCurrentIndex(index, QItemSelectionModel.NoUpdate)
+            finally:
+                self.setAutoScroll(auto_scroll)
+            self._sticky_swallow_release = True
+            event.accept()
+            return
         if event.button() == Qt.LeftButton:
+            if hit is not None:
+                if self._sticky_press(event, hit[0]):
+                    event.accept()
+                    return
+                super().mousePressEvent(event)
+                return
             ancestor, _ = self._line_at(event.position().toPoint())
             if ancestor is not None:
                 # Clicking a guide line jumps to its owning folder
@@ -724,7 +1052,10 @@ class DirDropTreeWidget(QTreeWidget):
         around for no reason."""
         rect = self.visualItemRect(ancestor)
         viewport_height = self.viewport().height()
-        if rect.top() < 0 or rect.bottom() > viewport_height:
+        # With sticky scroll on, a row tucked under the pinned rows counts
+        # as off-screen too, and "top" means just below the rows pinned
+        # above it (see scrollTo).
+        if rect.top() < self._sticky_target_top(ancestor) or rect.bottom() > viewport_height:
             self.scrollToItem(ancestor, QAbstractItemView.PositionAtTop)
 
     def leaveEvent(self, event):

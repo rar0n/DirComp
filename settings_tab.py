@@ -1069,6 +1069,43 @@ class SettingsTabMixin:
         date_col_outer.addLayout(flv_flow)
         flv_flow.addWidget(self._l2_block("General", flv_general_group, "two_thirds"))
 
+        # ---- Sticky scroll (Level 2): while scrolling through an expanded
+        # folder, its row and its parent folders' rows stay pinned at the
+        # top of the list (see DirDropTreeWidget._sticky_rows). Global, not
+        # per theme. ----
+        sticky_group = QGroupBox("")
+        sticky_outer = QVBoxLayout(sticky_group)
+        sticky_enable_row = QHBoxLayout()
+        self.sticky_scroll_cb = QCheckBox("Enable")
+        self.sticky_scroll_cb.setToolTip(
+            "While you scroll through an open folder, keep its row -- and the rows of "
+            "the folders it is in -- pinned at the top of the File List View. Click a "
+            "pinned row to scroll back to that folder and select it."
+        )
+        self.sticky_scroll_cb.setChecked(self._sticky_scroll_enabled)
+        self.sticky_scroll_cb.toggled.connect(self._on_sticky_scroll_changed)
+        sticky_enable_row.addWidget(self.sticky_scroll_cb)
+        sticky_enable_row.addStretch(1)
+        sticky_outer.addLayout(sticky_enable_row)
+        sticky_rows_row = QHBoxLayout()
+        self.sticky_scroll_max_rows_label = QLabel("Max sticky rows:")
+        self.sticky_scroll_max_rows_spin = SliderSpinBox()
+        self.sticky_scroll_max_rows_spin.setRange(1, 20)
+        self.sticky_scroll_max_rows_spin.setValue(self._sticky_scroll_max_rows)
+        self.sticky_scroll_max_rows_spin.setToolTip(
+            "How many folder levels can be pinned at once; deeper levels scroll "
+            "normally. Never more than half the list's height, whatever this is set to."
+        )
+        self.sticky_scroll_max_rows_spin.valueChanged.connect(self._on_sticky_scroll_changed)
+        sticky_rows_row.addWidget(spin_slider_inline(
+            self.sticky_scroll_max_rows_label, self.sticky_scroll_max_rows_spin,
+            SpinSlider(self.sticky_scroll_max_rows_spin),
+        ), 0, Qt.AlignVCenter)
+        sticky_rows_row.addStretch(1)
+        sticky_outer.addLayout(sticky_rows_row)
+        self._sync_sticky_scroll_states()
+        flv_flow.addWidget(self._l2_block("Sticky scroll", sticky_group, "third"))
+
         # ---- Row 3: File List View Colors -- same Item | Fg | Bg
         # table shape as Misc Colors (see there); a row with only one
         # real color leaves its other cell empty. Rows: Default
@@ -3024,6 +3061,23 @@ class SettingsTabMixin:
     def _on_folder_counts_subfolders_toggled(self, checked):
         self._folder_counts_include_subfolders = bool(checked)
         self.apply_filter()  # relists (deferred, see there) so the counts update
+
+    def _sync_sticky_scroll_states(self):
+        """Max sticky rows is greyed out while sticky scroll is off."""
+        enabled = self.sticky_scroll_cb.isChecked()
+        self.sticky_scroll_max_rows_label.setEnabled(enabled)
+        self.sticky_scroll_max_rows_spin.setEnabled(enabled)
+
+    def _on_sticky_scroll_changed(self, *_):
+        """Settings tab -> File List View -> Sticky scroll: Enable / Max
+        sticky rows. Both trees read these on every paint (their
+        sticky_scroll_provider), so a repaint is all it takes."""
+        self._sticky_scroll_enabled = self.sticky_scroll_cb.isChecked()
+        self._sticky_scroll_max_rows = self.sticky_scroll_max_rows_spin.value()
+        self._sync_sticky_scroll_states()
+        for pane in (getattr(self, "left", None), getattr(self, "right", None)):
+            if pane is not None and getattr(pane, "tree", None) is not None:
+                pane.tree.viewport().update()
 
     def _l2_block(self, title: str, group: QGroupBox, width_class: str) -> QWidget:
         """A Level 2 block (see _settings_subsection) that takes part in the

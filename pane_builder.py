@@ -148,6 +148,11 @@ class PaneBuilderMixin:
         # self.indentation() for its guide lines/hit-testing on every
         # paint/click, so they follow this without any extra wiring.
         tree.setIndentation(self._tree_indentation)
+        # Settings tab -> File List View -> Sticky scroll: re-read on every
+        # paint, like indent_color_provider above.
+        tree.sticky_scroll_provider = lambda: (
+            self._sticky_scroll_enabled, self._sticky_scroll_max_rows,
+        )
         tree.header().setSectionResizeMode(QHeaderView.Interactive)
         tree.header().setStretchLastSection(False)
         tree.setColumnWidth(1, 90)

@@ -10,7 +10,7 @@ pane behind.
 
 import os
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QPoint
 from PySide6.QtWidgets import QMessageBox
 
 from constants import PATH_ROLE
@@ -576,9 +576,11 @@ class SyncMixin:
                 self._sync_guard = False
 
     def _on_scroll_sync(self, value, tree):
-        """Best-effort scroll sync: mirrors scroll position by proportion
-        of the scrollable range rather than trying to line up matching
-        rows, since the two panes can hold different numbers of items.
+        """Scroll sync: lines up matching rows at the same height in both
+        panes (see _align_scroll_by_rows), so the two lists stay in step
+        even when one side holds items the other lacks. Only when no row
+        in view has a counterpart does it fall back to mirroring the
+        scroll position by proportion of the scrollable range.
 
         Bypassed while either side's tree is mid-rebuild -- same
         reasoning as _sync_selection_from/_on_item_expanded_sync (see
@@ -600,15 +602,43 @@ class SyncMixin:
                 or getattr(source_pane, "_tree_rebuild_pending", False)
                 or getattr(other_pane, "_tree_rebuild_pending", False)):
             return
-        bar = tree.verticalScrollBar()
-        other_bar = other_pane.tree.verticalScrollBar()
-        max_v = bar.maximum()
-        ratio = (value / max_v) if max_v else 0
         self._sync_guard = True
         try:
-            other_bar.setValue(round(ratio * other_bar.maximum()))
+            if not self._align_scroll_by_rows(tree, other_pane.tree):
+                bar = tree.verticalScrollBar()
+                other_bar = other_pane.tree.verticalScrollBar()
+                max_v = bar.maximum()
+                ratio = (value / max_v) if max_v else 0
+                other_bar.setValue(round(ratio * other_bar.maximum()))
         finally:
             self._sync_guard = False
+
+    def _align_scroll_by_rows(self, tree, other_tree) -> bool:
+        """Scroll `other_tree` so the same items sit at the same height in
+        both lists: the first row in view below `tree`'s pinned (sticky)
+        rows that has a counterpart shown in `other_tree` is lined up with
+        it. Rows without a counterpart (items only on one side) are skipped,
+        looking further down the view. Returns False when no row in view has
+        one -- the caller then falls back to the old proportional scroll."""
+        viewport_height = tree.viewport().height()
+        sticky = tree.sticky_height() if hasattr(tree, "sticky_height") else 0
+        item = tree.itemAt(QPoint(1, sticky))
+        if item is not None and tree.visualItemRect(item).top() < sticky:
+            item = tree.itemBelow(item)  # partly under the pinned rows
+        find = getattr(other_tree, "item_for_path", None)
+        while item is not None:
+            rect = tree.visualItemRect(item)
+            if rect.top() >= viewport_height:
+                break
+            cp = self._counterpart_path(tree, item.data(0, PATH_ROLE))
+            other_item = find(cp) if (cp and find) else None
+            if other_item is not None:
+                other_rect = other_tree.visualItemRect(other_item)
+                if other_rect.isValid() and other_rect.height() > 0:
+                    other_tree.scroll_by_pixels(other_rect.top() - rect.top())
+                    return True
+            item = tree.itemBelow(item)
+        return False
 
     # --------------------------------------------- Statistics view sync
 

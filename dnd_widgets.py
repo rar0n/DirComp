@@ -12,7 +12,7 @@ import os
 
 from PySide6.QtCore import Qt, QEvent, QUrl, Signal, QMimeData, QRect, QPoint, QPointF
 from PySide6.QtGui import (
-    QBrush, QColor, QCursor, QDrag, QPainter, QPalette, QPolygonF,
+    QBrush, QColor, QCursor, QDrag, QPainter, QPalette, QPolygonF, QRegion,
 )
 from PySide6.QtCore import QItemSelectionModel
 from PySide6.QtWidgets import (
@@ -24,6 +24,102 @@ from PySide6.QtWidgets import (
 # ones -- the levels closest to where you are, "rolling" deeper as you go.
 STICKY_OUTERMOST = 0
 STICKY_INNERMOST = 1
+
+# Collapsed markers (Settings tab -> Indentation Line -> Collapsed markers):
+# the shape drawn into the indentation line next to a folder whose contents
+# are hidden, in place of the middle of that line on the folder's row.
+MARKER_GAP = 0      # a gap in the line
+MARKER_ZIGZAG = 1   # a short zig-zag joining the line above and below
+MARKER_SINE = 2     # a short vertical sine wave joining it the same way
+MARKER_SLASH = 3    # the line runs on, ends in a short slash, then a gap
+MARKER_DOUBLE_TICK = 4  # two short parallel strokes across the line ("broken axis")
+MARKER_DOTTED = 5   # the line goes dotted
+MARKER_CAPACITOR = 6  # a capacitor symbol: two plates across the line, a gap between
+# Part of the row height the marker takes, centered on the row.
+_MARKER_BAND = 0.6
+
+
+def _paint_collapsed_marker(painter, color, line_w, style, xt, yt, xb, yb, amplitude):
+    """The marker from (xt, yt) (where the line above it ends) to (xb, yb)
+    (where the line below it starts). A gap draws nothing; a zig-zag or sine
+    wave swings `amplitude` px either side of the straight path between the
+    two ends, in the line's own color and thickness, so it joins the line
+    without a step."""
+    if style == MARKER_GAP:
+        return
+    from PySide6.QtGui import QPainterPath, QPen
+    path = QPainterPath(QPointF(xt, yt))
+    length = yb - yt
+    if style == MARKER_DOTTED:
+        # Dots of the line's thickness along the path, a dot and a gap.
+        dot = max(1.0, float(line_w))
+        spacing = dot * 2 + 1
+        count = max(2, int(length / spacing))
+        painter.save()
+        painter.setRenderHint(QPainter.Antialiasing, True)
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(color)
+        for i in range(count + 1):
+            f = i / count
+            cx = xt + (xb - xt) * f
+            cy = yt + length * f
+            painter.drawEllipse(QPointF(cx, cy), dot / 2.0 + 0.3, dot / 2.0 + 0.3)
+        painter.restore()
+        return
+    if style == MARKER_CAPACITOR:
+        # The line runs into a plate across it, a gap, a second plate, and
+        # carries on from there -- the circuit-diagram capacitor.
+        gap = max(3.0, float(line_w) * 2 + 2.0)
+        mid_x, mid_y = (xt + xb) / 2.0, yt + length / 2.0
+        y_a, y_b = mid_y - gap / 2.0, mid_y + gap / 2.0
+        path.lineTo(QPointF(xt + (xb - xt) * ((y_a - yt) / length if length else 0.5), y_a))
+        path.moveTo(QPointF(mid_x - amplitude, y_a))
+        path.lineTo(QPointF(mid_x + amplitude, y_a))
+        path.moveTo(QPointF(mid_x - amplitude, y_b))
+        path.lineTo(QPointF(mid_x + amplitude, y_b))
+        path.moveTo(QPointF(xt + (xb - xt) * ((y_b - yt) / length if length else 0.5), y_b))
+        path.lineTo(QPointF(xb, yb))
+    elif style == MARKER_DOUBLE_TICK:
+        # The line runs through unbroken, with two short parallel slanted
+        # strokes across its middle.
+        path.lineTo(QPointF(xb, yb))
+        rise = amplitude * 0.6
+        gap = max(2.0, float(line_w) + 2.0)
+        mid_x, mid_y = (xt + xb) / 2.0, yt + length / 2.0
+        for dy in (-gap / 2.0, gap / 2.0):
+            path.moveTo(QPointF(mid_x - amplitude, mid_y + dy + rise))
+            path.lineTo(QPointF(mid_x + amplitude, mid_y + dy - rise))
+    elif style == MARKER_SLASH:
+        # The line carries on a little way, then ends in a short slash
+        # across it (like a sans-serif stroke end); the rest is a gap.
+        end_y = yt + length * 0.4
+        end_x = xt + (xb - xt) * 0.4
+        path.lineTo(QPointF(end_x, end_y))
+        rise = amplitude * 0.6
+        path.moveTo(QPointF(end_x - amplitude, end_y + rise))
+        path.lineTo(QPointF(end_x + amplitude, end_y - rise))
+    elif style == MARKER_ZIGZAG:
+        steps = 4
+        for i in range(1, steps + 1):
+            f = i / steps
+            side = 0 if i == steps else (amplitude if i % 2 else -amplitude)
+            path.lineTo(QPointF(xt + (xb - xt) * f + side, yt + length * f))
+    else:
+        steps = 24
+        for i in range(1, steps + 1):
+            f = i / steps
+            path.lineTo(QPointF(xt + (xb - xt) * f + amplitude * math.sin(f * 3.0 * math.pi),
+                                yt + length * f))
+    pen = QPen(color)
+    pen.setWidthF(max(1.0, float(line_w)))
+    pen.setCapStyle(Qt.FlatCap)
+    pen.setJoinStyle(Qt.MiterJoin if style == MARKER_ZIGZAG else Qt.RoundJoin)
+    painter.save()
+    painter.setRenderHint(QPainter.Antialiasing, True)
+    painter.setPen(pen)
+    painter.setBrush(Qt.NoBrush)
+    painter.drawPath(path)
+    painter.restore()
 
 from constants import IS_DIR_ROLE, PATH_ROLE
 from custom_widgets import _press_blend, _indent_wheel_color, hash_fill_for, paint_hash_fill
@@ -553,6 +649,14 @@ class DirDropTreeWidget(QTreeWidget):
         # Set by the owner to a zero-arg callable: is "Hovered indentation
         # line folder bold highlight" on? (see is_hover_bold)
         self.hover_bold_provider = None
+        # Set by the owner to a zero-arg callable returning (mark pinned
+        # folders, mark collapsed folders, marker shape, mark every line on
+        # the row) -- see _collapsed_marker_for / drawBranches.
+        self.collapsed_marker_provider = None
+        # While a pinned row is being painted: (its folder, the row shown
+        # right below it) -- so drawBranches can tell whether that folder's
+        # contents are hidden (see _collapsed_marker_for).
+        self._sticky_painting = None
         # Bottom edge (px) of the pinned rows + shadow as last painted, so a
         # scroll can repaint exactly the area they occupied (see
         # scrollContentsBy).
@@ -647,6 +751,29 @@ class DirDropTreeWidget(QTreeWidget):
         if provider is None or not provider():
             return False
         return self.itemFromIndex(index) is ancestor
+
+    def _collapsed_marker_for(self, item, index):
+        """The marker shape to draw into the line next to `item` on its row,
+        or None for the plain line. Two cases, each with its own on/off
+        option: a pinned (sticky) folder whose contents are partly hidden --
+        the row shown right below its pinned row isn't its first item -- and
+        a folder that isn't expanded but has contents (an empty folder hides
+        nothing, so it gets no marker)."""
+        provider = self.collapsed_marker_provider
+        if provider is None:
+            return None
+        mark_sticky, mark_collapsed, shape = tuple(provider())[:3]
+        sticky = self._sticky_painting
+        if sticky is not None and sticky[0] is item:
+            if not mark_sticky:
+                return None
+            shown = self._shown_children(item)
+            if shown and shown[0] is not sticky[1]:
+                return int(shape)
+            return None
+        if mark_collapsed and not item.isExpanded() and self.model().hasChildren(index):
+            return int(shape)
+        return None
 
     def _sticky_separator_px(self) -> int:
         return self._sticky_settings()[4]
@@ -869,10 +996,17 @@ class DirDropTreeWidget(QTreeWidget):
         try:
             # Deepest first, so a row being pushed up slides under its
             # parent's pinned row rather than over it.
-            for item, top, height in reversed(rows):
-                painter.fillRect(QRect(0, top, width, height), base)
-                self._paint_sticky_row(painter, item, top, height)
             bottom = max(top + height for _, top, height in rows)
+            below = self.itemFromIndex(QTreeWidget.indexAt(self, QPoint(1, bottom)))
+            for i in range(len(rows) - 1, -1, -1):
+                item, top, height = rows[i]
+                shown_next = rows[i + 1][0] if i + 1 < len(rows) else below
+                painter.fillRect(QRect(0, top, width, height), base)
+                self._sticky_painting = (item, shown_next)
+                try:
+                    self._paint_sticky_row(painter, item, top, height)
+                finally:
+                    self._sticky_painting = None
             # Separator line under the pinned rows, the whole width of the
             # list (Settings: Separator line color/thickness).
             _e, _m, _p, sep_hex, sep_px = self._sticky_settings()
@@ -1364,6 +1498,14 @@ class DirDropTreeWidget(QTreeWidget):
         # the highlight increase, never past the next indentation level.
         widths = [self._effective_thickness(owner, thickness, indent, sel_enabled, sel_increase)
                   for owner in chain]
+        # Collapsed marker on the line next to this row's folder (its
+        # parent's line, level depth - 1), if any -- see _collapsed_marker_for.
+        marker = self._collapsed_marker_for(item, index) if enabled and depth > 0 else None
+        # "Mark all lines": every line on the row gets it, not only the one
+        # right next to the folder.
+        marker_all = (marker is not None and self.collapsed_marker_provider is not None
+                      and len(tuple(self.collapsed_marker_provider())) > 3
+                      and bool(tuple(self.collapsed_marker_provider())[3]))
         if enabled and depth > 0:
             painter.save()
             if shifted:
@@ -1391,6 +1533,32 @@ class DirDropTreeWidget(QTreeWidget):
                 # purely from `indent`, so it follows the Settings
                 # tab's Indentation spin box at any value.
                 x = rect.left() + indent * (level + 1)
+                if marker is not None and (level == depth - 1 or marker_all):
+                    # The line is drawn as usual except for a band in the
+                    # middle of the row, where the marker goes instead.
+                    height = y2 - y1
+                    band_top = y1 + int(round(height * (1 - _MARKER_BAND) / 2))
+                    band_bottom = y2 - int(round(height * (1 - _MARKER_BAND) / 2))
+                    kind = _line_kind(level, depth, first_child, next_depth) if shifted else "mid"
+                    def line_x(y):
+                        if not shifted:
+                            return x
+                        frac = (y - y1) / height if height else 0.5
+                        return x + half * _line_shift_fraction(kind, frac)
+                    painter.save()
+                    clip = QRegion(QRect(rect.left(), y1, rect.width(), band_top - y1))
+                    clip = clip.united(QRect(rect.left(), band_bottom, rect.width(), y2 - band_bottom))
+                    painter.setClipRegion(clip, Qt.IntersectClip)
+                    self._paint_line_piece(painter, base_color, line_w, x, half, shifted,
+                                           kind, style, y1, y2)
+                    painter.restore()
+                    _paint_collapsed_marker(
+                        painter, base_color, line_w, marker,
+                        line_x(band_top) + line_w / 2.0, band_top,
+                        line_x(band_bottom) + line_w / 2.0, band_bottom,
+                        max(1.5, min(indent / 2.0 - line_w, (band_bottom - band_top) / 3.0)),
+                    )
+                    continue
                 if not shifted:
                     # Leftmost pixel column always at x (where the line
                     # has always been), so a thicker line grows to the
@@ -1464,6 +1632,18 @@ class DirDropTreeWidget(QTreeWidget):
             if item.isExpanded():
                 opt.state |= QStyle.State_Open
             self.style().drawPrimitive(QStyle.PE_IndicatorBranch, opt, painter, self)
+
+    @staticmethod
+    def _paint_line_piece(painter, color, line_w, x, half, shifted, kind, style, y1, y2):
+        """One row's piece of a guide line, as drawBranches' loop draws it."""
+        if not shifted:
+            painter.fillRect(QRect(x, y1, line_w, y2 - y1), color)
+        elif kind == "mid":
+            painter.fillRect(QRect(x + half, y1, line_w, y2 - y1), color)
+        else:
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(color)
+            painter.drawPolygon(_shifted_line_polygon(kind, style, x, half, line_w, y1, y2))
 
     def resizeEvent(self, event):
         super().resizeEvent(event)

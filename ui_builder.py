@@ -287,6 +287,13 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             # Sticky scroll -> Background color. None: the list's own
             # background (Settings -> File List View Colors). Per theme.
             self._sticky_bg_color = None
+        if not hasattr(self, "_indent_mark_sticky"):
+            # Indentation Line -> Collapsed markers (see DirDropTreeWidget.
+            # _collapsed_marker_for). Per theme (persisted widgets).
+            self._indent_mark_sticky = True
+            self._indent_mark_collapsed = False
+            self._indent_marker_style = 0  # dnd_widgets.MARKER_GAP
+            self._indent_mark_all_lines = False
         if not hasattr(self, "_indent_hover_bold"):
             # Indentation Line -> "Hovered indentation line folder bold
             # highlight". Per theme (a persisted widget, see settings_ops).

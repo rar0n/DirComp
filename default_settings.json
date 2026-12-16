@@ -348,6 +348,10 @@
             "#4b4b4b",
             "#F5F5F5"
           ],
+          "relative_paste": [
+            "#4b4b4b",
+            "#F5F5F5"
+          ],
           "paste_folders": [
             "#4b4b4b",
             "#F5F5F5"
@@ -730,6 +734,10 @@
             "black"
           ],
           "paste": [
+            "#d9d9d9",
+            "black"
+          ],
+          "relative_paste": [
             "#d9d9d9",
             "black"
           ],
@@ -1125,6 +1133,10 @@
             "black"
           ],
           "paste": [
+            "#929292",
+            "black"
+          ],
+          "relative_paste": [
             "#929292",
             "black"
           ],

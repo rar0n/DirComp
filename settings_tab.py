@@ -1904,6 +1904,8 @@ class SettingsTabMixin:
             (1, "Zig-zag", "A short zig-zag joining the line above and below it."),
             (2, "Sine wave", "A short vertical wave joining the line above and below it."),
             (3, "Slashed end", "The line ends in a short slash across it, followed by a gap."),
+            (4, "Double tick", "Two short parallel strokes across the line, like a broken chart axis."),
+            (5, "Dotted", "The line turns into dots for a short stretch."),
         ):
             radio = QRadioButton(text)
             radio.setToolTip(tip)

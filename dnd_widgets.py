@@ -32,6 +32,8 @@ MARKER_GAP = 0      # a gap in the line
 MARKER_ZIGZAG = 1   # a short zig-zag joining the line above and below
 MARKER_SINE = 2     # a short vertical sine wave joining it the same way
 MARKER_SLASH = 3    # the line runs on, ends in a short slash, then a gap
+MARKER_DOUBLE_TICK = 4  # two short parallel strokes across the line ("broken axis")
+MARKER_DOTTED = 5   # the line goes dotted
 # Part of the row height the marker takes, centered on the row.
 _MARKER_BAND = 0.6
 
@@ -47,7 +49,33 @@ def _paint_collapsed_marker(painter, color, line_w, style, xt, yt, xb, yb, ampli
     from PySide6.QtGui import QPainterPath, QPen
     path = QPainterPath(QPointF(xt, yt))
     length = yb - yt
-    if style == MARKER_SLASH:
+    if style == MARKER_DOTTED:
+        # Dots of the line's thickness along the path, a dot and a gap.
+        dot = max(1.0, float(line_w))
+        spacing = dot * 2 + 1
+        count = max(2, int(length / spacing))
+        painter.save()
+        painter.setRenderHint(QPainter.Antialiasing, True)
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(color)
+        for i in range(count + 1):
+            f = i / count
+            cx = xt + (xb - xt) * f
+            cy = yt + length * f
+            painter.drawEllipse(QPointF(cx, cy), dot / 2.0 + 0.3, dot / 2.0 + 0.3)
+        painter.restore()
+        return
+    if style == MARKER_DOUBLE_TICK:
+        # The line runs through unbroken, with two short parallel slanted
+        # strokes across its middle.
+        path.lineTo(QPointF(xb, yb))
+        rise = amplitude * 0.6
+        gap = max(2.0, float(line_w) + 2.0)
+        mid_x, mid_y = (xt + xb) / 2.0, yt + length / 2.0
+        for dy in (-gap / 2.0, gap / 2.0):
+            path.moveTo(QPointF(mid_x - amplitude, mid_y + dy + rise))
+            path.lineTo(QPointF(mid_x + amplitude, mid_y + dy - rise))
+    elif style == MARKER_SLASH:
         # The line carries on a little way, then ends in a short slash
         # across it (like a sans-serif stroke end); the rest is a gap.
         end_y = yt + length * 0.4

@@ -161,6 +161,7 @@ class PaneBuilderMixin:
         # Indentation Line -> Collapsed markers.
         tree.collapsed_marker_provider = lambda: (
             self._indent_mark_sticky, self._indent_mark_collapsed, self._indent_marker_style,
+            self._indent_mark_all_lines,
         )
         tree.header().setSectionResizeMode(QHeaderView.Interactive)
         tree.header().setStretchLastSection(False)

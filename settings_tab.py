@@ -1903,6 +1903,7 @@ class SettingsTabMixin:
             (0, "Line gap", "A short gap in the line."),
             (1, "Zig-zag", "A short zig-zag joining the line above and below it."),
             (2, "Sine wave", "A short vertical wave joining the line above and below it."),
+            (3, "Slashed end", "The line ends in a short slash across it, followed by a gap."),
         ):
             radio = QRadioButton(text)
             radio.setToolTip(tip)
@@ -1914,6 +1915,14 @@ class SettingsTabMixin:
         marker_style_row.addStretch(1)
         self.indent_marker_style_group.idToggled.connect(self._on_indent_marker_changed)
         marker_outer.addLayout(marker_style_row)
+        self.indent_mark_all_lines_cb = QCheckBox("Mark all lines on the row")
+        self.indent_mark_all_lines_cb.setToolTip(
+            "Put the marker on every indentation line on a marked folder's row, not only "
+            "on the line right next to the folder."
+        )
+        self.indent_mark_all_lines_cb.setChecked(self._indent_mark_all_lines)
+        self.indent_mark_all_lines_cb.toggled.connect(self._on_indent_marker_changed)
+        marker_outer.addWidget(self.indent_mark_all_lines_cb)
         self._sync_indent_marker_states()
         self.indent_marker_block = self._settings_subsubsection("Collapsed markers", marker_group)
         indent_line_outer.addWidget(self.indent_marker_block)
@@ -3243,6 +3252,7 @@ class SettingsTabMixin:
         """The marker shape is greyed out while neither mark option is on."""
         on = self.indent_mark_sticky_cb.isChecked() or self.indent_mark_collapsed_cb.isChecked()
         self.indent_marker_style_label.setEnabled(on)
+        self.indent_mark_all_lines_cb.setEnabled(on)
         for radio in self._indent_marker_radios:
             radio.setEnabled(on)
 
@@ -3253,6 +3263,7 @@ class SettingsTabMixin:
         self._indent_mark_collapsed = self.indent_mark_collapsed_cb.isChecked()
         marker = self.indent_marker_style_group.checkedId()
         self._indent_marker_style = marker if marker >= 0 else 0
+        self._indent_mark_all_lines = self.indent_mark_all_lines_cb.isChecked()
         self._sync_indent_marker_states()
         self._repaint_trees()
 

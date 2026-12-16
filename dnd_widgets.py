@@ -31,6 +31,7 @@ STICKY_INNERMOST = 1
 MARKER_GAP = 0      # a gap in the line
 MARKER_ZIGZAG = 1   # a short zig-zag joining the line above and below
 MARKER_SINE = 2     # a short vertical sine wave joining it the same way
+MARKER_SLASH = 3    # the line runs on, ends in a short slash, then a gap
 # Part of the row height the marker takes, centered on the row.
 _MARKER_BAND = 0.6
 
@@ -46,7 +47,16 @@ def _paint_collapsed_marker(painter, color, line_w, style, xt, yt, xb, yb, ampli
     from PySide6.QtGui import QPainterPath, QPen
     path = QPainterPath(QPointF(xt, yt))
     length = yb - yt
-    if style == MARKER_ZIGZAG:
+    if style == MARKER_SLASH:
+        # The line carries on a little way, then ends in a short slash
+        # across it (like a sans-serif stroke end); the rest is a gap.
+        end_y = yt + length * 0.4
+        end_x = xt + (xb - xt) * 0.4
+        path.lineTo(QPointF(end_x, end_y))
+        rise = amplitude * 0.6
+        path.moveTo(QPointF(end_x - amplitude, end_y + rise))
+        path.lineTo(QPointF(end_x + amplitude, end_y - rise))
+    elif style == MARKER_ZIGZAG:
         steps = 4
         for i in range(1, steps + 1):
             f = i / steps
@@ -598,8 +608,8 @@ class DirDropTreeWidget(QTreeWidget):
         # line folder bold highlight" on? (see is_hover_bold)
         self.hover_bold_provider = None
         # Set by the owner to a zero-arg callable returning (mark pinned
-        # folders, mark collapsed folders, marker shape) -- see
-        # _collapsed_marker_for.
+        # folders, mark collapsed folders, marker shape, mark every line on
+        # the row) -- see _collapsed_marker_for / drawBranches.
         self.collapsed_marker_provider = None
         # While a pinned row is being painted: (its folder, the row shown
         # right below it) -- so drawBranches can tell whether that folder's
@@ -710,7 +720,7 @@ class DirDropTreeWidget(QTreeWidget):
         provider = self.collapsed_marker_provider
         if provider is None:
             return None
-        mark_sticky, mark_collapsed, shape = provider()
+        mark_sticky, mark_collapsed, shape = tuple(provider())[:3]
         sticky = self._sticky_painting
         if sticky is not None and sticky[0] is item:
             if not mark_sticky:
@@ -1449,6 +1459,11 @@ class DirDropTreeWidget(QTreeWidget):
         # Collapsed marker on the line next to this row's folder (its
         # parent's line, level depth - 1), if any -- see _collapsed_marker_for.
         marker = self._collapsed_marker_for(item, index) if enabled and depth > 0 else None
+        # "Mark all lines": every line on the row gets it, not only the one
+        # right next to the folder.
+        marker_all = (marker is not None and self.collapsed_marker_provider is not None
+                      and len(tuple(self.collapsed_marker_provider())) > 3
+                      and bool(tuple(self.collapsed_marker_provider())[3]))
         if enabled and depth > 0:
             painter.save()
             if shifted:
@@ -1476,7 +1491,7 @@ class DirDropTreeWidget(QTreeWidget):
                 # purely from `indent`, so it follows the Settings
                 # tab's Indentation spin box at any value.
                 x = rect.left() + indent * (level + 1)
-                if marker is not None and level == depth - 1:
+                if marker is not None and (level == depth - 1 or marker_all):
                     # The line is drawn as usual except for a band in the
                     # middle of the row, where the marker goes instead.
                     height = y2 - y1

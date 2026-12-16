@@ -293,6 +293,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             self._indent_mark_sticky = True
             self._indent_mark_collapsed = False
             self._indent_marker_style = 0  # dnd_widgets.MARKER_GAP
+            self._indent_mark_all_lines = False
         if not hasattr(self, "_indent_hover_bold"):
             # Indentation Line -> "Hovered indentation line folder bold
             # highlight". Per theme (a persisted widget, see settings_ops).

@@ -1730,7 +1730,7 @@ class SettingsTabMixin:
         self.indent_hover_bold_cb = QCheckBox("Hovered indentation line folder bold highlight")
         self.indent_hover_bold_cb.setToolTip(
             "While the mouse is over an indentation line, show the name of the folder "
-            "that line belongs to in bold (not while that folder is selected)."
+            "that line belongs to in bold."
         )
         self.indent_hover_bold_cb.setChecked(self._indent_hover_bold)
         self.indent_hover_bold_cb.toggled.connect(self._on_indent_hover_bold_changed)

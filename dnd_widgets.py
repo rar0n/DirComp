@@ -639,17 +639,14 @@ class DirDropTreeWidget(QTreeWidget):
         """Whether the delegate should paint `index` in bold: the Name cell
         of the folder whose indentation line is hovered (see
         mouseMoveEvent/_hover_ancestor), with the "bold highlight" option on
-        -- unless that folder is selected, which has its own highlight."""
+        -- selected or not."""
         ancestor = self._hover_ancestor
         if ancestor is None or index.column() != 0:
             return False
         provider = self.hover_bold_provider
         if provider is None or not provider():
             return False
-        if self.itemFromIndex(index) is not ancestor:
-            return False
-        selection = self.selectionModel()
-        return not (selection is not None and selection.isSelected(index))
+        return self.itemFromIndex(index) is ancestor
 
     def _sticky_separator_px(self) -> int:
         return self._sticky_settings()[4]

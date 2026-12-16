@@ -650,6 +650,14 @@ class FolderSyncMixin:
         Cancel noticed within the file), and the status line shows items,
         sizes, speed and time left."""
         copied[side] = 0
+        if overwrite:
+            # Overwrites that make a file smaller go first: the space they
+            # free is then there for everything that needs room. That way,
+            # whenever the overview's space check says this direction fits
+            # (see _sync_space_needed), every single file fits too, in
+            # whatever order the plan listed them.
+            ops = sorted(ops, key=lambda op: not (op["kind"] == "update"
+                                                  and op.get("dest_size", 0) > op.get("size", 0)))
         sizes = {}
         for op in ops:
             try:

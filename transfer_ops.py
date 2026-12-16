@@ -9,6 +9,7 @@ one such operation can ever be in flight at once.
 """
 
 import atexit
+import collections
 import os
 import shutil
 import sys
@@ -47,9 +48,13 @@ class _CopyCancelled(Exception):
 
 
 class _TransferTally:
-    """Live "N of M items, X of Y" status text during a transfer (the bar
-    itself counts bytes, see _transfer_paths), refreshed about once a
-    second."""
+    """Live "N of M items, X of Y, S/s" status text during a transfer (the
+    bar itself counts bytes, see _transfer_paths), refreshed about once a
+    second. The speed is the bytes copied over the last few seconds (so it
+    follows the drive, not the whole run's average), shown once there is
+    at least half a second of data."""
+
+    _SPEED_WINDOW = 3.0
 
     def __init__(self, app, total_items: int, total_bytes: int):
         self._app = app
@@ -58,12 +63,25 @@ class _TransferTally:
         self.items = 0
         self.bytes = 0
         self._last = None
+        self._samples = collections.deque()  # (time, bytes so far)
+
+    def speed(self, now: float):
+        """Bytes per second over the window, or None if too early."""
+        samples = self._samples
+        while len(samples) > 1 and now - samples[1][0] >= self._SPEED_WINDOW:
+            samples.popleft()
+        t0, b0 = samples[0]
+        if now - t0 < 0.5:
+            return None
+        return (self.bytes - b0) / (now - t0)
 
     def add(self, n_bytes: int, item: bool):
         self.bytes += n_bytes
         if item:
             self.items += 1
         now = time.monotonic()
+        if n_bytes or not self._samples:
+            self._samples.append((now, self.bytes))
         if self._last is not None and now - self._last < 1.0:
             return
         self._last = now
@@ -74,6 +92,9 @@ class _TransferTally:
         if self.total_bytes:
             fmt = self._app.format_size
             text += f", {fmt(self.bytes)} of {fmt(self.total_bytes)}"
+            speed = self.speed(now)
+            if speed is not None:
+                text += f", {fmt(int(speed))}/s"
         duration = self._app._format_last_operation_duration()
         label.setText(f"{text} ({duration})" if duration else text)
 

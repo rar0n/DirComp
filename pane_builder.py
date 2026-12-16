@@ -148,6 +148,16 @@ class PaneBuilderMixin:
         # self.indentation() for its guide lines/hit-testing on every
         # paint/click, so they follow this without any extra wiring.
         tree.setIndentation(self._tree_indentation)
+        # Settings tab -> File List View -> Sticky scroll: re-read on every
+        # paint, like indent_color_provider above.
+        tree.sticky_scroll_provider = lambda: (
+            self._sticky_scroll_enabled, self._sticky_scroll_mode,
+            self._sticky_scroll_max_height, self._sticky_separator_color,
+            self._sticky_separator_thickness, self._sticky_bg_color,
+        )
+        # Indentation Line -> "Hovered indentation line folder bold
+        # highlight" (see DirDropTreeWidget.is_hover_bold).
+        tree.hover_bold_provider = lambda: self._indent_hover_bold
         tree.header().setSectionResizeMode(QHeaderView.Interactive)
         tree.header().setStretchLastSection(False)
         tree.setColumnWidth(1, 90)

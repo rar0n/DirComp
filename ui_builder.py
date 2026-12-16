@@ -274,6 +274,25 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
 
         if not hasattr(self, "_tree_indentation"):
             self._tree_indentation = _DEFAULT_TREE_INDENTATION
+        if not hasattr(self, "_sticky_scroll_enabled"):
+            # Settings tab -> File List View -> Sticky scroll (see
+            # DirDropTreeWidget._sticky_rows). Per theme: the widget values
+            # through the color set's "widgets", the separator color as a
+            # color-set entry of its own (theme_ops).
+            self._sticky_scroll_enabled = True
+            self._sticky_scroll_mode = 0          # dnd_widgets.STICKY_OUTERMOST
+            self._sticky_scroll_max_height = 30   # % of the list's height
+            self._sticky_separator_thickness = 2  # px
+        if not hasattr(self, "_sticky_bg_color"):
+            # Sticky scroll -> Background color. None: the list's own
+            # background (Settings -> File List View Colors). Per theme.
+            self._sticky_bg_color = None
+        if not hasattr(self, "_indent_hover_bold"):
+            # Indentation Line -> "Hovered indentation line folder bold
+            # highlight". Per theme (a persisted widget, see settings_ops).
+            self._indent_hover_bold = False
+        if not hasattr(self, "_sticky_separator_color"):
+            self._sticky_separator_color = "#606060" if getattr(self, "_theme", "dark") == "light" else "#A0A0A0"
         if not hasattr(self, "_file_list_history_limit"):
             # Settings tab -> Global Options -> "Nr. of history entries in
             # File List View" (see panes.DirectoryPane.folder_history /

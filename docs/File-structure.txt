@@ -9,7 +9,7 @@ context_menu_ops.py    -   639 - File List View right-click menu (ContextMenuMix
 custom_widgets.py      - 2372 - custom-painted widgets: bevel buttons, themed scrollbars with selection markers, spin-box sliders
 diff_engine.py         -  1021 - comparison types, hash pairing, diff tags (DiffEngineMixin)
 dircomp_settings.json  -   n/a - your saved settings file (local copy, gitignored, not in the repo)
-dnd_widgets.py         -   956 - drag-and-drop widgets: folder entry combo box, file list tree
+dnd_widgets.py         - 1598 - drag-and-drop widgets: folder entry combo box, file list tree (incl. sticky scroll)
 duplicate_ops.py       -   696 - Duplicate Finder mode: duplicate groups, colors, the right-pane list (DuplicateFinderMixin)
 file_filter_tab.py     -   249 - File Filter List (Settings tab) behind the Global File Filter drop-down (FileFilterTabMixin)
 hide_ops.py            -   310 - "Hide selected" (Select group) / "Unhide both" / "Show all" (Both Panes): per-pane hidden paths (HideOpsMixin)
@@ -194,7 +194,9 @@ directory dropped on it (from a file manager), and the QTreeWidget used
 for each pane's listing -- native Qt drag-and-drop (no external dnd
 library needed), a name column that resizes to fill leftover space, and a
 GNOME/Nemo/Nautilus/Dolphin-compatible drag source (see
-"x-special/gnome-copied-files" in constants.py).
+"x-special/gnome-copied-files" in constants.py). The tree also does sticky
+scroll: the rows of the folders you are scrolling through stay pinned at the
+top of the list (Settings > File List View > Sticky scroll).
 
 
 

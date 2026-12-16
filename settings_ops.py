@@ -170,6 +170,12 @@ class SettingsMixin:
             "file_list_indentation": getattr(self, "tree_indentation_spin", None),
             "flv_font_size": getattr(self, "flv_font_size_spin", None),
             "file_list_history_limit": getattr(self, "file_list_history_limit_spin", None),
+            # Sticky scroll: per theme (not in _SHARED_WIDGET_KEYS).
+            "sticky_scroll": getattr(self, "sticky_scroll_cb", None),
+            "sticky_scroll_mode": getattr(self, "sticky_scroll_mode_group", None),
+            "sticky_scroll_max_height": getattr(self, "sticky_scroll_max_height_spin", None),
+            "sticky_separator_thickness": getattr(self, "sticky_separator_thickness_spin", None),
+            "indent_hover_bold": getattr(self, "indent_hover_bold_cb", None),
             # A QButtonGroup, not a widget: see _widget_value below.
             "scrollbar_handle_style": getattr(self, "scrollbar_handle_style_group", None),
             "comparison_type": getattr(self, "comparison_type_combo", None),

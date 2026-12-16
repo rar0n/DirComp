@@ -650,6 +650,12 @@ class _SelectionColorDelegate(QStyledItemDelegate):
         # background from paint() below.
         if option.widget is not None and hash_fill_for(option.widget, index) is not None:
             option.backgroundBrush = QBrush(Qt.NoBrush)
+        # Settings -> Indentation Line -> "Hovered indentation line folder
+        # bold highlight": the tree says which row's name goes bold (see
+        # DirDropTreeWidget.is_hover_bold).
+        is_hover_bold = getattr(option.widget, "is_hover_bold", None)
+        if is_hover_bold is not None and is_hover_bold(index):
+            option.font.setBold(True)
 
     def paint(self, painter, option, index):
         fill = hash_fill_for(option.widget, index) if option.widget is not None else None

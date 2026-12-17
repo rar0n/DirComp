@@ -196,8 +196,8 @@ View labels and readouts, the Properties dialog. A Qt-style pattern (yyyy/yy,
 MMMM/MMM/MM/M, dd/d, any separators) from the OS locale, a preset or a typed
 Custom one. fields_text() writes only some of year/month/day in the format's
 own order -- what the SV's "Strip most significant calendar units" labels
-use. Comparisons (Newer/Older, Select group) never use it: they compare
-canonical() ISO strings, so a day-first format can't change what is newer.
+use. Comparisons (Newer/Older, Select group) never use it: they compare the
+raw times in whole seconds, so a day-first format can't change what is newer.
 
 
 

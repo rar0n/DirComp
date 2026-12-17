@@ -325,6 +325,11 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             self._sync_warn_percent = 50
             self._sync_min_enabled = True
             self._sync_min_files = 10
+            # Settings tab -> Mouse -> "Mouse drag tolerance" (px): moving
+            # less than this between press and release is a click, never a
+            # drag -- File List View (drag-select, drag'n'drop) and
+            # Statistics View (selections, panning) alike.
+            self._drag_tolerance = 2
             # Settings tab -> Sync Settings -> "Overwrite files (no undo)":
             # replace older files in place instead of trashing them.
             self._sync_overwrite = False
@@ -499,6 +504,11 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             # file" (Fg only): drop-down text colors of the entry combos.
             self._history_live_color = "#FFFFFF"
             self._history_snapshot_color = "#C8C8C8"
+        if not hasattr(self, "_dropdown_colors"):
+            # Drop-down list colors (Settings tab tables) -- see
+            # ThemeOpsMixin._apply_dropdown_colors. Per theme.
+            from theme_ops import _empty_dropdown_colors
+            self._dropdown_colors = _empty_dropdown_colors()
         if not hasattr(self, "_group_border_color"):
             # Misc Colors -> "Group border": edge color of the Main tab's
             # button groups (Select/File Op/Clipboard/Both Panes/Quick
@@ -578,6 +588,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         # neither is guaranteed to fire before the first paint.
         self._update_responsive_layout(force=True)
         self._apply_group_borders()
+        self._apply_dropdown_colors()
 
     def _rebuild_main_tab(self):
         """Rebuild only the Main tab, in place, leaving the Settings tab
@@ -1505,6 +1516,16 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         button = getattr(self, "apply_filter_button", None)
         if button is not None:
             button.setStyleSheet(_bevel_button_stylesheet(*self._main_button_color_for("filter_apply")))
+        # The Settings tab's Save / Load Settings and Reload Defaults.
+        for attr, key in (("save_settings_button", "settings_save"),
+                          ("load_settings_button", "settings_load"),
+                          ("reset_settings_button", "settings_reload")):
+            button = getattr(self, attr, None)
+            if button is not None:
+                try:
+                    button.setStyleSheet(_bevel_button_stylesheet(*self._main_button_color_for(key)))
+                except RuntimeError:
+                    pass  # replaced by a UI rebuild
         self._update_prefer_clear_style()  # Duplicate Finder mode's Prefer names Clear
         # The File Filter's Clear, Unhide both, Show all and both Hide selected buttons:
         # their colors depend on whether anything is filtered/hidden.

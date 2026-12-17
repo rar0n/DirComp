@@ -14,7 +14,7 @@ from PySide6.QtCore import Qt, QTimer
 from shiboken6 import isValid as shiboken_is_valid
 from PySide6.QtGui import QColor, QFont, QFontMetrics
 from PySide6.QtWidgets import (
-    QAbstractItemView, QAbstractScrollArea, QButtonGroup, QCheckBox, QColorDialog, QComboBox,
+    QApplication, QAbstractItemView, QAbstractScrollArea, QButtonGroup, QCheckBox, QColorDialog, QComboBox,
     QFrame, QGridLayout, QGroupBox, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QPushButton, QRadioButton,
     QScrollArea, QSizePolicy, QSpinBox, QStyle, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
@@ -158,6 +158,7 @@ class SettingsTabMixin:
 
     def _settings_titled_block(
         self, title: str, group: QWidget, pt: int, style: str, space_above: bool, bands: int = 1,
+        header_right: QWidget | None = None,
     ) -> QWidget:
         """A title label (`style`, `pt` points, bold) directly above
         `group`, with an empty band above the title exactly as tall as
@@ -177,11 +178,22 @@ class SettingsTabMixin:
         layout.setSpacing(4)
         header = QLabel(title)
         header.setStyleSheet(style)
-        layout.addWidget(header)
+        if header_right is None:
+            layout.addWidget(header)
+        else:
+            # A widget at the right end of the title's own line (Global
+            # Settings' Reload Defaults), vertically centered on the title.
+            header_row = QHBoxLayout()
+            header_row.setContentsMargins(0, 0, 0, 0)
+            header_row.addWidget(header)
+            header_row.addStretch(1)
+            header_row.addWidget(header_right, 0, Qt.AlignVCenter)
+            layout.addLayout(header_row)
         layout.addWidget(group)
         return container
 
-    def _settings_section(self, title: str, group: QGroupBox, space_above: bool = True) -> QWidget:
+    def _settings_section(self, title: str, group: QGroupBox, space_above: bool = True,
+                          header_right: QWidget | None = None) -> QWidget:
         """Level 1: wraps a Settings-tab section's (title-less) QGroupBox
         with a real QLabel above it acting as that section's header --
         see _SECTION_HEADER_STYLE. Callers build `group` and its
@@ -189,7 +201,8 @@ class SettingsTabMixin:
         is a drop-in substitute for `group` at whichever addWidget call
         adds it."""
         return self._settings_titled_block(
-            title, group, _SECTION_HEADER_PT, _SECTION_HEADER_STYLE, space_above, bands=2
+            title, group, _SECTION_HEADER_PT, _SECTION_HEADER_STYLE, space_above, bands=2,
+            header_right=header_right,
         )
 
     def _settings_subsection(self, title: str, group: QGroupBox, space_above: bool = True) -> QWidget:
@@ -369,7 +382,18 @@ class SettingsTabMixin:
         global_settings_outer = QVBoxLayout(global_settings_group)
         global_settings_flow = self._settings_subsection_flow()
         global_settings_outer.addLayout(global_settings_flow)
-        outer.addWidget(self._settings_section("Global Settings", global_settings_group, space_above=False))
+        # Reload Defaults sits at the right end of the "Global Settings"
+        # title's line (inside the scroll area); Save / Load Settings
+        # stay at the bottom of the tab -- see _build_save_load_row.
+        self.reset_settings_button = self._build_reload_defaults_button(
+            "Reload Defaults", self._reset_to_defaults,
+            "Reset the current theme's settings (colors, opacities, line options, sizes, GUI "
+            "colors) back to the program's defaults (default_settings.json). The other themes "
+            "are left alone, and the saved settings file isn't touched; Save Settings "
+            "afterward if you want the reset to stick.",
+        )
+        outer.addWidget(self._settings_section("Global Settings", global_settings_group, space_above=False,
+                                               header_right=self.reset_settings_button))
         global_settings_flow.addWidget(self._l2_block("Theme", theme_group, "two_thirds"))
 
         # ---- Global Options (Level 2 of Global Settings; synced with
@@ -940,6 +964,7 @@ class SettingsTabMixin:
         sync_settings_block = self._l2_block("Sync Settings", self._build_sync_settings_group(), "two_thirds")
         global_settings_flow.addWidget(context_menu_block)
         global_settings_flow.addWidget(sync_settings_block)
+        global_settings_flow.addWidget(self._l2_block("Mouse", self._build_mouse_group(), "two_thirds"))
         # File Filter List: the entries of the Main tab's Global File Filter
         # drop-down (this used to be the File Filter tab).
         global_settings_flow.addWidget(
@@ -969,6 +994,9 @@ class SettingsTabMixin:
             ("cancel", "Cancel"),
             ("cancel_continue", "Cancel? Continue"),
             ("cancel_really", "Cancel? Really cancel"),
+            ("settings_save", "Save Settings"),
+            ("settings_load", "Load Settings"),
+            ("settings_reload", "Reload Defaults"),
         ], custom={
             "default_button": (
                 lambda: self._custom_default_button_colors or self._default_button_colors(),
@@ -988,8 +1016,25 @@ class SettingsTabMixin:
                                "theme's default button colors until you pick one.",
             "cancel_really": "The question shown when Cancel is clicked during a copy, move "
                              "or Sync: its \"Really cancel\" button.",
+            "settings_save": "Save Settings, bottom left of the Settings tab. Starts as the "
+                             "Select group's Matching colors.",
+            "settings_load": "Load Settings, bottom right of the Settings tab. Starts as the "
+                             "Select group's Missing colors.",
+            "settings_reload": "Reload Defaults, top right of the Settings tab (by the Global "
+                               "Settings title). Starts as the Select group's File Parent colors.",
         })
         global_settings_flow.addWidget(self._l2_block("Misc Buttons", misc_buttons_group, "third"))
+        # Drop-down list colors: the Main tab's own (Global File Filter,
+        # Comparison type, ...) and the ones on this tab.
+        global_settings_flow.addWidget(self._l2_block(
+            "Main tab drop-down lists",
+            self._dropdown_color_table("main", "The Main tab's drop-down lists (Global File Filter, "
+                                               "Comparison type and the other option lists)"),
+            "third"))
+        global_settings_flow.addWidget(self._l2_block(
+            "Settings drop-down lists",
+            self._dropdown_color_table("settings", "Every drop-down list on this Settings tab"),
+            "third"))
 
         self._startup_step("Settings tab: File List View")
         # ---- File List View (Settings-tab only -- no Main-tab copy,
@@ -2138,6 +2183,10 @@ class SettingsTabMixin:
             ("collapse_all", "Collapse (-)"),
         ])
         flv_buttons_block = self._l2_block("Button Colors", flv_buttons_group, "third")
+        flv_dropdown_block = self._l2_block(
+            "Drop-down list colors",
+            self._dropdown_color_table("flv", "Each pane's folder history drop-down above its file list"),
+            "third")
 
         # ---- "Extra copies keep" (Level 3, last): the Clear button of the
         # Main tab's "Prefer names" field, normal and while the field holds
@@ -2169,7 +2218,7 @@ class SettingsTabMixin:
         # The former "File List View Colors" Level 2 block is gone: its
         # parts are Level 2 blocks of their own, packed by the flow.
         for block in (flv_default_misc_block, flv_dup_colors_block,
-                      comparison_colors_block, flv_buttons_block, dup_misc_block):
+                      comparison_colors_block, flv_buttons_block, flv_dropdown_block, dup_misc_block):
             flv_flow.addWidget(block)
 
         outer.addWidget(self._settings_section("File List View", date_col_group))
@@ -2748,7 +2797,12 @@ class SettingsTabMixin:
 
         # The former "Colors (both panes)" container is gone: its tables
         # and the tuning rows are Level 2 blocks of their own.
-        for block in (graph_colors_block, color_tuning_block, info_colors_block, buttons_block):
+        stats_dropdown_block = self._l2_block(
+            "Drop-down list colors",
+            self._dropdown_color_table("sv", "Each pane's Statistics View Metric drop-down"),
+            "third")
+        for block in (graph_colors_block, color_tuning_block, info_colors_block, buttons_block,
+                      stats_dropdown_block):
             stats_flow.addWidget(block)
 
         # ---- Panel Button Colors -- Theme and Misc Colors live in Global
@@ -2876,31 +2930,25 @@ class SettingsTabMixin:
         # at the top.
         self._settings_scroll = scroll
 
-        # ---- Save/Load Settings/Reload Defaults + their own status
-        # line -- kept outside the scroll area (added to tab_container
-        # below, not to `outer`/`page`), so they -- and any save/load/
-        # reset confirmation message -- stay visible regardless of
-        # scroll position, instead of requiring a scroll to the very
-        # bottom to reach the buttons or notice a message.
-        save_load_row, (self.save_settings_button, self.load_settings_button,
-                        self.reset_settings_button) = self._build_save_load_row(
-            "Reload Defaults", self._reset_to_defaults,
-            "Reset the current theme's settings (colors, opacities, line options, sizes, GUI "
-            "colors) back to the program's defaults (default_settings.json). The other themes "
-            "are left alone, and the saved settings file isn't touched; Save Settings "
-            "afterward if you want the reset to stick.",
-        )
-
+        # ---- Save Settings (bottom left) / Load Settings (bottom right)
+        # with the tab's own status line between them -- one row, kept
+        # outside the scroll area (added to tab_container below, not to
+        # `outer`/`page`), so they -- and any save/load/reset
+        # confirmation message -- stay visible regardless of scroll
+        # position. Reload Defaults is at the top, by the Global
+        # Settings title. ----
         self.settings_status_label = QLabel("")
-        self.settings_status_label.setAlignment(Qt.AlignCenter)
-        self.settings_status_label.setStyleSheet("padding: 2px 0;")
+        self.settings_status_label.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
+        self.settings_status_label.setStyleSheet("padding: 2px 6px;")
+        save_load_row, (self.save_settings_button, self.load_settings_button) = (
+            self._build_save_load_row(self.settings_status_label)
+        )
 
         tab_container = QWidget()
         tab_layout = QVBoxLayout(tab_container)
         tab_layout.setContentsMargins(0, 0, 0, 0)
         tab_layout.addWidget(scroll, stretch=1)
         tab_layout.addLayout(save_load_row)
-        tab_layout.addWidget(self.settings_status_label)
         return tab_container
 
     def _build_title_settings_group(self) -> QGroupBox:
@@ -3382,52 +3430,105 @@ class SettingsTabMixin:
             " border-radius: 3px; margin-top: 0; }"
         )
 
-    def _build_save_load_row(self, reset_text: str, reset_handler, reset_tooltip: str):
-        """The Save Settings / Load Settings / <reset> button row centered
-        under the Settings tab's scroll area. Save and Load act on the one
-        settings file for the whole program (the File Filter List included);
-        the reset button is set by `reset_text`/`reset_handler`/`reset_tooltip`.
-        Returns (the row layout, (save, load, reset buttons))."""
+    def _dropdown_color_table(self, group: str, what: str) -> QGroupBox:
+        """An "Item | Fg | Bg" table for one group of drop-down lists (see
+        ThemeOpsMixin._apply_dropdown_colors): "Closed field" (the box as it
+        sits in the GUI) and "Hovered item" (the highlighted row in its
+        open list). `what` names the drop-down lists, for the tooltips.
+        Per theme; until picked, the swatches show the theme's own colors."""
+        def pair(part):
+            return lambda: tuple(reversed(self._dropdown_color_pair(group, part)))  # (bg, fg)
+
+        def setter(part):
+            return lambda is_bg, hexc: self._on_dropdown_color_changed(group, part, is_bg, hexc)
+
+        return self._main_button_color_table(
+            [("field", "Closed field"), ("hover", "Hovered item")],
+            custom={"field": (pair("field"), setter("field")), "hover": (pair("hover"), setter("hover"))},
+            tooltips={
+                "field": f"{what}: text and background of the box itself, as it sits in the GUI.",
+                "hover": f"{what}: the highlighted (hovered) entry in the open list.",
+            },
+        )
+
+    def _build_mouse_group(self) -> QGroupBox:
+        """Global Settings -> Mouse: "Mouse drag tolerance" (px). Moving
+        the mouse less than this between press and release counts as a
+        click, not a drag -- in the File List View (drag-select in the
+        indentation area, drag'n'drop) and the Statistics View
+        (selections, panning). Shared by all themes."""
+        group = QGroupBox("")
+        outer = QVBoxLayout(group)
+        self.drag_tolerance_spin = SliderSpinBox()
+        self.drag_tolerance_spin.setRange(0, 20)
+        self.drag_tolerance_spin.setSuffix(" px")
+        self.drag_tolerance_spin.setValue(self._drag_tolerance)
+        self.drag_tolerance_spin.setToolTip(
+            "How far (in pixels) the mouse must move with a button held before it counts as a "
+            "drag. Less than this is a click. Applies to every drag in the File List View and "
+            "the Statistics View, drag'n'drop included."
+        )
+        self.drag_tolerance_spin.valueChanged.connect(self._on_drag_tolerance_changed)
+        label = QLabel("Mouse drag tolerance:")
+        self._sibling_aligned_rows.append((label, self.drag_tolerance_spin))
+        outer.addWidget(spin_slider_inline(label, self.drag_tolerance_spin,
+                                           SpinSlider(self.drag_tolerance_spin)), 0, Qt.AlignLeft)
+        self._on_drag_tolerance_changed(self._drag_tolerance)
+        return group
+
+    def _on_drag_tolerance_changed(self, value):
+        """Mouse drag tolerance: kept here for the custom drags (File List
+        View drag-select, Statistics View) to read, and handed to Qt as the
+        app-wide start-drag distance, which decides when drag'n'drop starts."""
+        self._drag_tolerance = max(0, int(value))
+        QApplication.setStartDragDistance(self._drag_tolerance)
+        for pane in (self.left, self.right):
+            timeline = getattr(pane, "timeline", None)
+            if timeline is not None:
+                timeline.set_drag_tolerance(self._drag_tolerance)
+
+    def _build_save_load_row(self, status_label: QLabel):
+        """The Settings tab's bottom row: Save Settings at the left edge,
+        `status_label` (save/load/reset messages) right after it, taking
+        the room up to Load Settings at the right edge. Both act on the one
+        settings file for the whole program (the File Filter List
+        included). Colors: Global Settings -> Misc Buttons ("Save
+        Settings" / "Load Settings"). Returns (the row layout, (save, load
+        buttons))."""
         uniform_w, uniform_h = self._uniform_button_size()
         status_btn_w = uniform_w + QFontMetrics(self.font()).horizontalAdvance("M")
 
         row = QHBoxLayout()
-        row.addStretch(1)
-
-        # Fixed (bg, fg) copies of the Select group's current Matching/
-        # Missing/File Parent colors at the moment the tab is built
-        # (Save Settings gets Matching's, Load Settings Missing's) --
-        # a literal snapshot, not a live reference: these buttons keep
-        # this look even if Matching/Missing/File Parent get recolored
-        # afterward in Panel Button Colors.
-        matching_fg, matching_bg = self._select_colors["matching"]
-        missing_fg, missing_bg = self._select_colors["missing"]
-        file_parent_fg, file_parent_bg = self._select_colors["file_parent"]
+        row.setContentsMargins(4, 2, 4, 2)
 
         save_button = QPushButton("Save Settings")
         save_button.setFixedSize(status_btn_w, uniform_h)
-        save_button.setStyleSheet(_bevel_button_stylesheet(matching_bg, matching_fg))
+        save_button.setStyleSheet(_bevel_button_stylesheet(*self._main_button_color_for("settings_save")))
         save_button.setToolTip("Save every option and spinbox on this GUI to disk.")
         save_button.clicked.connect(self.save_settings)
         row.addWidget(save_button)
 
+        status_label.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        row.addWidget(status_label, 1)
+
         load_button = QPushButton("Load Settings")
         load_button.setFixedSize(status_btn_w, uniform_h)
-        load_button.setStyleSheet(_bevel_button_stylesheet(missing_bg, missing_fg))
+        load_button.setStyleSheet(_bevel_button_stylesheet(*self._main_button_color_for("settings_load")))
         load_button.setToolTip("Reload every option and spinbox on this GUI from disk.")
         load_button.clicked.connect(lambda checked=False: self.load_settings())
         row.addWidget(load_button)
+        return row, (save_button, load_button)
 
-        reset_button = QPushButton(reset_text)
-        reset_btn_w = uniform_w + QFontMetrics(self.font()).horizontalAdvance("Reload Defaults") // 2
-        reset_button.setFixedSize(reset_btn_w, uniform_h)
-        reset_button.setStyleSheet(_bevel_button_stylesheet(file_parent_bg, file_parent_fg))
-        reset_button.setToolTip(reset_tooltip)
-        reset_button.clicked.connect(lambda checked=False: reset_handler())
-        row.addWidget(reset_button)
-
-        row.addStretch(1)
-        return row, (save_button, load_button, reset_button)
+    def _build_reload_defaults_button(self, text: str, handler, tooltip: str) -> QPushButton:
+        """Reload Defaults, at the right end of the Global Settings title's
+        line. Colors: Global Settings -> Misc Buttons ("Reload Defaults")."""
+        uniform_w, uniform_h = self._uniform_button_size()
+        button = QPushButton(text)
+        button.setFixedSize(uniform_w + QFontMetrics(self.font()).horizontalAdvance(text) // 2, uniform_h)
+        button.setStyleSheet(_bevel_button_stylesheet(*self._main_button_color_for("settings_reload")))
+        button.setToolTip(tooltip)
+        button.clicked.connect(lambda checked=False: handler())
+        return button
 
     def _on_common_font_size_changed(self, value):
         for pane in (self.left, self.right):

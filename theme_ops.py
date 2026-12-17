@@ -126,6 +126,22 @@ _THEME_DEFAULTS = {
 _THEMES = tuple(_THEME_DEFAULTS.keys())
 
 
+# Drop-down list colors (Settings tab): one table per group of drop-down
+# lists, each with a "Closed field" and a "Hovered item" row (Fg/Bg). Per
+# theme; a part left at None keeps the theme's own colors.
+#   main     -- Main tab: Global File Filter, Comparison type and the
+#               other Quick Options / Comparison Options drop-downs
+#   settings -- every drop-down list on the Settings tab
+#   flv      -- each pane's folder history (File List View)
+#   sv       -- each pane's Statistics View Metric
+DROPDOWN_GROUPS = ("main", "settings", "flv", "sv")
+DROPDOWN_PARTS = ("field", "hover")
+
+
+def _empty_dropdown_colors() -> dict:
+    return {group: {part: None for part in DROPDOWN_PARTS} for group in DROPDOWN_GROUPS}
+
+
 class ThemeOpsMixin:
 
     def _recolor_all_items(self):
@@ -232,6 +248,7 @@ class ThemeOpsMixin:
         # Each pane's status-line summary (Selected info/Unselected colors).
         self._apply_status_line_colors()
         self._apply_group_borders()
+        self._apply_dropdown_colors()
         self._refresh_color_swatches()
         self._apply_selection_highlight_color(self._selection_tint_color)
         self._apply_flv_background()
@@ -340,6 +357,79 @@ class ThemeOpsMixin:
                 spin.blockSignals(True)
                 spin.setValue(self._stats_colors[mode][key])
                 spin.blockSignals(False)
+
+    # ---------------------------------------------- drop-down list colors
+
+    def _dropdown_combos(self, group: str) -> list:
+        """The live drop-down lists of one DROPDOWN_GROUPS group."""
+        from PySide6.QtWidgets import QComboBox
+        panes = [p for p in (getattr(self, "left", None), getattr(self, "right", None)) if p is not None]
+        flv = [c for c in (getattr(p, "entry", None) for p in panes) if isinstance(c, QComboBox)]
+        sv = [c for c in (getattr(p, "tl_metric_combo", None) for p in panes) if isinstance(c, QComboBox)]
+        if group == "flv":
+            return flv
+        if group == "sv":
+            return sv
+        if group == "settings":
+            scroll = getattr(self, "_settings_scroll", None)
+            page = scroll.widget() if scroll is not None else None
+            return page.findChildren(QComboBox) if page is not None else []
+        content = getattr(self, "_main_tab_content", None)
+        if content is None:
+            return []
+        excluded = set(id(c) for c in flv + sv)
+        return [c for c in content.findChildren(QComboBox) if id(c) not in excluded]
+
+    def _dropdown_color_pair(self, group: str, part: str) -> tuple:
+        """(fg, bg) of a drop-down group's "field" or "hover" part: the
+        chosen colors, or the theme's own (what Qt draws without them)."""
+        chosen = self._dropdown_colors.get(group, {}).get(part)
+        if chosen:
+            return chosen[0], chosen[1]
+        pal = QApplication.palette()
+        if part == "hover":
+            return pal.color(QPalette.HighlightedText).name(), pal.color(QPalette.Highlight).name()
+        if group == "flv":  # editable: drawn as a text field
+            return pal.color(QPalette.Text).name(), pal.color(QPalette.Base).name()
+        return pal.color(QPalette.ButtonText).name(), pal.color(QPalette.Button).name()
+
+    def _on_dropdown_color_changed(self, group: str, part: str, is_bg: bool, hex_color: str):
+        fg, bg = self._dropdown_color_pair(group, part)
+        fg, bg = (fg, hex_color) if is_bg else (hex_color, bg)
+        self._dropdown_colors[group][part] = [fg, bg]
+        self._apply_dropdown_colors()
+
+    def _apply_dropdown_colors(self):
+        """Gives every drop-down list its group's colors: the closed field
+        (text and background) and the hovered item in its open list.
+        Through each combo's palette, setting only the chosen roles (and
+        only for the enabled states, so a disabled one still looks
+        disabled) -- everything else keeps following the theme."""
+        for group in DROPDOWN_GROUPS:
+            parts = self._dropdown_colors.get(group, {})
+            field, hover = parts.get("field"), parts.get("hover")
+            for combo in self._dropdown_combos(group):
+                try:
+                    pal = QPalette()
+                    view_pal = QPalette()
+                    for state in (QPalette.Active, QPalette.Inactive):
+                        if field:
+                            fg, bg = QColor(field[0]), QColor(field[1])
+                            for role in (QPalette.Text, QPalette.ButtonText, QPalette.WindowText):
+                                pal.setColor(state, role, fg)
+                            for role in ((QPalette.Base,) if combo.isEditable() else (QPalette.Button,)):
+                                pal.setColor(state, role, bg)
+                        if hover:
+                            for target in (pal, view_pal):
+                                target.setColor(state, QPalette.HighlightedText, QColor(hover[0]))
+                                target.setColor(state, QPalette.Highlight, QColor(hover[1]))
+                    combo.setPalette(pal)
+                    combo.view().setPalette(view_pal)
+                    line_edit = combo.lineEdit()
+                    if line_edit is not None:
+                        line_edit.setPalette(pal)
+                except RuntimeError:
+                    pass  # replaced by a UI rebuild
 
     def _on_select_color_changed(self, key: str, is_fg: bool, hex_color: str):
         fg, bg = self._select_colors[key]
@@ -1243,6 +1333,9 @@ class ThemeOpsMixin:
             # and snapshot (.fss) files. Fg only.
             "status_warning_color": "#C00000" if theme == "light" else "#FF5050",
             "group_border_color": "#5A5A5A" if theme == "light" else "#8C8C8C",
+            # Drop-down list colors (see _apply_dropdown_colors): None =
+            # the theme's own look.
+            "dropdown_colors": _empty_dropdown_colors(),
             "history_live_color": "#000000" if theme == "light" else "#FFFFFF",
             "history_snapshot_color": "#707070" if theme == "light" else "#C8C8C8",
             "indent_line_color1": "#909090" if theme == "light" else "#A0A0A0",
@@ -1315,6 +1408,8 @@ class ThemeOpsMixin:
             "status_unselected_color": self._status_unselected_color,
             "status_warning_color": self._status_warning_color,
             "group_border_color": self._group_border_color,
+            "dropdown_colors": {g: {part: (list(v) if v else None) for part, v in parts.items()}
+                                for g, parts in self._dropdown_colors.items()},
             "history_live_color": self._history_live_color,
             "history_snapshot_color": self._history_snapshot_color,
             "indent_line_color1": self._indent_line_color1,
@@ -1429,6 +1524,12 @@ class ThemeOpsMixin:
         self._status_unselected_color = cs.get("status_unselected_color")
         self._status_warning_color = cs.get("status_warning_color", "#FF5050")
         self._group_border_color = cs.get("group_border_color", "#8C8C8C")
+        self._dropdown_colors = _empty_dropdown_colors()
+        for group, parts in (cs.get("dropdown_colors") or {}).items():
+            if group in self._dropdown_colors and isinstance(parts, dict):
+                for part, value in parts.items():
+                    if part in DROPDOWN_PARTS:
+                        self._dropdown_colors[group][part] = list(value) if value else None
         self._history_live_color = cs.get("history_live_color", "#FFFFFF")
         self._history_snapshot_color = cs.get("history_snapshot_color", "#C8C8C8")
         self._indent_line_color1 = cs["indent_line_color1"]

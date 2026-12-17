@@ -207,6 +207,14 @@ _DEFAULT_MAIN_BUTTON_COLORS = {
     # Duplicate Finder mode's "Prefer names" Clear button while it holds text.
     "prefer_clear_active": ["#E68C14", "black"],
 }
+# The Settings tab's Save Settings / Load Settings / Reload Defaults
+# (Misc Buttons): the built-in Matching / Missing / File Parent Select
+# colors, the look they always had.
+for _key, _select_key in (("settings_save", "matching"), ("settings_load", "missing"),
+                          ("settings_reload", "file_parent")):
+    _fg, _bg = _DEFAULT_SELECT_COLORS[_select_key]
+    _DEFAULT_MAIN_BUTTON_COLORS[_key] = [_bg, _fg]
+del _key, _select_key, _fg, _bg
 # kind passed to _make_icon for whichever of the above (or "rename",
 # which has none) also draws an icon -- so a color change updates the
 # icon's fg right along with the button's own.

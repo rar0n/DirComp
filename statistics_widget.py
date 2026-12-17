@@ -21,20 +21,30 @@ Behaviour summary
   `bin_count` bins (a hint, not an exact count, since bins must land on nice
   boundaries).
 - Mouse wheel zooms in/out, centred on the cursor.
-- Plain left-drag pans the view.
-- Shift+left-drag *or* right-drag selects a range (drawn as an overlay with
-  start/end markers). The selection is stored as an absolute range, so it
-  survives panning/zooming until explicitly changed.
-- A plain right-click (no drag) zooms out, centred on the click.
+- Left-drag selects (Ctrl+left-drag adds to the selection). Where the drag
+  starts decides the shape: inside the plot a 2D box (every bar that
+  reaches into it is selected, whole); below the x-axis line an x range
+  (snapped outward to whole bins, the full plot height); left of the
+  y-axis a y band (the full plot width; every visible bar that reaches up
+  into it). An x range and a y band can be there together -- their bars
+  are selected together. Shapes are stored in value/count space, so they
+  survive panning/zooming until explicitly changed.
+- Right-drag pans the whole chart: along x, and along y too while Auto
+  Range is off. A right-click without a drag does nothing.
+- Moving less than `drag_tolerance` px between press and release is a
+  click, never a drag (Settings -> Mouse -> "Mouse drag tolerance").
 - Ctrl+click a bar toggles that bin's files into/out of the current
   selection, independent of any drag-range/shift-range selection -
   builds up a discrete multi-bin selection one click at a time. See
   _toggle_bin_selection.
 - A plain left-click (no drag):
-    - if there's an active drag-selected range and the click lands inside
-      it -> zoom to that range;
-    - if there's an active drag-selected range and the click lands outside
-      it -> clear the selection;
+    - if there's a selection shape and the click lands inside it -> zoom
+      to it: a 2D box (or where an x range and a y band overlap) on both
+      axes, an x range along x, a y band along y. Zooming along y turns
+      Auto Range off and makes the shape's bottom/top the y-axis'
+      floor/top (a bottom at the x-axis keeps the floor at 0);
+    - if there's a selection shape and the click lands outside it -> clear
+      the selection;
     - if Shift is held and a single bin was the last plain click -> select
       the inclusive range between that bin and this one (same result as
       dragging between them);
@@ -222,6 +232,9 @@ class TimelineWidget(QWidget):
     # same "open this folder" contract as DirDropLineEdit/DirDropTreeWidget
     # elsewhere in the host app, just from here too.
     directoryDropped = Signal(str)
+    #: Auto Range turned off (False) by the widget itself -- zooming into a
+    #: 2D selection or a y band sets a fixed y range (see _auto_vrange_off).
+    autoVRangeChanged = Signal(bool)
     # emitted whenever the selection scrollbar markers may have changed:
     # selection, records or palette (see selection_marker_fractions; the
     # view range -- which also moves the magnified part -- already has
@@ -334,8 +347,14 @@ class TimelineWidget(QWidget):
         self.log_scale: bool = False
         self.auto_vrange: bool = True
         #: max-count ceiling used when auto_vrange is off - "latest
-        #: automatically determined value", rounded to a nice number.
-        self.fixed_max_count: int = 1
+        #: automatically determined value", rounded to a nice number, or
+        #: the top of a zoomed-in selection / panned range (a float then).
+        self.fixed_max_count: float = 1
+        #: y-axis floor used when auto_vrange is off: 0 unless a selection
+        #: was zoomed into whose bottom edge was above the x-axis, or the
+        #: view was panned up (see _zoom_to_count_range / _shift_vrange).
+        #: With Auto Range on the floor is always 0.
+        self.fixed_min_count: float = 0.0
 
         self.global_start: Optional[float] = None
         self.global_end: Optional[float] = None
@@ -347,6 +366,14 @@ class TimelineWidget(QWidget):
         self.bin_counts: list[int] = []
 
         self.selection_range: Optional[tuple[float, float]] = None  # (v0, v1)
+        #: A 2D selection drawn inside the plot: (v0, v1, c0, c1) -- x in
+        #: value space, y in counts. Selects every bar that reaches into it.
+        self.rect_selection: Optional[tuple[float, float, float, float]] = None
+        #: A y-range band (c0, c1), drawn by dragging left of the y-axis:
+        #: selects every visible bar that reaches up into it. Can sit
+        #: together with an x range (selection_range): their bars are
+        #: selected together, and a click in their overlap zooms to it.
+        self.y_band: Optional[tuple[float, float]] = None
         #: Paths currently selected - the single source of truth for bin
         #: highlighting. Set internally by clicking/dragging in this
         #: widget (which also emits `selectionChanged` to tell the host),
@@ -361,11 +388,22 @@ class TimelineWidget(QWidget):
         #: selected_paths - kept in lockstep with bin_counts.
         self.bin_selected_counts: list[int] = []
 
+        # Mouse drags (see mousePressEvent): which kind of drag the press
+        # starts -- "rect" (left, in the plot), "x" (left, below the
+        # x-axis line), "y" (left, left of the y-axis), "pan" (right) --
+        # where it was pressed, where the pointer is now, and whether it
+        # has moved past the drag tolerance yet (else it is a click).
+        self._drag_kind: Optional[str] = None
+        self._drag_press: Optional[QPointF] = None
+        self._drag_cur: Optional[QPointF] = None
+        self._drag_active = False
+        self._drag_ctrl = False
+        self._pan_last: Optional[QPointF] = None
         self._panning = False
-        self._pan_last_x = 0.0
         self._selecting = False
-        self._select_start_x: Optional[float] = None
-        self._select_cur_x: Optional[float] = None
+        #: Settings -> Mouse -> "Mouse drag tolerance" (px): less movement
+        #: than this between press and release is a click.
+        self.drag_tolerance: float = float(DRAG_THRESHOLD_PX)
         self._hover_bin: Optional[int] = None
         #: absolute value (bin midpoint) of the hover bin - used to re-find
         #: the same bin after a recompute (pan, zoom, resize) instead of
@@ -385,9 +423,6 @@ class TimelineWidget(QWidget):
         #: selected_paths, not by this.
         self._last_click_anchor_value: Optional[float] = None
 
-        self._press_x: Optional[float] = None
-        self._press_moved = False
-        self._press_button: Optional[Qt.MouseButton] = None
 
         #: point size for every piece of text this widget draws itself --
         #: see set_label_font_size.
@@ -594,6 +629,8 @@ class TimelineWidget(QWidget):
             self.view_start = self.view_end = None
             self.bin_edges, self.bin_counts = [], []
             self.selection_range = None
+            self.rect_selection = None
+            self.y_band = None
             self._last_click_anchor_value = None
             self.selected_paths = set()
             self.bin_selected_counts = []
@@ -989,12 +1026,22 @@ class TimelineWidget(QWidget):
         if not enabled:
             # freeze the ceiling at whatever auto mode was just showing.
             self.fixed_max_count = round_up_nice(max(self.bin_counts, default=1))
+            self.fixed_min_count = 0.0
         self.update()
+
+    def _auto_vrange_off(self):
+        """Turn Auto Range off from inside the widget (zooming into a
+        selection) and tell the host, whose Auto Range checkbox follows
+        (autoVRangeChanged)."""
+        if self.auto_vrange:
+            self.set_auto_vrange(False)
+            self.autoVRangeChanged.emit(False)
 
     def readjust_vrange(self):
         """Recompute the fixed max-count ceiling from what's currently on
         screen - same effect as flicking auto vertical range off and on."""
         self.fixed_max_count = round_up_nice(max(self.bin_counts, default=1))
+        self.fixed_min_count = 0.0
         self.update()
 
     def current_bin_step_label(self) -> Optional[str]:
@@ -1442,10 +1489,12 @@ class TimelineWidget(QWidget):
         the range: it no longer describes what's selected, and a stale
         one would make the next click inside its span zoom back to it."""
         new_paths = {p for p in paths if p is not None}
-        if self.selection_range is not None:
+        if self._has_geometry():
             plotted = self._plotted_paths()
             if (new_paths & plotted) != (self.selected_paths & plotted):
                 self.selection_range = None
+                self.rect_selection = None
+                self.y_band = None
                 self._last_click_anchor_value = None
         self._set_selection(new_paths, emit=False)
 
@@ -1555,24 +1604,53 @@ class TimelineWidget(QWidget):
             self.bin_selected_counts[idx] += 1
 
     # --------------------------------------------------------------- paint
-    def _display_max_count(self) -> int:
+    def _display_min_count(self) -> float:
+        """The y-axis floor: 0 with auto vertical range on, otherwise the
+        fixed floor (0 too unless a zoom/pan moved it)."""
+        return 0.0 if self.auto_vrange else max(0.0, float(self.fixed_min_count))
+
+    def _display_max_count(self) -> float:
         """Max-count ceiling for the y-axis: live per-frame max when auto
         vertical range is on, otherwise the frozen fixed value."""
         if self.auto_vrange:
             return max(max(self.bin_counts, default=0), 1)
-        return max(self.fixed_max_count, 1)
+        lo = self._display_min_count()
+        return max(float(self.fixed_max_count), 1.0, lo + 1e-6)
+
+    def _y_space(self, count: float) -> float:
+        """A count in the y-axis' own linear space: log1p(count) on a
+        log scale, the count itself otherwise."""
+        count = max(0.0, float(count))
+        return math.log1p(count) if self.log_scale else count
+
+    def _from_y_space(self, value: float) -> float:
+        return max(0.0, math.expm1(value)) if self.log_scale else max(0.0, value)
 
     def _count_to_frac(self, count: float) -> float:
         """Fraction of the plot height a given count maps to - shared by
         bar rendering and y-axis tick placement so gridlines always line
-        up exactly with the bars, in both linear and log_scale mode."""
-        max_count = self._display_max_count()
-        if self.log_scale:
-            log_denom = math.log1p(max_count)
-            frac = (math.log1p(count) / log_denom) if log_denom > 0 else 0.0
-        else:
-            frac = count / max_count if max_count else 0.0
+        up exactly with the bars, in both linear and log_scale mode.
+        Measured from the floor (_display_min_count), so a count at or
+        below it is 0 (its bar is cut off entirely)."""
+        lo = self._y_space(self._display_min_count())
+        hi = self._y_space(self._display_max_count())
+        denom = hi - lo
+        frac = (self._y_space(count) - lo) / denom if denom > 0 else 0.0
         return min(max(frac, 0.0), 1.0)
+
+    def _y_to_count(self, y: float) -> float:
+        """The count at widget y (the inverse of _count_to_frac, not
+        clamped to the plot)."""
+        rect = self._plot_rect()
+        h = rect.height() - 4
+        frac = (rect.bottom() - y) / h if h > 0 else 0.0
+        lo = self._y_space(self._display_min_count())
+        hi = self._y_space(self._display_max_count())
+        return self._from_y_space(lo + frac * (hi - lo))
+
+    def _count_to_y(self, count: float) -> float:
+        rect = self._plot_rect()
+        return rect.bottom() - self._count_to_frac(count) * (rect.height() - 4)
 
     def _y_tick_values(self, max_count: float) -> list[float]:
         """Tick values from 0 up to `max_count`, at most Y_AXIS_MAX_TICKS
@@ -1581,6 +1659,9 @@ class TimelineWidget(QWidget):
         the gridlines land where you'd expect relative to the bars)."""
         if max_count <= 0:
             return [0.0]
+        lo = self._display_min_count()
+        if lo > 0:
+            return self._y_tick_values_floored(lo, max_count)
         if self.log_scale:
             # Powers of the Log base (whole numbers -- base e: 1, 3, 7,
             # 20, ... -- see binning.log_base_powers), thinned out evenly
@@ -1614,6 +1695,41 @@ class TimelineWidget(QWidget):
         ticks.append(float(max_count))
         return ticks
 
+    def _y_tick_values_floored(self, lo: float, hi: float) -> list[float]:
+        """_y_tick_values for a y range that doesn't start at 0 (a zoomed-
+        in or panned fixed range): the floor and the top, plus the round
+        numbers (powers of the Log base on a log scale) between them."""
+        if self.log_scale:
+            inner = [p for p in binning.log_base_powers(self.log_base) if lo < p < hi]
+            if len(inner) > Y_AXIS_MAX_TICKS - 2:
+                keep_every = max(1, math.ceil(len(inner) / (Y_AXIS_MAX_TICKS - 2)))
+                inner = inner[::keep_every]
+            return sorted({float(lo), float(hi), *(float(p) for p in inner)})
+        span = hi - lo
+        raw_step = span / (Y_AXIS_MAX_TICKS - 1)
+        magnitude = 10 ** math.floor(math.log10(raw_step)) if raw_step > 0 else 1.0
+        step = magnitude
+        for mult in (1, 2, 5, 10):
+            step = mult * magnitude
+            if step >= raw_step:
+                break
+        ticks = [float(lo)]
+        v = math.floor(lo / step + 1) * step
+        while v < hi - step * 0.25:
+            if v > lo + step * 0.25:
+                ticks.append(v)
+            v += step
+        ticks.append(float(hi))
+        return ticks
+
+    @staticmethod
+    def _format_count(v: float) -> str:
+        """A y-axis label: whole numbers as such, a fractional value (the
+        edge of a zoomed-in y range) with one decimal."""
+        if abs(v - round(v)) < 0.05 or abs(v) >= 100:
+            return f"{int(round(v))}"
+        return f"{v:.1f}"
+
     def _draw_y_axis_ticks(self, painter: QPainter, rect: QRectF, max_count: float):
         """Horizontal gridlines spanning the plot, from 0 to max_count -
         call inside the horizontal clip so they don't spill past the
@@ -1642,6 +1758,8 @@ class TimelineWidget(QWidget):
                     v = k * p
                     if v >= max_count:
                         break
+                    if v <= self._display_min_count():
+                        continue
                     if v in majors:
                         continue
                     y = rect.bottom() - self._count_to_frac(v) * (rect.height() - 4)
@@ -1725,14 +1843,15 @@ class TimelineWidget(QWidget):
         # thinning too -- otherwise it could still cost its neighbour a
         # slot (via _y_axis_label_positions' collision walk) for a label
         # that was never going to be drawn anyway.
-        labeled_ticks = [v for v in ticks if v != 0.0]
+        bottom = self._display_min_count()
+        labeled_ticks = [v for v in ticks if v != 0.0 and v != bottom]
         keep = self._y_axis_label_positions(labeled_ticks, rect, label_h)
         painter.setPen(self.axis_label_color)
         for v in labeled_ticks:
             if v not in keep:
                 continue
             y = rect.bottom() - self._count_to_frac(v) * (rect.height() - 4)
-            label = f"{int(round(v))}"
+            label = self._format_count(v)
             painter.drawText(
                 QRectF(left_pad, y - 8, rect.left() - left_pad - HOVER_READOUT_X_OFFSET, 16),
                 Qt.AlignRight | Qt.AlignVCenter, label,
@@ -1845,12 +1964,31 @@ class TimelineWidget(QWidget):
             painter.drawLine(sel_rect.left(), rect.top(), sel_rect.left(), rect.bottom())
             painter.drawLine(sel_rect.right(), rect.top(), sel_rect.right(), rect.bottom())
 
-        # live drag-selection box (while shift/right-dragging, before release)
-        if self._selecting and self._select_start_x is not None and self._select_cur_x is not None:
-            x0, x1 = self._select_start_x, self._select_cur_x
-            live_rect = QRectF(min(x0, x1), rect.top(), abs(x1 - x0), rect.height())
+        # y band (dragged left of the y-axis): across the whole plot
+        if self.y_band:
+            ya, yb = (self._count_to_y(c) for c in self.y_band)
+            band = QRectF(rect.left(), min(ya, yb), rect.width(), abs(yb - ya))
+            painter.fillRect(band, self._selection_fill_color())
+            painter.setPen(QPen(self.selection_color, 2))
+            painter.drawLine(band.left(), band.top(), band.right(), band.top())
+            painter.drawLine(band.left(), band.bottom(), band.right(), band.bottom())
+
+        # 2D selection (dragged inside the plot)
+        if self.rect_selection:
+            v0, v1, c0, c1 = self.rect_selection
+            xa, xb = self._value_to_x(v0), self._value_to_x(v1)
+            ya, yb = self._count_to_y(c0), self._count_to_y(c1)
+            box = QRectF(min(xa, xb), min(ya, yb), abs(xb - xa), abs(yb - ya))
+            painter.fillRect(box, self._selection_fill_color())
+            painter.setPen(QPen(self.selection_color, 2))
+            painter.drawRect(box)
+
+        # live drag-selection outline (while dragging, before release)
+        live = self._live_drag_rect()
+        if live is not None:
             painter.setPen(QPen(self.selection_color, 1, Qt.DashLine))
-            painter.drawRect(live_rect)
+            painter.setBrush(Qt.NoBrush)
+            painter.drawRect(live)
 
         painter.restore()  # drop the horizontal clip
 
@@ -2374,16 +2512,53 @@ class TimelineWidget(QWidget):
         ceiling -- the same "zoom feels consistent" reasoning behind
         gridline/bar placement already going through log1p for this
         axis."""
-        current = max(self.fixed_max_count, 1)
-        if self.log_scale:
-            new_max = math.expm1(math.log1p(current) * factor)
+        lo = max(0.0, float(self.fixed_min_count))
+        if lo <= 0:
+            current = max(self.fixed_max_count, 1)
+            if self.log_scale:
+                new_max = math.expm1(math.log1p(current) * factor)
+            else:
+                new_max = current * factor
+            # Floor of 1 (not 0) - a max_count of 0 would make every bar's
+            # _count_to_frac divide-by-zero/degenerate; 0 itself is already
+            # always the axis's own floor (see _count_to_frac/_display_max_
+            # count), never something you zoom the ceiling down onto.
+            self.fixed_max_count = max(1, round(new_max))
         else:
-            new_max = current * factor
-        # Floor of 1 (not 0) - a max_count of 0 would make every bar's
-        # _count_to_frac divide-by-zero/degenerate; 0 itself is already
-        # always the axis's own floor (see _count_to_frac/_display_max_
-        # count), never something you zoom the ceiling down onto.
-        self.fixed_max_count = max(1, round(new_max))
+            # A raised floor (a zoomed-in y range): the floor stays put and
+            # the span above it scales, in the axis' own (log or linear) space.
+            lo_s = self._y_space(lo)
+            span = self._y_space(self._display_max_count()) - lo_s
+            new_max = self._from_y_space(lo_s + span * factor)
+            self.fixed_max_count = max(new_max, lo + 0.5)
+        self.update()
+
+    def _shift_vrange(self, dy_px: float):
+        """Right-drag with Auto Range off: move the fixed y range with the
+        pointer (dragging down shows higher counts), never below 0."""
+        rect = self._plot_rect()
+        h = rect.height() - 4
+        if h <= 0:
+            return
+        lo = self._y_space(self._display_min_count())
+        hi = self._y_space(self._display_max_count())
+        shift = dy_px / h * (hi - lo)
+        if lo + shift < 0:
+            shift = -lo
+        self.fixed_min_count = self._from_y_space(lo + shift)
+        self.fixed_max_count = self._from_y_space(hi + shift)
+        if self.fixed_min_count < 1e-6:
+            self.fixed_min_count = 0.0
+        self.update()
+
+    def _zoom_to_count_range(self, c0: float, c1: float):
+        """Zoom the y-axis to [c0, c1] counts -- turns Auto Range off."""
+        c0, c1 = sorted((max(0.0, c0), max(0.0, c1)))
+        if c1 - c0 < 0.5:
+            c1 = c0 + 0.5
+        self._auto_vrange_off()
+        self.fixed_min_count = 0.0 if c0 < 1e-6 else c0
+        self.fixed_max_count = c1
         self.update()
 
     def pan_by_fraction(self, frac_of_span: float):
@@ -2489,10 +2664,21 @@ class TimelineWidget(QWidget):
     # ------------------------------------------------------------- selection
     def clear_selection(self):
         self.selection_range = None
+        self.rect_selection = None
+        self.y_band = None
         self._last_click_anchor_value = None
         self._set_selection(set(), emit=True)
 
     def zoom_to_selection(self):
+        if self.rect_selection:
+            self._zoom_to_geometry("rect")
+            return
+        if self.selection_range and self.y_band:
+            self._zoom_to_geometry("xy")
+            return
+        if self.y_band and not self.selection_range:
+            self._zoom_to_geometry("y")
+            return
         if self.selection_range:
             v0, v1 = self.selection_range
             # The drag-range overlay itself is consumed by the zoom (it'd
@@ -2548,106 +2734,234 @@ class TimelineWidget(QWidget):
         self._set_selection(paths, emit=True)
 
     # --------------------------------------------------------------- mouse
+    # Left button: drag to select -- a 2D box inside the plot, an x range
+    # when the drag starts below the x-axis line, a y band when it starts
+    # left of the y-axis (Ctrl adds to the selection). A click inside the
+    # selection zooms to it (x and y), a click elsewhere in the plot
+    # clears it (or picks a bar). Right button: drag the whole chart
+    # (along x; along y too while Auto Range is off). Moving less than the
+    # drag tolerance between press and release is a click.
+    def set_drag_tolerance(self, px: float):
+        self.drag_tolerance = max(0.0, float(px))
+
+    def _has_geometry(self) -> bool:
+        return bool(self.selection_range or self.rect_selection or self.y_band)
+
+    def _clamped_plot_point(self, p: QPointF) -> QPointF:
+        rect = self._plot_rect()
+        return QPointF(min(max(p.x(), rect.left()), rect.right()),
+                       min(max(p.y(), rect.top() + 4), rect.bottom()))
+
+    def _live_drag_rect(self) -> Optional[QRectF]:
+        """The dashed outline of a selection drag in progress, or None."""
+        if not (self._drag_active and self._drag_kind in ("rect", "x", "y")):
+            return None
+        rect = self._plot_rect()
+        a = self._clamped_plot_point(self._drag_press)
+        b = self._clamped_plot_point(self._drag_cur)
+        if self._drag_kind == "x":
+            return QRectF(min(a.x(), b.x()), rect.top(), abs(b.x() - a.x()), rect.height())
+        if self._drag_kind == "y":
+            return QRectF(rect.left(), min(a.y(), b.y()), rect.width(), abs(b.y() - a.y()))
+        return QRectF(min(a.x(), b.x()), min(a.y(), b.y()), abs(b.x() - a.x()), abs(b.y() - a.y()))
+
     def mousePressEvent(self, event):
         if self.view_start is None:
             return
-        x = event.position().x()
         btn = event.button()
         if btn not in (Qt.LeftButton, Qt.RightButton):
             return
-        self._press_x = x
-        self._press_moved = False
-        self._press_button = btn
-        select_intent = btn == Qt.RightButton or (
-            btn == Qt.LeftButton and bool(event.modifiers() & Qt.ShiftModifier)
-        )
-        if select_intent:
-            self._selecting = True
-            self._select_start_x = x
-            self._select_cur_x = x
-            self.setCursor(Qt.CrossCursor)
+        pos = event.position()
+        rect = self._plot_rect()
+        if btn == Qt.RightButton:
+            kind = "pan"
+        elif pos.y() > rect.bottom():
+            kind = "x"      # below the x-axis line: an x range
+        elif pos.x() < rect.left():
+            kind = "y"      # left of the y-axis: a y band
         else:
-            self._panning = True
-            self._pan_last_x = x
-            self.setCursor(Qt.ClosedHandCursor)
+            kind = "rect"
+        self._drag_kind = kind
+        self._drag_press = QPointF(pos)
+        self._drag_cur = QPointF(pos)
+        self._drag_active = False
+        self._drag_ctrl = bool(event.modifiers() & Qt.ControlModifier)
+        self._pan_last = QPointF(pos)
         self.update()
 
     def mouseMoveEvent(self, event):
         if self.view_start is None:
             return
-        x = event.position().x()
+        pos = event.position()
+        x = pos.x()
         zone = self._zoom_zone_at(x)
         if zone != self._hover_zoom_zone:
             self._hover_zoom_zone = zone
             self.update()
-        if self._press_x is not None and abs(x - self._press_x) > DRAG_THRESHOLD_PX:
-            self._press_moved = True
-        if self._panning:
-            dx = x - self._pan_last_x
-            self._pan_last_x = x
-            rect = self._plot_rect()
-            if rect.width() > 0:
-                # Axis-space delta, not raw -- see _shift_view's docstring
-                # for why that distinction matters once a log size axis
-                # is in play.
-                axis_span = self.axis.axis_delta(self.view_end, self.view_start)
-                d_axis = -dx / rect.width() * axis_span
-                self._shift_view(d_axis)
-        elif self._selecting:
-            self._select_cur_x = x
+        if self._drag_kind is not None:
+            self._drag_cur = QPointF(pos)
+            if not self._drag_active:
+                d = pos - self._drag_press
+                if math.hypot(d.x(), d.y()) < self.drag_tolerance:
+                    return
+                self._drag_active = True
+                self._hover_bin = None
+                if self._drag_kind == "pan":
+                    self._panning = True
+                    self.setCursor(Qt.ClosedHandCursor)
+                else:
+                    self._selecting = True
+                    self.setCursor(Qt.CrossCursor)
+            if self._drag_kind == "pan":
+                dx = pos.x() - self._pan_last.x()
+                dy = pos.y() - self._pan_last.y()
+                self._pan_last = QPointF(pos)
+                rect = self._plot_rect()
+                if dx and rect.width() > 0:
+                    # Axis-space delta, not raw -- see _shift_view's
+                    # docstring for why that distinction matters once a
+                    # log size axis is in play.
+                    axis_span = self.axis.axis_delta(self.view_end, self.view_start)
+                    self._shift_view(-dx / rect.width() * axis_span)
+                if dy and not self.auto_vrange:
+                    self._shift_vrange(dy)
             self.update()
-        else:
-            self._hover_bin = self._x_to_bin(x)
-            self._hover_bin_value = self._bin_midpoint(self._hover_bin)
-            self.update()
-
-    def mouseReleaseEvent(self, event):
-        if event.button() not in (Qt.LeftButton, Qt.RightButton):
             return
-        was_drag = self._press_moved
-        button = self._press_button
-        if self._panning:
-            self._panning = False
-            self.setCursor(Qt.OpenHandCursor)
-        if self._selecting:
-            self._selecting = False
-            if was_drag:
-                self._finish_selection()
-            self._select_start_x = None
-            self._select_cur_x = None
-            self.setCursor(Qt.OpenHandCursor)
-        if not was_drag:
-            if button == Qt.RightButton:
-                # a right-click with no drag zooms out, centred on the
-                # click; dragging with the right button still selects
-                # a range (handled above via _finish_selection).
-                self._zoom_out_at(event.position().x())
-            else:
-                shift = bool(event.modifiers() & Qt.ShiftModifier)
-                ctrl = bool(event.modifiers() & Qt.ControlModifier)
-                self._handle_click(event.position().x(), event.position().y(), shift=shift, ctrl=ctrl)
-        self._press_x = None
-        self._press_moved = False
-        self._press_button = None
+        self._hover_bin = self._x_to_bin(x)
+        self._hover_bin_value = self._bin_midpoint(self._hover_bin)
         self.update()
 
-    def _zoom_out_at(self, x: float):
-        pivot_v = self._x_to_value(x)
-        self.zoom(1 / 0.7, pivot_v)
+    def mouseReleaseEvent(self, event):
+        if event.button() not in (Qt.LeftButton, Qt.RightButton) or self._drag_kind is None:
+            return
+        kind, active, ctrl = self._drag_kind, self._drag_active, self._drag_ctrl
+        press = self._drag_press
+        cur = QPointF(event.position())
+        self._drag_kind = None
+        self._drag_active = False
+        self._panning = False
+        self._selecting = False
+        self.setCursor(Qt.OpenHandCursor)
+        if active and kind != "pan":
+            self._finish_drag_selection(kind, press, cur, ctrl)
+        elif not active and kind != "pan":
+            # A click (moved less than the drag tolerance). A right-click
+            # does nothing (it used to zoom out).
+            shift = bool(event.modifiers() & Qt.ShiftModifier)
+            ctrl = bool(event.modifiers() & Qt.ControlModifier)
+            self._handle_click(press.x(), press.y(), shift=shift, ctrl=ctrl)
+        self.update()
 
-    def _finish_selection(self):
-        if self._select_start_x is None or self._select_cur_x is None:
-            return
-        x0, x1 = self._select_start_x, self._select_cur_x
-        i0 = self._x_to_bin(min(x0, x1))
-        i1 = self._x_to_bin(max(x0, x1))
-        if i0 is None or i1 is None:
-            return
-        v0 = self.bin_edges[i0]
-        v1 = self.bin_edges[i1 + 1]
-        self.selection_range = (v0, v1)
+    def _finish_drag_selection(self, kind: str, a: QPointF, b: QPointF, add: bool):
+        """A finished selection drag: store its shape (see rect_selection /
+        selection_range / y_band) and select its bars' files -- added to
+        the current selection with Ctrl."""
+        a = self._clamped_plot_point(a)
+        b = self._clamped_plot_point(b)
+        if kind == "x":
+            i0 = self._x_to_bin(min(a.x(), b.x()))
+            i1 = self._x_to_bin(max(a.x(), b.x()))
+            if i0 is None or i1 is None:
+                return
+            # Snapped outward to whole bins, as an x range always was.
+            self.selection_range = (self.bin_edges[i0], self.bin_edges[i1 + 1])
+            self.rect_selection = None
+        elif kind == "y":
+            c0, c1 = sorted((self._y_to_count(a.y()), self._y_to_count(b.y())))
+            self.y_band = (c0, c1)
+            self.rect_selection = None
+        else:
+            v0, v1 = sorted((self._x_to_value(a.x()), self._x_to_value(b.x())))
+            c0, c1 = sorted((self._y_to_count(a.y()), self._y_to_count(b.y())))
+            self.rect_selection = (v0, v1, c0, c1)
+            self.selection_range = None
+            self.y_band = None
         self._last_click_anchor_value = None
-        self._emit_selection()
+        paths = self._geometry_paths()
+        if add:
+            paths |= self.selected_paths
+        self._set_selection(paths, emit=True)
+
+    def _bin_paths(self, idx: int) -> set:
+        v0, v1 = self.bin_edges[idx], self.bin_edges[idx + 1]
+        return {
+            self._path_of(r) for r in self.records
+            if v0 <= self._value_of(r) < v1 and self._path_of(r) is not None
+        }
+
+    def _bar_reaches(self, idx: int, c0: float) -> bool:
+        """Whether bin idx's bar is drawn and reaches up to count c0."""
+        count = self.bin_counts[idx]
+        return count > 0 and count > self._display_min_count() and count >= c0
+
+    def _geometry_paths(self) -> set:
+        """Files of every bar in the current selection shape(s): a 2D box
+        selects each bar that reaches into it; an x range every file in
+        it; a y band every visible bar that reaches up into it -- an x
+        range and a y band together, the bars of both."""
+        paths = set()
+        if self.rect_selection:
+            v0, v1, c0, _c1 = self.rect_selection
+            for i in range(len(self.bin_counts)):
+                if self.bin_edges[i] < v1 and self.bin_edges[i + 1] > v0 and self._bar_reaches(i, c0):
+                    paths |= self._bin_paths(i)
+        if self.selection_range:
+            v0, v1 = self.selection_range
+            paths |= {
+                self._path_of(r) for r in self.records
+                if v0 <= self._value_of(r) < v1 and self._path_of(r) is not None
+            }
+        if self.y_band:
+            c0 = self.y_band[0]
+            for i in range(len(self.bin_counts)):
+                if (self.bin_edges[i] < self.view_end and self.bin_edges[i + 1] > self.view_start
+                        and self._bar_reaches(i, c0)):
+                    paths |= self._bin_paths(i)
+        return paths
+
+    def _zoom_target_at(self, x: float, y: float) -> Optional[str]:
+        """Which part of the selection a click at (x, y) is inside: "rect"
+        (the 2D box), "xy" (where an x range and a y band overlap), "x" /
+        "y" (the x range / y band alone), or None (outside it)."""
+        v = self._x_to_value(x)
+        rect = self._plot_rect()
+        in_plot_y = rect.top() <= y <= rect.bottom()
+        c = self._y_to_count(y)
+        if self.rect_selection and in_plot_y:
+            v0, v1, c0, c1 = self.rect_selection
+            if v0 <= v <= v1 and c0 <= c <= c1:
+                return "rect"
+        in_x = bool(self.selection_range) and self.selection_range[0] <= v <= self.selection_range[1]
+        in_y = bool(self.y_band) and in_plot_y and self.y_band[0] <= c <= self.y_band[1]
+        if in_x and in_y:
+            return "xy"
+        if in_x:
+            return "x"
+        if in_y:
+            return "y"
+        return None
+
+    def _zoom_to_geometry(self, target: str):
+        """Zoom into the selection shape `target` (see _zoom_target_at):
+        x to its x span, y (Auto Range off) to its count span. The shapes
+        are used up by the zoom; the selected files stay selected."""
+        x_span = y_span = None
+        if target == "rect":
+            v0, v1, c0, c1 = self.rect_selection
+            x_span, y_span = (v0, v1), (c0, c1)
+        if target in ("x", "xy"):
+            x_span = self.selection_range
+        if target in ("y", "xy"):
+            y_span = self.y_band
+        self.selection_range = None
+        self.rect_selection = None
+        self.y_band = None
+        self._last_click_anchor_value = None
+        if y_span is not None:
+            self._zoom_to_count_range(*y_span)
+        if x_span is not None:
+            self._zoom_to_range(*x_span)
+        self.update()
 
     def _handle_click(self, x: float, y: float, shift: bool = False, ctrl: bool = False):
         """A press+release with no meaningful drag in between."""
@@ -2668,7 +2982,7 @@ class TimelineWidget(QWidget):
 
         # click a bin, then shift+click another -> inclusive range select,
         # same result as dragging from one to the other.
-        if shift and anchor_idx is not None and idx is not None and self.selection_range is None:
+        if shift and anchor_idx is not None and idx is not None and not self._has_geometry():
             i0, i1 = sorted((anchor_idx, idx))
             self.selection_range = (self.bin_edges[i0], self.bin_edges[i1 + 1])
             self._last_click_anchor_value = None
@@ -2676,11 +2990,11 @@ class TimelineWidget(QWidget):
             self.update()
             return
 
-        if self.selection_range is not None:
-            v = self._x_to_value(x)
-            v0, v1 = self.selection_range
-            if v0 <= v <= v1:
-                self.zoom_to_selection()
+        if self._has_geometry():
+            # Inside the selection: zoom to it. Anywhere else: clear it.
+            target = self._zoom_target_at(x, y)
+            if target is not None:
+                self._zoom_to_geometry(target)
             else:
                 self.clear_selection()
             return
@@ -2709,11 +3023,7 @@ class TimelineWidget(QWidget):
         label = f"{self._bin_size_prefix()}{self.axis.format_bin(v0, v1)} - {self.bin_counts[idx]} {self._item_label}(s)"
         self.binInfo.emit(label)
         # clicking a bin highlights its files, same as a drag-selection
-        paths = {
-            self._path_of(r) for r in self.records
-            if v0 <= self._value_of(r) < v1 and self._path_of(r) is not None
-        }
-        self._set_selection(paths, emit=True)
+        self._set_selection(self._bin_paths(idx), emit=True)
 
     def _toggle_bin_selection(self, idx: int):
         """Ctrl+click: add bin `idx`'s files to the current selection if
@@ -2728,6 +3038,8 @@ class TimelineWidget(QWidget):
             if v0 <= self._value_of(r) < v1 and self._path_of(r) is not None
         }
         self.selection_range = None
+        self.rect_selection = None
+        self.y_band = None
         self._last_click_anchor_value = None
         if self._bin_selection_state(idx) == "full":
             new_paths = self.selected_paths - bin_paths

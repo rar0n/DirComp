@@ -34,6 +34,7 @@
   "sync_warn_percent": 50,
   "sync_min_enabled": true,
   "sync_min_files": 10,
+  "mouse_drag_tolerance": 2,
   "left_folder_history": [],
   "right_folder_history": [],
   "file_filter_types": [

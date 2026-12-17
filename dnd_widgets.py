@@ -12,9 +12,9 @@ import os
 
 from PySide6.QtCore import Qt, QEvent, QUrl, Signal, QMimeData, QRect, QPoint, QPointF
 from PySide6.QtGui import (
-    QBrush, QColor, QCursor, QDrag, QPainter, QPalette, QPolygonF, QRegion,
+    QBrush, QColor, QCursor, QDrag, QFontMetricsF, QPainter, QPalette, QPolygonF, QRegion,
 )
-from PySide6.QtCore import QItemSelectionModel
+from PySide6.QtCore import QItemSelection, QItemSelectionModel, QTimer
 from PySide6.QtWidgets import (
     QComboBox, QLineEdit, QTreeWidget, QAbstractItemView, QStyle, QStyleOptionViewItem,
 )
@@ -39,12 +39,17 @@ MARKER_CAPACITOR = 6  # a capacitor symbol: two plates across the line, a gap be
 _MARKER_BAND = 0.6
 
 
-def _paint_collapsed_marker(painter, color, line_w, style, xt, yt, xb, yb, amplitude):
+def _paint_collapsed_marker(painter, color, line_w, style, xt, yt, xb, yb, amplitude, unit=16.0):
     """The marker from (xt, yt) (where the line above it ends) to (xb, yb)
     (where the line below it starts). A gap draws nothing; a zig-zag or sine
     wave swings `amplitude` px either side of the straight path between the
     two ends, in the line's own color and thickness, so it joins the line
-    without a step."""
+    without a step.
+
+    `unit` is the File List View font's line height (px): the capacitor's
+    plate gap, the dot spacing and the double tick's spacing are sized from
+    it, so every marker grows with the font size (the caller sizes
+    `amplitude` from it too)."""
     if style == MARKER_GAP:
         return
     from PySide6.QtGui import QPainterPath, QPen
@@ -52,8 +57,8 @@ def _paint_collapsed_marker(painter, color, line_w, style, xt, yt, xb, yb, ampli
     length = yb - yt
     if style == MARKER_DOTTED:
         # Dots of the line's thickness along the path, a dot and a gap.
-        dot = max(1.0, float(line_w))
-        spacing = dot * 2 + 1
+        dot = max(1.0, float(line_w), unit * 0.08)
+        spacing = max(dot * 2 + 1, unit * 0.2)
         count = max(2, int(length / spacing))
         painter.save()
         painter.setRenderHint(QPainter.Antialiasing, True)
@@ -69,7 +74,8 @@ def _paint_collapsed_marker(painter, color, line_w, style, xt, yt, xb, yb, ampli
     if style == MARKER_CAPACITOR:
         # The line runs into a plate across it, a gap, a second plate, and
         # carries on from there -- the circuit-diagram capacitor.
-        gap = max(3.0, float(line_w) * 2 + 2.0)
+        gap = max(float(line_w) * 2 + 3.0, unit * 0.45)
+        gap = min(gap, length * 0.7)
         mid_x, mid_y = (xt + xb) / 2.0, yt + length / 2.0
         y_a, y_b = mid_y - gap / 2.0, mid_y + gap / 2.0
         path.lineTo(QPointF(xt + (xb - xt) * ((y_a - yt) / length if length else 0.5), y_a))
@@ -84,7 +90,7 @@ def _paint_collapsed_marker(painter, color, line_w, style, xt, yt, xb, yb, ampli
         # strokes across its middle.
         path.lineTo(QPointF(xb, yb))
         rise = amplitude * 0.6
-        gap = max(2.0, float(line_w) + 2.0)
+        gap = max(float(line_w) + 2.0, unit * 0.2)
         mid_x, mid_y = (xt + xb) / 2.0, yt + length / 2.0
         for dy in (-gap / 2.0, gap / 2.0):
             path.moveTo(QPointF(mid_x - amplitude, mid_y + dy + rise))
@@ -105,10 +111,11 @@ def _paint_collapsed_marker(painter, color, line_w, style, xt, yt, xb, yb, ampli
             side = 0 if i == steps else (amplitude if i % 2 else -amplitude)
             path.lineTo(QPointF(xt + (xb - xt) * f + side, yt + length * f))
     else:
+        # One full wavelength over the marker's length.
         steps = 24
         for i in range(1, steps + 1):
             f = i / steps
-            path.lineTo(QPointF(xt + (xb - xt) * f + amplitude * math.sin(f * 3.0 * math.pi),
+            path.lineTo(QPointF(xt + (xb - xt) * f + amplitude * math.sin(f * 2.0 * math.pi),
                                 yt + length * f))
     pen = QPen(color)
     pen.setWidthF(max(1.0, float(line_w)))
@@ -664,6 +671,20 @@ class DirDropTreeWidget(QTreeWidget):
         # A press on a pinned row that was handled here rather than by Qt
         # (see mousePressEvent): its release must not reach Qt either.
         self._sticky_swallow_release = False
+        # Drag-select in the indentation area (see mousePressEvent /
+        # _drag_select_update): None, or the state of a press made there --
+        # press position, the row pressed, the guide line under it (a
+        # click on that still jumps to its folder), the selection to keep
+        # (Ctrl), whether it has turned into a drag yet, the last pointer
+        # position and the row the selection currently reaches.
+        self._dsel = None
+        # Scrolls the list while a drag-select is held above or below it.
+        self._dsel_timer = QTimer(self)
+        self._dsel_timer.setInterval(40)
+        self._dsel_timer.timeout.connect(self._drag_select_autoscroll)
+        # Set by the owner to a zero-arg callable: Settings -> Mouse ->
+        # "Mouse drag tolerance" (px). None = 2.
+        self.drag_tolerance_provider = None
         # normpath -> item, for Synchronize Views' row matching while
         # scrolling (see item_for_path). Built on demand, dropped whenever
         # rows are added/removed/reset.
@@ -1123,6 +1144,18 @@ class DirDropTreeWidget(QTreeWidget):
         return True
 
     def mouseReleaseEvent(self, event):
+        state = self._dsel
+        if state is not None and event.button() == Qt.LeftButton:
+            self._dsel = None
+            self._dsel_timer.stop()
+            if not state["active"]:
+                if state["ancestor"] is not None:
+                    # Clicking a guide line jumps to its owning folder.
+                    self._reveal_ancestor(state["ancestor"])
+                else:
+                    self._drag_select_click(state["anchor"], state["modifiers"])
+            event.accept()
+            return
         if self._sticky_swallow_release:
             self._sticky_swallow_release = False
             event.accept()
@@ -1294,7 +1327,164 @@ class DirDropTreeWidget(QTreeWidget):
             return None, None
         return chain[best[1]], best[1]
 
+    # ------------------------------------------- drag-select (indent area)
+
+    def _drag_tolerance(self) -> float:
+        provider = self.drag_tolerance_provider
+        try:
+            return float(provider()) if provider is not None else 2.0
+        except Exception:
+            return 2.0
+
+    def _indent_area_item(self, pos):
+        """The row whose indentation area (left of its own expand-arrow
+        column -- where its ancestors' guide lines run) is under `pos`, or
+        None. Top-level rows have no such area. The cut-off is the same one
+        _line_at uses, so every clickable guide line is inside it."""
+        item = self.itemAt(pos)
+        if item is None:
+            return None
+        depth = 0
+        parent = item.parent()
+        while parent is not None:
+            depth += 1
+            parent = parent.parent()
+        if depth == 0:
+            return None
+        indent = self.indentation()
+        arrow_left = depth * indent
+        settings = self._line_settings()
+        if settings is not None and settings[0]:
+            style = settings[8] if len(settings) > 8 else LINE_STYLE_STRAIGHT
+            if style != LINE_STYLE_STRAIGHT:
+                thickness = max(1, min(int(settings[1]), indent - 1))
+                if len(settings) > 17:
+                    chain = self._ancestor_chain(item)
+                    if chain:
+                        thickness = self._effective_thickness(
+                            chain[-1], thickness, indent, settings[16], settings[17])
+                arrow_left += _line_shift(indent) + thickness
+        return item if pos.x() < arrow_left else None
+
+    def _rows_between(self, a, b) -> list:
+        """Every visible row from `a` to `b` (either order), inclusive."""
+        if a is b:
+            return [a]
+        if self.visualItemRect(a).top() > self.visualItemRect(b).top():
+            a, b = b, a
+        rows = [a]
+        item = a
+        while item is not None and item is not b:
+            item = self.itemBelow(item)
+            if item is not None:
+                rows.append(item)
+        return rows if rows[-1] is b else [a, b]
+
+    def _select_rows(self, rows, base: "QItemSelection | None" = None):
+        """Makes the selection `rows` (whole rows), plus `base` if given."""
+        model = self.model()
+        last_col = max(0, self.columnCount() - 1)
+        selection = QItemSelection()
+        for item in rows:
+            index = self.indexFromItem(item, 0)
+            selection.select(index, index.siblingAtColumn(last_col))
+        if base is not None and not base.isEmpty():
+            selection.merge(base, QItemSelectionModel.Select)
+        self.selectionModel().select(selection, QItemSelectionModel.ClearAndSelect)
+
+    def _drag_select_row_at(self, y: int):
+        """The row a drag-select at viewport y reaches: the row there, or
+        the first/last row when y is above/below them. Inside the pinned
+        (sticky) rows it counts as the first row under them."""
+        top = self._sticky_painted_h or 0
+        y = max(int(y), top + 1)
+        item = self.itemAt(QPoint(1, y))
+        if item is not None:
+            return item
+        if y >= self.viewport().height():
+            item = self.itemAt(QPoint(1, self.viewport().height() - 2))
+        if item is None:
+            # Below the last row: the last visible row of the list.
+            count = self.topLevelItemCount()
+            item = self.topLevelItem(count - 1) if count else None
+            while item is not None and item.isExpanded() and item.childCount():
+                item = item.child(item.childCount() - 1)
+        return item
+
+    def _drag_select_update(self):
+        state = self._dsel
+        if state is None:
+            return
+        current = self._drag_select_row_at(state["pos"].y())
+        if current is None or current is state["current"]:
+            return
+        state["current"] = current
+        self._select_rows(self._rows_between(state["anchor"], current), state["base"])
+        auto_scroll = self.hasAutoScroll()
+        self.setAutoScroll(False)
+        try:
+            self.selectionModel().setCurrentIndex(self.indexFromItem(current, 0),
+                                                  QItemSelectionModel.NoUpdate)
+        finally:
+            self.setAutoScroll(auto_scroll)
+
+    def _drag_select_autoscroll(self):
+        """While a drag-select is held above the rows (or the pinned ones)
+        or below them: scroll that way, faster the further out, and let
+        the selection follow."""
+        state = self._dsel
+        if state is None or not state["active"]:
+            self._dsel_timer.stop()
+            return
+        y = state["pos"].y()
+        top = self._sticky_painted_h or 0
+        bottom = self.viewport().height()
+        if y < top:
+            dy = -(1 + (top - y) // 8)
+        elif y >= bottom:
+            dy = 1 + (y - bottom) // 8
+        else:
+            return
+        bar = self.verticalScrollBar()
+        step = max(1, bar.singleStep()) if self.verticalScrollMode() != QAbstractItemView.ScrollPerItem else 1
+        bar.setValue(bar.value() + dy * step)
+        state["current"] = None  # same y, new row under it
+        self._drag_select_update()
+
+    def _drag_select_click(self, item, modifiers):
+        """A press and release in the indentation area that didn't move
+        far enough to be a drag (and wasn't on a guide line): selects the
+        row the way a click on it always did -- Ctrl toggles it, Shift
+        extends from the current row, otherwise it alone is selected."""
+        selection = self.selectionModel()
+        index = self.indexFromItem(item, 0)
+        if modifiers & Qt.ControlModifier:
+            selection.select(index, QItemSelectionModel.Toggle | QItemSelectionModel.Rows)
+        elif modifiers & Qt.ShiftModifier and self.currentItem() is not None:
+            self._select_rows(self._rows_between(self.currentItem(), item))
+            return
+        else:
+            selection.select(index, QItemSelectionModel.ClearAndSelect | QItemSelectionModel.Rows)
+        selection.setCurrentIndex(index, QItemSelectionModel.NoUpdate)
+
     def mouseMoveEvent(self, event):
+        state = self._dsel
+        if state is not None:
+            pos = event.position().toPoint()
+            state["pos"] = pos
+            if not state["active"]:
+                delta = pos - state["press"]
+                if math.hypot(delta.x(), delta.y()) < self._drag_tolerance():
+                    event.accept()
+                    return
+                state["active"] = True
+                if self._hover_ancestor is not None:
+                    self._hover_ancestor = None
+                    self.viewport().update()
+                self._dsel_timer.start()
+            self._drag_select_update()
+            event.accept()
+            return
         super().mouseMoveEvent(event)
         ancestor, _ = self._line_at(event.position().toPoint())
         if ancestor is not self._hover_ancestor:
@@ -1333,13 +1523,23 @@ class DirDropTreeWidget(QTreeWidget):
                     return
                 super().mousePressEvent(event)
                 return
-            ancestor, _ = self._line_at(event.position().toPoint())
-            if ancestor is not None:
-                # Clicking a guide line jumps to its owning folder
-                # instead of the usual select-this-row/start-a-drag
-                # handling -- consumed here rather than passed to
-                # super() so neither of those also fire.
-                self._reveal_ancestor(ancestor)
+            pos = event.position().toPoint()
+            area_item = self._indent_area_item(pos)
+            if area_item is not None:
+                # A press in the indentation area: a drag from here selects
+                # rows (Ctrl adds to the selection) rather than starting a
+                # drag'n'drop; a click on a guide line still jumps to its
+                # folder, and a click elsewhere selects the row as before
+                # -- both decided on release (see mouseReleaseEvent).
+                # Consumed here, so Qt's own select/drag handling never
+                # starts.
+                ancestor, _ = self._line_at(pos)
+                ctrl = bool(event.modifiers() & Qt.ControlModifier)
+                self._dsel = {
+                    "press": pos, "pos": pos, "anchor": area_item, "ancestor": ancestor,
+                    "base": QItemSelection(self.selectionModel().selection()) if ctrl else None,
+                    "modifiers": event.modifiers(), "active": False, "current": None,
+                }
                 event.accept()
                 return
         super().mousePressEvent(event)
@@ -1506,6 +1706,8 @@ class DirDropTreeWidget(QTreeWidget):
         marker_all = (marker is not None and self.collapsed_marker_provider is not None
                       and len(tuple(self.collapsed_marker_provider())) > 3
                       and bool(tuple(self.collapsed_marker_provider())[3]))
+        # The font's line height: what every marker is sized from.
+        marker_unit = QFontMetricsF(self.font()).height() if marker is not None else 16.0
         if enabled and depth > 0:
             painter.save()
             if shifted:
@@ -1552,11 +1754,14 @@ class DirDropTreeWidget(QTreeWidget):
                     self._paint_line_piece(painter, base_color, line_w, x, half, shifted,
                                            kind, style, y1, y2)
                     painter.restore()
+                    # Sized from the font (marker_unit), never so wide that
+                    # it reaches the neighbouring indentation line.
                     _paint_collapsed_marker(
                         painter, base_color, line_w, marker,
                         line_x(band_top) + line_w / 2.0, band_top,
                         line_x(band_bottom) + line_w / 2.0, band_bottom,
-                        max(1.5, min(indent / 2.0 - line_w, (band_bottom - band_top) / 3.0)),
+                        max(1.5, min(indent / 2.0 - line_w, marker_unit * 0.25)),
+                        marker_unit,
                     )
                     continue
                 if not shifted:

@@ -298,6 +298,9 @@ class PaneBuilderMixin:
         ) if action == Qt.MoveAction else None
         # "Pane drag'n'drop" (Settings > Global Options): read live.
         tree.pane_dnd_enabled = lambda: getattr(self, "_pane_dnd", False)
+        # Settings -> Mouse -> "Mouse drag tolerance" (drag-select in the
+        # indentation area, see DirDropTreeWidget.mousePressEvent).
+        tree.drag_tolerance_provider = lambda: getattr(self, "_drag_tolerance", 2)
         tree.root_folder_getter = lambda p=pane: p.entry.text()
         pane.tree = tree
         # This tree is a brand new, empty widget -- but pane.snapshot_root/
@@ -1349,6 +1352,12 @@ class PaneBuilderMixin:
         )
         pane.tl_auto_vrange_cb = auto_vrange_cb
         auto_vrange_cb.toggled.connect(timeline.set_auto_vrange)
+        # Zooming into a selection turns Auto Range off from inside the
+        # chart: the checkbox follows.
+        timeline.autoVRangeChanged.connect(
+            lambda on, p=pane: p.tl_auto_vrange_cb.setChecked(bool(on)))
+        # Settings -> Mouse -> "Mouse drag tolerance".
+        timeline.set_drag_tolerance(getattr(self, "_drag_tolerance", 2))
         row1.addWidget(auto_vrange_cb)
 
         readjust_btn = QPushButton("Fit Range")

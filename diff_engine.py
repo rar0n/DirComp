@@ -20,7 +20,7 @@ A future change to how dates are compared/typed, or to what counts as
 """
 
 import os
-import datetime
+import dateformat
 
 from constants import format_bytes, parse_size_text, CMP_NAME_SIZE_DATE, CMP_HASH, CMP_FINGERPRINT, CMP_NAME_SIZE, CMP_NAME, CMP_NAME_SIZE, CMP_NAME
 
@@ -636,7 +636,8 @@ class DiffEngineMixin:
         use_size, use_date = self._compare_axes()
         if not (use_size or use_date):
             return None, None
-        other_date_str = datetime.datetime.fromtimestamp(other_node[date_field]).strftime("%Y-%m-%d %H:%M:%S")
+        # Canonical (ISO) form, like date_str -- see dateformat.canonical.
+        other_date_str = dateformat.canonical(other_node[date_field])
         if is_dir:
             other_size_str = f"{self._folder_item_count(other_node)} items"
         else:

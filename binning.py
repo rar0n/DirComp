@@ -17,6 +17,8 @@ from __future__ import annotations
 import bisect
 import math
 from abc import ABC, abstractmethod
+import dateformat
+from dateformat import DAY as _F_DAY, MONTH as _F_MONTH, YEAR as _F_YEAR
 from datetime import date, datetime, timedelta
 from functools import lru_cache
 from typing import Any, Optional
@@ -309,14 +311,15 @@ class TimeAxis(BinAxis):
             return dt.strftime("%H:%M:%S")
         if unit == "minute":
             return dt.strftime("%H:%M")
+        # Dates in the chosen date format (dateformat.py).
         if unit == "hour":
-            return dt.strftime("%Y-%m-%d %H:%M")
+            return dateformat.datetime_text(dt, seconds=False)
         if unit == "day":
-            return dt.strftime("%Y-%m-%d")
+            return dateformat.date_text(dt)
         if unit == "week":
-            return dt.strftime("%Y-%m-%d")
+            return dateformat.date_text(dt)
         if unit == "month":
-            return dt.strftime("%Y-%m")
+            return dateformat.fields_text(dt, (_F_YEAR, _F_MONTH))
         if unit == "year":
             if n >= 10:
                 decade_start = (dt.year // n) * n
@@ -353,7 +356,7 @@ class TimeAxis(BinAxis):
                 # Abbreviate names on.
                 week = dt.isocalendar()[1]
                 return f"W{week}" if abbreviate else f"Week {week}"
-            return f"{month_name} {dt.day}" if use_names else dt.strftime("%m-%d")
+            return f"{month_name} {dt.day}" if use_names else dateformat.fields_text(dt, (_F_MONTH, _F_DAY))
         if unit == "day":
             return dt.strftime("%a" if abbreviate else "%A") if use_names else dt.strftime("%d")
         if unit == "hour":
@@ -407,12 +410,15 @@ class TimeAxis(BinAxis):
                 else:
                     parts.append(dt.strftime("%a" if abbreviate else "%A"))
             return f"{base} ({' '.join(parts)})"
-        prefix = "-".join(
-            f"{fields[k]:04d}" if k == 0 else f"{fields[k]:02d}" for k in range(changed, count)
-        )
-        # Time-of-day labels get the date with a space; date labels continue
-        # the date with "-".
-        return f"{prefix} {base}" if count == 3 else f"{prefix}-{base}"
+        # In the chosen date format's own order and separators: the
+        # changed fields down to the label's own (dd.MM.yyyy day bins:
+        # "30", "01.12", "01.01.2027").
+        all_fields = (_F_YEAR, _F_MONTH, _F_DAY)
+        if count == 3:
+            # Time-of-day labels: the changed date fields, a space, the time.
+            return f"{dateformat.fields_text(dt, all_fields[changed:])} {base}"
+        own = {"month": 2, "week": 3, "day": 3}.get(unit, count)
+        return dateformat.fields_text(dt, all_fields[changed:own])
 
     def strip_context(
         self, first: float, last: float, step: Any,
@@ -433,19 +439,17 @@ class TimeAxis(BinAxis):
 
         f0 = [d0.year, d0.month, d0.day][:count]
         f1 = [d1.year, d1.month, d1.day][:count]
+        all_fields = (_F_YEAR, _F_MONTH, _F_DAY)
 
-        def fmt(fields, start=0):
-            parts = []
-            for k, v in enumerate(fields):
-                parts.append(f"{v:04d}" if start + k == 0 else f"{v:02d}")
-            return "-".join(parts)
-
-        text = fmt(f0)
+        # In the chosen date format (its order and separators); the second
+        # date only with the fields that differ from the first, from the
+        # largest one that does ("22.03.2024 - 23", "2024-03-22 - 04-01").
+        text = dateformat.fields_text(d0, all_fields[:count])
         if f1 != f0:
             common = 0
             while common < count and f0[common] == f1[common]:
                 common += 1
-            text += " - " + fmt(f1[common:], start=common)
+            text += " - " + dateformat.fields_text(d1, all_fields[common:count])
         return text
 
     @staticmethod
@@ -470,12 +474,12 @@ class TimeAxis(BinAxis):
         if span >= _YEAR_AVG * 1.5:
             return f"{d0.year}-{d1.year - 1}" if d1.year > d0.year + 1 else str(d0.year)
         if span >= _MONTH_AVG * 1.5:
-            return d0.strftime("%Y-%m")
+            return dateformat.fields_text(d0, (_F_YEAR, _F_MONTH))
         if span >= _DAY * 1.5:
-            return f"{d0.strftime('%Y-%m-%d')} - {d1.strftime('%Y-%m-%d')}"
+            return f"{dateformat.date_text(d0)} - {dateformat.date_text(d1)}"
         if span >= _HOUR * 1.5:
-            return f"{d0.strftime('%Y-%m-%d %H:%M')}"
-        return d0.strftime("%Y-%m-%d %H:%M:%S")
+            return dateformat.datetime_text(d0, seconds=False)
+        return dateformat.datetime_text(d0)
 
     def format_step(self, step: tuple[str, int]) -> str:
         unit, n = step

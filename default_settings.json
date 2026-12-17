@@ -35,6 +35,8 @@
   "sync_min_enabled": true,
   "sync_min_files": 10,
   "mouse_drag_tolerance": 2,
+  "date_format": 1,
+  "date_format_custom": "dd.MM.yyyy",
   "left_folder_history": [],
   "right_folder_history": [],
   "file_filter_types": [

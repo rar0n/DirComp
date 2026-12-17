@@ -389,12 +389,15 @@ class TimelineOpsMixin:
         timeline = pane.timeline
         old_key = "folder" if pane.tl_folder_mode else "file"
         new_key = "folder" if folder_mode else "file"
-        pane.tl_mode_selections[old_key] = {"range": timeline.selection_range}
+        pane.tl_mode_selections[old_key] = {"range": timeline.selection_range,
+                                            "rect": timeline.rect_selection,
+                                            "band": timeline.y_band}
         pane.tl_folder_mode = folder_mode
         self._apply_stats_palette(pane)
         self._refresh_pane_timeline(pane)
-        saved_range = (pane.tl_mode_selections.get(new_key) or {}).get("range")
-        timeline.set_external_selection_range(saved_range)
+        saved = pane.tl_mode_selections.get(new_key) or {}
+        timeline.set_external_selection_range(saved.get("range"), rect=saved.get("rect"),
+                                               band=saved.get("band"))
         # Re-lights whichever of the tree's *already-selected* items
         # belong to the mode just entered -- same computation (and the
         # same guard against a mid-rebuild tree) a plain manual tree

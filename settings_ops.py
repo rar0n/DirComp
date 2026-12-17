@@ -66,7 +66,7 @@ _SHARED_WIDGET_KEYS = frozenset({
     "binary_sizes", "pane_drag_and_drop", "context_menu_separator", "context_menu_column_spaces", "context_menu_indent_spaces",
     "context_menu_nice_format",
     "sync_warn_enabled", "sync_warn_percent", "sync_min_enabled", "sync_min_files", "sync_overwrite",
-    "mouse_drag_tolerance",
+    "mouse_drag_tolerance", "date_format", "date_format_custom",
     "ignore_empty_files", "ignore_hard_links", "scan_expanded_folders", "hash_same_size_files", "extra_copies_keep",
 })
 
@@ -208,6 +208,8 @@ class SettingsMixin:
             "sync_min_enabled": getattr(self, "sync_min_cb", None),
             "sync_min_files": getattr(self, "sync_min_spin", None),
             "mouse_drag_tolerance": getattr(self, "drag_tolerance_spin", None),
+            "date_format": getattr(self, "date_format_combo", None),
+            "date_format_custom": getattr(self, "date_format_custom_edit", None),
             "sync_overwrite": getattr(self, "sync_overwrite_cb", None),
         }
         for side in ("left", "right"):

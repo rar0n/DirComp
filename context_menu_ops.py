@@ -38,7 +38,7 @@ import shlex
 import shutil
 import subprocess
 import sys
-from datetime import datetime
+import dateformat
 
 from PySide6.QtCore import QMimeDatabase, QStandardPaths, QUrl
 from PySide6.QtGui import QDesktopServices
@@ -471,7 +471,8 @@ class ContextMenuMixin:
                 d, e = stack.pop()
                 emitted.add(e["full_path"])
                 count = e.get("dup_count")
-                add_line(d, e["name"], e["size_str"], e["type_str"], e[entry_key],
+                add_line(d, e["name"], e["size_str"], e["type_str"],
+                         e.get(entry_key.replace("_str", "_disp"), e[entry_key]),
                          e["full_path"], e["is_dir"], "" if count is None else str(count))
                 if e["is_dir"]:
                     stack.extend((d + 1, c) for c in reversed(self._build_entries(e["full_path"], pane=pane) or []))
@@ -653,7 +654,7 @@ class ContextMenuMixin:
         db = QMimeDatabase()
 
         def fmt(ts):
-            return datetime.fromtimestamp(ts).strftime("%Y-%m-%d %H:%M:%S")
+            return dateformat.from_timestamp(ts)
 
         if len(paths) == 1:
             p = paths[0]

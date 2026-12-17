@@ -1507,7 +1507,8 @@ class TimelineWidget(QWidget):
             cached = self._plotted_paths_cache = (self.records, paths)
         return cached[1]
 
-    def set_external_selection_range(self, value_range: Optional[tuple]):
+    def set_external_selection_range(self, value_range: Optional[tuple],
+                                     rect: Optional[tuple] = None, band: Optional[tuple] = None):
         """Directly set (or, with None, clear) the drag-range overlay,
         without touching selected_paths or emitting selectionChanged --
         the selection_range counterpart of set_external_selection above.
@@ -1516,6 +1517,9 @@ class TimelineWidget(QWidget):
         DirComp's File/Folder mode toggle -- see
         TimelineOpsMixin._on_timeline_mode_changed)."""
         self.selection_range = tuple(value_range) if value_range else None
+        # The 2D box and y band the same way (both None = none).
+        self.rect_selection = tuple(rect) if rect else None
+        self.y_band = tuple(band) if band else None
         self._last_click_anchor_value = None
         self.update()
 

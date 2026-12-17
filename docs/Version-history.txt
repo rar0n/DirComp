@@ -78,3 +78,8 @@ Earlier entries have dates only. Dates before 2026-11-07 are approximate
 2026.12.16.10 Byte-based transfer progress, speed + time left, Cancel confirm,
              Sync in-place overwrite, File Operations menu, FLV sticky scroll,
              collapsed-folder indent markers.
+2026.12.17.1 Collapsed markers sized from the font (1-wavelength sine, wider
+             capacitor), Settings buttons re-arranged + Misc Buttons rows,
+             drop-down list colors, Mouse drag tolerance, FLV indentation-area
+             drag-select, SV box / x range / y band selection with zoom and
+             right-drag pan, date formats (locale / presets / custom).

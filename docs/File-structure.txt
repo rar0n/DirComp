@@ -7,6 +7,7 @@ comparison_copy.py     -   234 - Main-tab copy of the Comparison Options group f
 constants.py           -   313 - shared constants: item data roles, tag colors, ranks, MIME type, layout/style values
 context_menu_ops.py    -   639 - File List View right-click menu (ContextMenuMixin)
 custom_widgets.py      - 2372 - custom-painted widgets: bevel buttons, themed scrollbars with selection markers, spin-box sliders
+dateformat.py          -   200 - the date format every shown date uses (OS locale / presets / custom pattern); canonical ISO form for comparisons
 diff_engine.py         -  1021 - comparison types, hash pairing, diff tags (DiffEngineMixin)
 dircomp_settings.json  -   n/a - your saved settings file (local copy, gitignored, not in the repo)
 dnd_widgets.py         - 1775 - drag-and-drop widgets: folder entry combo box, file list tree (incl. sticky scroll)
@@ -187,6 +188,19 @@ files are deleted or moved; new groups continue the numbering.
 
 
 
+dateformat.py
+----------------------
+The date format for every date DirComp shows (Settings -> Global Settings ->
+Date format, shared by all themes): File List View date columns, Statistics
+View labels and readouts, the Properties dialog. A Qt-style pattern (yyyy/yy,
+MMMM/MMM/MM/M, dd/d, any separators) from the OS locale, a preset or a typed
+Custom one. fields_text() writes only some of year/month/day in the format's
+own order -- what the SV's "Strip most significant calendar units" labels
+use. Comparisons (Newer/Older, Select group) never use it: they compare
+canonical() ISO strings, so a day-first format can't change what is newer.
+
+
+
 dnd_widgets.py
 ----------------------
 Small custom Qt widgets shared by both panes: a QLineEdit that accepts a
@@ -196,7 +210,10 @@ library needed), a name column that resizes to fill leftover space, and a
 GNOME/Nemo/Nautilus/Dolphin-compatible drag source (see
 "x-special/gnome-copied-files" in constants.py). The tree also does sticky
 scroll: the rows of the folders you are scrolling through stay pinned at the
-top of the list (Settings > File List View > Sticky scroll).
+top of the list (Settings > File List View > Sticky scroll). A drag that
+starts in a row's indentation area (left of its expand arrow) selects rows
+(Ctrl adds), auto-scrolling past the top/bottom; a click there still jumps
+to the clicked guide line's folder or selects the row.
 
 
 

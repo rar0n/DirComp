@@ -22,6 +22,8 @@ something a single tag captures.
 
 import os
 
+import dateformat
+
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication
 
@@ -126,9 +128,12 @@ class SelectionMixin:
         """DiffEngineMixin._diff_axes for one tree row -- see
         _item_select_attrs."""
         other_full = self._counterpart_path(pane.tree, item.data(0, PATH_ROLE))
+        # The date compared in canonical form, from the row's raw time (the
+        # column itself shows the chosen date format -- see dateformat.py).
+        date_col = _DATE_FIELD_TO_COLUMN[date_field]
         return self._diff_axes(
             bool(item.data(0, IS_DIR_ROLE)), item.text(COL_SIZE),
-            item.text(_DATE_FIELD_TO_COLUMN[date_field]), other_full, date_field,
+            dateformat.canonical(item.data(date_col, Qt.UserRole) or 0), other_full, date_field,
             own_full=item.data(0, PATH_ROLE),
         )
 

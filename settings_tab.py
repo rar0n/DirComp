@@ -27,6 +27,7 @@ from constants import (
     _SUBSECTION_GAP, _SUBSUBTITLE_PT, _SUBSUBTITLE_STYLE, _SUBTITLE_PT, _SUBTITLE_STYLE,
     _TABLE_HEADER_STYLE,
 )
+import dateformat
 from custom_widgets import (
     _DEFAULT_SELECT_COLORS, _INVERT_BUTTON_COLORS, _SCROLLBAR_COLORS, _SCROLLBAR_HANDLE_STYLES,
     _SCROLLBAR_STYLE, FlowLayout,
@@ -965,6 +966,7 @@ class SettingsTabMixin:
         global_settings_flow.addWidget(context_menu_block)
         global_settings_flow.addWidget(sync_settings_block)
         global_settings_flow.addWidget(self._l2_block("Mouse", self._build_mouse_group(), "two_thirds"))
+        global_settings_flow.addWidget(self._l2_block("Date format", self._build_date_format_group(), "two_thirds"))
         # File Filter List: the entries of the Main tab's Global File Filter
         # drop-down (this used to be the File Filter tab).
         global_settings_flow.addWidget(
@@ -3450,6 +3452,116 @@ class SettingsTabMixin:
                 "hover": f"{what}: the highlighted (hovered) entry in the open list.",
             },
         )
+
+    def _build_date_format_group(self) -> QGroupBox:
+        """Global Settings -> Date format: how every date is written (File
+        List View date columns, Statistics View labels and readouts, the
+        Properties dialog) -- the OS locale, a preset, or a typed-in
+        pattern (Custom). Shared by all themes. See dateformat.py."""
+        group = QGroupBox("")
+        outer = QVBoxLayout(group)
+        row = QHBoxLayout()
+        row.addWidget(QLabel("Date format:"))
+        self.date_format_combo = QComboBox()
+        self.date_format_combo.addItem(
+            f"System locale ({dateformat.example(dateformat.LOCALE)})", dateformat.LOCALE)
+        for format_id, (label, pattern) in dateformat.PRESETS.items():
+            self.date_format_combo.addItem(f"{dateformat.example(format_id)}  ({label}, {pattern})", format_id)
+        self.date_format_combo.addItem("Custom (pattern below)", dateformat.CUSTOM)
+        self.date_format_combo.setToolTip(
+            "How dates are written in the File List View's date columns, the Statistics View's "
+            "labels and readouts and the Properties dialog. Times stay 24-hour. Newer/Older "
+            "comparisons don't depend on it."
+        )
+        index = self.date_format_combo.findData(self._date_format_id)
+        self.date_format_combo.setCurrentIndex(max(0, index))
+        row.addWidget(self.date_format_combo)
+        row.addStretch(1)
+        outer.addLayout(row)
+
+        custom_row = QHBoxLayout()
+        self.date_format_custom_label = QLabel("Custom pattern:")
+        custom_row.addWidget(self.date_format_custom_label)
+        self.date_format_custom_edit = QLineEdit(self._date_format_custom)
+        self.date_format_custom_edit.setPlaceholderText(dateformat.DEFAULT_CUSTOM)
+        self.date_format_custom_edit.setToolTip(
+            "yyyy or yy = year, MM or M = month number (MMM / MMMM = its short / full name), "
+            "dd or d = day -- each once, with any separators between them, e.g. dd.MM.yyyy."
+        )
+        self.date_format_custom_edit.setMaximumWidth(
+            QFontMetrics(self.font()).horizontalAdvance("yyyy-MMMM-dd  yyyy") + 12)
+        custom_row.addWidget(self.date_format_custom_edit)
+        self.date_format_preview = QLabel("")
+        custom_row.addWidget(self.date_format_preview)
+        custom_row.addStretch(1)
+        outer.addLayout(custom_row)
+        outer.addWidget(self._make_italic_note(
+            "Custom: yyyy / yy = year, MM / M = month (MMM / MMMM = its name), dd / d = day."
+        ))
+
+        # Typing in the pattern re-lists the File List Views only once the
+        # typing pauses.
+        self._date_format_timer = QTimer(group)
+        self._date_format_timer.setSingleShot(True)
+        self._date_format_timer.setInterval(400)
+        self._date_format_timer.timeout.connect(self._apply_date_format)
+        self.date_format_combo.currentIndexChanged.connect(lambda _i: self._on_date_format_changed())
+        self.date_format_custom_edit.textChanged.connect(lambda _t: self._on_date_format_changed())
+        self._on_date_format_changed(refresh=False)
+        return group
+
+    def _on_date_format_changed(self, refresh: bool = True):
+        self._date_format_id = int(self.date_format_combo.currentData())
+        self._date_format_custom = self.date_format_custom_edit.text()
+        custom = self._date_format_id == dateformat.CUSTOM
+        self.date_format_custom_label.setEnabled(custom)
+        self.date_format_custom_edit.setEnabled(custom)
+        dateformat.set_date_format(self._date_format_id, self._date_format_custom)
+        if custom and not dateformat.custom_valid():
+            self.date_format_preview.setText("Needs yyyy (or yy), MM and dd once each -- ISO used meanwhile")
+        elif custom:
+            self.date_format_preview.setText(f"e.g. {dateformat.example(dateformat.CUSTOM, self._date_format_custom)}")
+        else:
+            self.date_format_preview.setText("")
+        if refresh:
+            self._date_format_timer.start()
+
+    def _apply_date_format(self):
+        """Rewrites the date columns of every row both File List Views
+        have built (from each row's raw time -- rows built later get the
+        format when they are made) and redraws the Statistics Views."""
+        from listing_ops import COL_ACCESSED, COL_CHANGED, COL_MODIFIED
+        for pane in (self.left, self.right):
+            tree = getattr(pane, "tree", None)
+            if tree is None:
+                continue
+            # Bulk change: hidden while it runs (see Qt-perf notes, 1.).
+            was_visible = tree.isVisible()
+            if was_visible:
+                tree.setVisible(False)
+            tree.setUpdatesEnabled(False)
+            try:
+                stack = [tree.topLevelItem(i) for i in range(tree.topLevelItemCount())]
+                while stack:
+                    item = stack.pop()
+                    for col in (COL_MODIFIED, COL_CHANGED, COL_ACCESSED):
+                        raw = item.data(col, Qt.UserRole)
+                        if raw and item.text(col):
+                            item.setText(col, dateformat.from_timestamp(raw))
+                    stack.extend(item.child(i) for i in range(item.childCount()))
+            finally:
+                tree.setUpdatesEnabled(True)
+                if was_visible:
+                    tree.setVisible(True)
+        for pane in (self.left, self.right):
+            timeline = getattr(pane, "timeline", None)
+            if timeline is not None:
+                timeline.update()
+            if getattr(pane, "timeline", None) is not None:
+                try:
+                    self._update_statistics_bin_size_label(pane)
+                except Exception:
+                    pass
 
     def _build_mouse_group(self) -> QGroupBox:
         """Global Settings -> Mouse: "Mouse drag tolerance" (px). Moving

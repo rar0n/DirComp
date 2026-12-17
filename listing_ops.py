@@ -15,7 +15,7 @@ its counterpart.
 
 import os
 import shutil
-import datetime
+import dateformat
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QBrush
@@ -770,7 +770,9 @@ class ListingMixin:
             name = item.text(0)
             full_path = item.data(0, PATH_ROLE)
             size_str = item.text(COL_SIZE)
-            date_str = item.text(date_col)
+            # Compared in canonical form (the column shows the chosen
+            # date format): from the row's raw time.
+            date_str = dateformat.canonical(item.data(date_col, Qt.UserRole) or 0)
             tag = self._diff_tag(name, is_dir, size_str, date_str, item_other_dir, full_path,
                                   date_field=date_field)
             self._apply_tag(item, tag)
@@ -1347,12 +1349,18 @@ class ListingMixin:
             child = node["children"][name]
             full_path = child["full_path"]
             name = child["name"]
-            date_str = datetime.datetime.fromtimestamp(child["mtime"]).strftime("%Y-%m-%d %H:%M:%S")
+            # *_str: the canonical (ISO, whole-second) form every Newer/
+            # Older comparison uses; *_disp: the same time in the chosen
+            # date format (dateformat.py), what the date columns show.
+            date_str = dateformat.canonical(child["mtime"])
             # st_ctime is "Created" on Windows, "metadata changed" on
             # POSIX -- see constants.CHANGED_FIELD_LABEL. st_atime
             # (last accessed) is portable as-is.
-            changed_str = datetime.datetime.fromtimestamp(child["ctime"]).strftime("%Y-%m-%d %H:%M:%S")
-            accessed_str = datetime.datetime.fromtimestamp(child["atime"]).strftime("%Y-%m-%d %H:%M:%S")
+            changed_str = dateformat.canonical(child["ctime"])
+            accessed_str = dateformat.canonical(child["atime"])
+            date_disp = dateformat.from_timestamp(child["mtime"])
+            changed_disp = dateformat.from_timestamp(child["ctime"])
+            accessed_disp = dateformat.from_timestamp(child["atime"])
 
             if child["is_dir"]:
                 if not self.list_directories_cb.isChecked():
@@ -1364,6 +1372,7 @@ class ListingMixin:
                     name=name, full_path=full_path, is_dir=True,
                     size_str=f"{item_count} items", type_str="Folder", date_str=date_str,
                     changed_str=changed_str, accessed_str=accessed_str,
+                    date_disp=date_disp, changed_disp=changed_disp, accessed_disp=accessed_disp,
                     size_raw=child["size"], date_raw=child["mtime"],
                     changed_raw=child["ctime"], accessed_raw=child["atime"],
                 ))
@@ -1375,6 +1384,7 @@ class ListingMixin:
                     name=name, full_path=full_path, is_dir=False,
                     size_str=self.format_size(child["size"]), type_str=file_ext or "File", date_str=date_str,
                     changed_str=changed_str, accessed_str=accessed_str,
+                    date_disp=date_disp, changed_disp=changed_disp, accessed_disp=accessed_disp,
                     size_raw=child["size"], date_raw=child["mtime"],
                     changed_raw=child["ctime"], accessed_raw=child["atime"],
                     dup_count=child.get("dup_count"),
@@ -1551,8 +1561,8 @@ class ListingMixin:
             tag = self._diff_tag(e["name"], e["is_dir"], e["size_str"], e[date_entry_key], other_dir,
                                   e["full_path"], date_field=date_field)
             item = QTreeWidgetItem([
-                e["name"], e["size_str"], e["type_str"], e["date_str"],
-                e["changed_str"], e["accessed_str"],
+                e["name"], e["size_str"], e["type_str"], e["date_disp"],
+                e["changed_disp"], e["accessed_disp"],
             ])
             item.setData(COL_SIZE, Qt.UserRole, e["size_raw"])
             item.setTextAlignment(COL_SIZE, Qt.AlignRight | Qt.AlignVCenter)

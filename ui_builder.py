@@ -330,6 +330,10 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             # drag -- File List View (drag-select, drag'n'drop) and
             # Statistics View (selections, panning) alike.
             self._drag_tolerance = 2
+            # Settings tab -> Date format (dateformat.py): the chosen
+            # format's id and the Custom pattern.
+            self._date_format_id = 1      # dateformat.ISO
+            self._date_format_custom = "dd.MM.yyyy"
             # Settings tab -> Sync Settings -> "Overwrite files (no undo)":
             # replace older files in place instead of trashing them.
             self._sync_overwrite = False

@@ -1315,7 +1315,11 @@ class PaneBuilderMixin:
 
         # Row 1 (now the only row -- Reset moved up to the title row
         # above, see _build_directory_widgets, freeing up enough space
-        # to fold everything else into one). Left to right: Log height
+        # to fold everything else into one). Three clusters: Log height +
+        # Auto Range + Fit Range at the start, the zoom buttons, and
+        # Metric + Log size at the end -- only the two gaps around the
+        # zoom buttons stretch (2026-12-17; the older description
+        # follows). Left to right: Log height
         # (leftmost) -> Auto Range (where Reset View used to sit) ->
         # Fit Range (dims while Auto Range is on, via readjust_normal_
         # style/readjust_disabled_style below) -> the zoom trio ->
@@ -1343,7 +1347,9 @@ class PaneBuilderMixin:
         log_scale_cb.toggled.connect(timeline.set_log_scale)
         row1.addWidget(log_scale_cb)
 
-        row1.addStretch(1)
+        # Auto Range (+ Fit Range) sit right next to Log height (a fixed
+        # gap, not a stretch), so that cluster stays at the row's start.
+        row1.addSpacing(12)
 
         auto_vrange_cb = QCheckBox("Auto Range")
         auto_vrange_cb.setChecked(True)
@@ -1436,7 +1442,9 @@ class PaneBuilderMixin:
         metric_combo.currentIndexChanged.connect(lambda idx, p=pane: self._update_pane_date_columns(p))
         row1.addWidget(metric_combo)
 
-        row1.addStretch(1)
+        # Metric sits right next to Log size (a fixed gap), so that
+        # cluster stays at the row's end.
+        row1.addSpacing(12)
 
         # Only meaningful for the "size" metric (a decade-based axis
         # doesn't apply to dates) -- disabled otherwise rather than

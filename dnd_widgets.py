@@ -835,79 +835,51 @@ class DirDropTreeWidget(QTreeWidget):
     def _sticky_rows(self) -> list:
         """The rows to pin right now, root-most first: [(item, y, height)],
         for the mode set (see _sticky_rows_outermost/_innermost)."""
-        outer = self._sticky_rows_outermost()
-        if self._sticky_settings()[1] == STICKY_INNERMOST and self._sticky_needs_rolling(outer):
-            inner = self._sticky_rows_innermost()
-            # Never fewer folders than the outermost mode shows.
-            if len(inner) >= len(outer):
-                return inner
-        return outer
-
-    def _sticky_needs_rolling(self, outer: list) -> bool:
-        """Whether the folders you are scrolled into go deeper than there
-        is room for: the outermost stack is full (cap rows, none pushed
-        up) and the row under it lies inside more folders than that. Until
-        then the innermost ("rolling") mode shows exactly what the
-        outermost one does."""
-        cap = self._sticky_cap()
-        if cap <= 0 or len(outer) < cap:
-            return False
-        _folder, y, height = outer[-1]
-        bottom = y + height
-        if y < (cap - 1) * height:
-            return False  # the last one is being pushed up: its contents end here
-        under = self.itemFromIndex(QTreeWidget.indexAt(self, QPoint(1, bottom)))
-        if under is None:
-            return False
-        return len(self._ancestor_chain(under)) > cap
+        if self._sticky_settings()[1] == STICKY_INNERMOST:
+            rolled = self._sticky_rows_innermost()
+            if rolled:
+                return rolled
+        return self._sticky_rows_outermost()
 
     def _sticky_rows_innermost(self) -> list:
-        """"Rolling" mode (used only once the folders go deeper than the
-        room for pinned rows, see _sticky_rows): only the innermost folders get pinned -- with
-        room for n rows and the list scrolled 10 levels deep, levels 6-10
-        (the ones closest to where you are), in slots 0..n-1. Up to n levels
-        deep it's the same as the outermost mode.
-        The tallest stack that works wins: with m rows pinned, the row just
-        under them (at y = m * row height) decides which folders you are in,
-        and its m innermost folders are pinned. Every one of them is above
-        that row, so each is scrolled off or hidden under the stack anyway.
-        (An earlier version also required each folder's own row to be above
-        its slot. In a run of nested folders listed one under the other,
-        their rows sit exactly at the slots, so that test failed for every m
-        in turn -- the stack, and its separator line, flickered between
-        sizes and vanished.) Only the innermost pinned folder is held to
-        that: its own row must have gone up under the stack, else a shorter
-        stack is tried -- so a folder you clicked to scroll to (placed just
-        below the stack, see scrollTo) is never pulled into the pinned rows
-        together with the folders inside it."""
+        """"Rolling" mode, for when the folders you are scrolled into go
+        deeper than there is room for (cap rows): the outermost ones roll
+        up and away and only the innermost cap folders stay pinned. []
+        while every folder fits -- then the outermost mode's rows are
+        used, so the two modes look the same until there is too little
+        room.
+
+        The row just under a full stack (at y = cap * row height) decides:
+        if it lies inside more than cap folders, its cap innermost ones are
+        pinned, in slots 0..cap-1. Each of them is listed above that row,
+        so each one's own row is scrolled off or under the stack anyway --
+        nothing in plain view gets covered, and no test on where their own
+        rows sit is needed. (Earlier versions had one; with nested folders
+        listed one right under the other their rows sit exactly at the
+        slots, so the test failed and nothing rolled.) The innermost
+        pinned folder is pushed up by the rows after its contents, as in
+        the outermost mode; scrolling on past them, the row under the
+        stack lies in one folder less and the stack rolls back out."""
         cap = self._sticky_cap()
         if cap <= 0:
             return []
         row_h = self._sticky_row_height()
-        for m in range(cap, 0, -1):
-            under = self.itemFromIndex(QTreeWidget.indexAt(self, QPoint(1, m * row_h)))
-            if under is None:
-                continue
-            chain = self._ancestor_chain(under)
-            if len(chain) < m:
-                continue
-            pinned = chain[-m:]
-            rects = [self.visualItemRect(folder) for folder in pinned]
-            # The innermost folder's own row must have gone up under the
-            # stack. If it is at (or below) its slot it's in plain view, and
-            # pinning it would just put it -- and folders inside it --
-            # inside the pinned area; then a shorter stack is what fits.
-            if not rects[-1].isValid() or rects[-1].top() >= (m - 1) * row_h:
-                continue
-            rows = [(folder, slot * row_h, rect.height() or row_h)
-                    for slot, (folder, rect) in enumerate(zip(pinned, rects))]
-            # The innermost one is pushed up by the rows after its
-            # contents, as in the outermost mode.
-            folder, y, height = rows[-1]
-            last_rect = self.visualItemRect(self._last_shown_descendant(folder))
+        under = self.itemFromIndex(QTreeWidget.indexAt(self, QPoint(1, cap * row_h)))
+        if under is None:
+            return []
+        chain = self._ancestor_chain(under)
+        if len(chain) <= cap:
+            return []
+        pinned = chain[-cap:]
+        rows = []
+        for slot, folder in enumerate(pinned):
+            rect = self.visualItemRect(folder)
+            rows.append((folder, slot * row_h, rect.height() or row_h))
+        folder, y, height = rows[-1]
+        last_rect = self.visualItemRect(self._last_shown_descendant(folder))
+        if last_rect.isValid():
             rows[-1] = (folder, min(y, last_rect.bottom() + 1 - height), height)
-            return rows
-        return []
+        return rows
 
     def _sticky_rows_outermost(self) -> list:
         """The outermost folder levels, from the root down. Level L's slot is at y = L * row height; a folder is pinned there

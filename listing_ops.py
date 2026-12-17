@@ -39,15 +39,13 @@ from panes import DirectoryPane
 # always re-reading COL_MODIFIED regardless of that Metric.
 _DATE_FIELD_TO_COLUMN = {"mtime": COL_MODIFIED, "ctime": COL_CHANGED, "atime": COL_ACCESSED}
 
-# Which _build_entries() dict key already holds a given snapshot date
-# field's formatted string -- _build_entries computes all three
-# (date_str/changed_str/accessed_str) unconditionally regardless of
-# Metric, so picking the right one back out by date_field is free; no
-# separate "diff date string" needs to be computed on top of that. Used
-# by _make_child_items and selection_ops.py's recursive filesystem
-# searches, both of which need the date_str matching whatever
-# date_field _diff_tag is about to compare against.
-_DATE_FIELD_TO_ENTRY_KEY = {"mtime": "date_str", "ctime": "changed_str", "atime": "accessed_str"}
+# Which _build_entries() dict key holds a given snapshot date field in
+# whole seconds -- _build_entries fills all three (date_sec/changed_sec/
+# accessed_sec) regardless of Metric, so picking the right one back out
+# by date_field is free. Used by _make_child_items and selection_ops.py's
+# recursive filesystem searches, both of which need the value matching
+# whatever date_field _diff_tag is about to compare against.
+_DATE_FIELD_TO_ENTRY_KEY = {"mtime": "date_sec", "ctime": "changed_sec", "atime": "accessed_sec"}
 
 
 class ListingMixin:
@@ -770,10 +768,10 @@ class ListingMixin:
             name = item.text(0)
             full_path = item.data(0, PATH_ROLE)
             size_str = item.text(COL_SIZE)
-            # Compared in canonical form (the column shows the chosen
-            # date format): from the row's raw time.
-            date_str = dateformat.canonical(item.data(date_col, Qt.UserRole) or 0)
-            tag = self._diff_tag(name, is_dir, size_str, date_str, item_other_dir, full_path,
+            # Compared in whole seconds, from the row's raw time (the
+            # column shows the chosen date format).
+            date_sec = int(item.data(date_col, Qt.UserRole) or 0)
+            tag = self._diff_tag(name, is_dir, size_str, date_sec, item_other_dir, full_path,
                                   date_field=date_field)
             self._apply_tag(item, tag)
             child_other_dir = None
@@ -1349,15 +1347,15 @@ class ListingMixin:
             child = node["children"][name]
             full_path = child["full_path"]
             name = child["name"]
-            # *_str: the canonical (ISO, whole-second) form every Newer/
-            # Older comparison uses; *_disp: the same time in the chosen
-            # date format (dateformat.py), what the date columns show.
-            date_str = dateformat.canonical(child["mtime"])
+            # *_sec: whole seconds (int), what every Newer/Older comparison
+            # uses; *_disp: the same time in the chosen date format
+            # (dateformat.py), what the date columns show.
+            date_sec = int(child["mtime"])
             # st_ctime is "Created" on Windows, "metadata changed" on
             # POSIX -- see constants.CHANGED_FIELD_LABEL. st_atime
             # (last accessed) is portable as-is.
-            changed_str = dateformat.canonical(child["ctime"])
-            accessed_str = dateformat.canonical(child["atime"])
+            changed_sec = int(child["ctime"])
+            accessed_sec = int(child["atime"])
             date_disp = dateformat.from_timestamp(child["mtime"])
             changed_disp = dateformat.from_timestamp(child["ctime"])
             accessed_disp = dateformat.from_timestamp(child["atime"])
@@ -1370,8 +1368,8 @@ class ListingMixin:
                 item_count = self._folder_item_count(child, name_filter)
                 entries.append(dict(
                     name=name, full_path=full_path, is_dir=True,
-                    size_str=f"{item_count} items", type_str="Folder", date_str=date_str,
-                    changed_str=changed_str, accessed_str=accessed_str,
+                    size_str=f"{item_count} items", type_str="Folder", date_sec=date_sec,
+                    changed_sec=changed_sec, accessed_sec=accessed_sec,
                     date_disp=date_disp, changed_disp=changed_disp, accessed_disp=accessed_disp,
                     size_raw=child["size"], date_raw=child["mtime"],
                     changed_raw=child["ctime"], accessed_raw=child["atime"],
@@ -1382,8 +1380,8 @@ class ListingMixin:
                     continue
                 entries.append(dict(
                     name=name, full_path=full_path, is_dir=False,
-                    size_str=self.format_size(child["size"]), type_str=file_ext or "File", date_str=date_str,
-                    changed_str=changed_str, accessed_str=accessed_str,
+                    size_str=self.format_size(child["size"]), type_str=file_ext or "File", date_sec=date_sec,
+                    changed_sec=changed_sec, accessed_sec=accessed_sec,
                     date_disp=date_disp, changed_disp=changed_disp, accessed_disp=accessed_disp,
                     size_raw=child["size"], date_raw=child["mtime"],
                     changed_raw=child["ctime"], accessed_raw=child["atime"],
@@ -1547,8 +1545,8 @@ class ListingMixin:
         `date_field` (mtime/ctime/atime -- see _diff_tag) is passed
         through by the caller, resolved once from the destination
         pane's own Statistics-view Metric rather than re-derived here
-        per entry; used to pick which of e["date_str"]/["changed_str"]/
-        ["accessed_str"] (already-formatted, computed unconditionally
+        per entry; used to pick which of e["date_sec"]/["changed_sec"]/
+        ["accessed_sec"] (whole seconds, computed unconditionally
         by _build_entries regardless of what's actually displayed)
         matches what _diff_tag is being asked to compare."""
         date_entry_key = _DATE_FIELD_TO_ENTRY_KEY[date_field]

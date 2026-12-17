@@ -89,3 +89,6 @@ Earlier entries have dates only. Dates before 2026-11-07 are approximate
              outermost while all folders fit) + "Room for N pinned rows"
              note, drop-down Open list / Border colors, folder history
              entry colors moved into its drop-down table.
+2026.12.17.3 Sticky scroll rolling mode really rolls (outer folders roll away
+             once the folders go deeper than the room); Newer/Older compare
+             whole seconds as numbers instead of formatted dates.

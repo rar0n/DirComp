@@ -20,7 +20,6 @@ A future change to how dates are compared/typed, or to what counts as
 """
 
 import os
-import dateformat
 
 from constants import format_bytes, parse_size_text, CMP_NAME_SIZE_DATE, CMP_HASH, CMP_FINGERPRINT, CMP_NAME_SIZE, CMP_NAME, CMP_NAME_SIZE, CMP_NAME
 
@@ -407,7 +406,7 @@ class DiffEngineMixin:
 
     # ------------------------------------------------------------- Compare
 
-    def _diff_tag(self, name, is_dir, size_str, date_str, other_dir, full_path=None, date_field="mtime"):
+    def _diff_tag(self, name, is_dir, size_str, date_sec, other_dir, full_path=None, date_field="mtime"):
         """Work out the color tag for one entry by comparing it against its
         counterpart (same relative path) in `other_dir`, if any, via the
         snapshot -- see module docstring. Works at any nesting depth
@@ -420,9 +419,9 @@ class DiffEngineMixin:
         snapshot date this entry's Newer/Older comparison actually
         uses, tied to the entry's own pane's Statistics-view Metric
         (see TimelineOpsMixin._pane_diff_date_field, the only real
-        caller of this parameter's non-default value). `date_str` must
-        already be formatted from that same field -- callers are
-        responsible for picking the matching formatted string (see
+        caller of this parameter's non-default value). `date_sec` must
+        already be taken from that same field, in whole seconds (int) --
+        callers are responsible for picking the matching value (see
         listing_ops._make_child_items/_retag_listing_tree) so the two
         stay in sync; this method just compares whichever field it's
         told to.
@@ -468,7 +467,7 @@ class DiffEngineMixin:
             return self._tag_from_rank(rank, direction, is_dir=True)
 
         size_direction, date_direction = self._diff_axes_vs_node(
-            other_node, is_dir, size_str, date_str, date_field)
+            other_node, is_dir, size_str, date_sec, date_field)
 
         if size_direction is None and date_direction is None:
             return "common_dir" if is_dir else "common_file"
@@ -585,7 +584,7 @@ class DiffEngineMixin:
         return {"hashed": "hashed_dir", "unhashed": "unhashed_dir",
                 "changed": "changed_dir"}.get(state, plain)
 
-    def _diff_axes(self, is_dir, size_str, date_str, other_full, date_field="mtime", own_full=None):
+    def _diff_axes(self, is_dir, size_str, date_sec, other_full, date_field="mtime", own_full=None):
         """Both ways an entry differs from its counterpart at `other_full`
         -- (size_direction, date_direction), each "larger"/"smaller" and
         "newer"/"older" respectively, or None where that attribute
@@ -621,9 +620,9 @@ class DiffEngineMixin:
         other_node = self._counterpart_node(other_full, is_dir) if other_full else None
         if other_node is None:
             return None
-        return self._diff_axes_vs_node(other_node, is_dir, size_str, date_str, date_field)
+        return self._diff_axes_vs_node(other_node, is_dir, size_str, date_sec, date_field)
 
-    def _diff_axes_vs_node(self, other_node, is_dir, size_str, date_str, date_field="mtime"):
+    def _diff_axes_vs_node(self, other_node, is_dir, size_str, date_sec, date_field="mtime"):
         """The actual comparison behind _diff_axes/_diff_tag, against an
         already-looked-up counterpart node. Both sides are compared as
         the same formatted strings the listing shows -- dates to the
@@ -636,16 +635,17 @@ class DiffEngineMixin:
         use_size, use_date = self._compare_axes()
         if not (use_size or use_date):
             return None, None
-        # Canonical (ISO) form, like date_str -- see dateformat.canonical.
-        other_date_str = dateformat.canonical(other_node[date_field])
+        # Whole seconds, like date_sec (sub-second parts ignored, as some
+        # file systems don't keep them).
+        other_date_sec = int(other_node[date_field])
         if is_dir:
             other_size_str = f"{self._folder_item_count(other_node)} items"
         else:
             other_size_str = self.format_size(other_node["size"])
 
         date_direction = None
-        if use_date and date_str != other_date_str:
-            date_direction = "newer" if date_str > other_date_str else "older"
+        if use_date and date_sec != other_date_sec:
+            date_direction = "newer" if date_sec > other_date_sec else "older"
         size_direction = None
         if use_size and size_str != other_size_str:
             size_direction = "larger" if self.compare_size(size_str, other_size_str) > 0 else "smaller"

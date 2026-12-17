@@ -4,9 +4,9 @@ Date format, shared by all themes): the File List View's date columns, the
 Statistics View's time labels and readouts, the Properties dialog and the
 Newer/Older tooltips.
 
-Comparisons never use it: Newer/Older and the Select group compare
-canonical() strings (ISO, to the whole second), so a day-first format can't
-change what counts as newer. Times stay 24-hour HH:MM[:SS].
+Comparisons never use it: Newer/Older and the Select group compare the raw
+times in whole seconds (ints), so a day-first format can't change what
+counts as newer. Times stay 24-hour HH:MM[:SS].
 
 A format is a pattern in Qt's notation -- yyyy / yy (year), MMMM / MMM / MM
 / M (month: full name, short name, 2 digits, number), dd / d (day) -- with
@@ -174,12 +174,6 @@ def from_timestamp(ts: float, seconds: bool = True) -> str:
     if _is_iso and seconds:
         return datetime.fromtimestamp(ts).strftime("%Y-%m-%d %H:%M:%S")  # the quick way
     return datetime_text(datetime.fromtimestamp(ts), seconds)
-
-
-def canonical(ts: float) -> str:
-    """The comparison form of a file time: ISO, to the whole second --
-    sorts and compares correctly as text, whatever the display format."""
-    return datetime.fromtimestamp(ts).strftime("%Y-%m-%d %H:%M:%S")
 
 
 def example(format_id: int, custom: str = "") -> str:

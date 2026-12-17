@@ -390,7 +390,7 @@ class ContextMenuMixin:
         tree = pane.tree
         date_field = self._pane_diff_date_field(pane)
         date_col = _DATE_FIELD_TO_COLUMN.get(date_field, 3)
-        entry_key = _DATE_FIELD_TO_ENTRY_KEY.get(date_field, "date_str")
+        entry_key = _DATE_FIELD_TO_ENTRY_KEY.get(date_field, "date_sec")
         recursive = self._recursive_folder_contents_enabled()
         rows = []  # (depth, item) in visual (tree) order
         it = QTreeWidgetItemIterator(tree, QTreeWidgetItemIterator.Selected)
@@ -472,7 +472,7 @@ class ContextMenuMixin:
                 emitted.add(e["full_path"])
                 count = e.get("dup_count")
                 add_line(d, e["name"], e["size_str"], e["type_str"],
-                         e.get(entry_key.replace("_str", "_disp"), e[entry_key]),
+                         e[entry_key.replace("_sec", "_disp")],
                          e["full_path"], e["is_dir"], "" if count is None else str(count))
                 if e["is_dir"]:
                     stack.extend((d + 1, c) for c in reversed(self._build_entries(e["full_path"], pane=pane) or []))

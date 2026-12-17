@@ -1967,27 +1967,38 @@ class SettingsTabMixin:
         indent_sel_group = QGroupBox("")
         indent_sel_outer = QVBoxLayout(indent_sel_group)
 
-        hover_row = QHBoxLayout()
-        hover_row.addWidget(QLabel("Hover color:"))
+        # One grid for the whole block, so "Line thickness increase"'s spin
+        # box and slider sit in the same columns as Opacity's:
+        #   0 label | 1 swatch | 2 "Opacity:" | 3 spin box | 4 slider
+        highlight_grid = QGridLayout()
+        highlight_grid.setHorizontalSpacing(6)
+        highlight_grid.setColumnStretch(5, 1)
+
+        def slider_cell(spin):
+            # The usual 12 px between spin box and slider (6 + the grid's 6).
+            cell = QWidget()
+            layout = QHBoxLayout(cell)
+            layout.setContentsMargins(6, 0, 0, 0)
+            layout.addWidget(SpinSlider(spin), 0, Qt.AlignVCenter)
+            return cell
+
+        highlight_grid.addWidget(QLabel("Hover color:"), 0, 0, Qt.AlignVCenter)
         self.indent_hover_color_swatch = self._make_color_swatch(
             lambda: self._indent_hover_color, self._on_indent_hover_color_changed,
         )
         self.indent_hover_color_swatch.setToolTip(
             "Color blended into the indentation line under the mouse (and every row of it).")
-        hover_row.addWidget(self.indent_hover_color_swatch)
-        hover_row.addSpacing(12)
+        highlight_grid.addWidget(self.indent_hover_color_swatch, 0, 1, Qt.AlignVCenter)
+        opacity_label = QLabel("Opacity:")
+        highlight_grid.addWidget(opacity_label, 0, 2, Qt.AlignVCenter | Qt.AlignRight)
         self.indent_hover_opacity_spin = SliderSpinBox()
         self.indent_hover_opacity_spin.setRange(10, 90)
         self.indent_hover_opacity_spin.setSuffix("%")
         self.indent_hover_opacity_spin.setValue(self._indent_hover_opacity)
         self.indent_hover_opacity_spin.setToolTip("How strongly the hover color is blended in.")
         self.indent_hover_opacity_spin.valueChanged.connect(self._on_indent_hover_opacity_changed)
-        hover_row.addWidget(spin_slider_inline(
-            QLabel("Opacity:"), self.indent_hover_opacity_spin,
-            SpinSlider(self.indent_hover_opacity_spin),
-        ), 0, Qt.AlignVCenter)
-        hover_row.addStretch(1)
-        indent_sel_outer.addLayout(hover_row)
+        highlight_grid.addWidget(self.indent_hover_opacity_spin, 0, 3, Qt.AlignVCenter)
+        highlight_grid.addWidget(slider_cell(self.indent_hover_opacity_spin), 0, 4, Qt.AlignVCenter)
 
         self.indent_hover_thick_cb = QCheckBox("Line thickness increase")
         self.indent_hover_thick_cb.setToolTip(
@@ -1997,7 +2008,7 @@ class SettingsTabMixin:
         self.indent_hover_thick_cb.toggled.connect(
             lambda checked: self._on_indent_sel_option_changed("_indent_hover_thick", bool(checked))
         )
-        indent_sel_outer.addWidget(self.indent_hover_thick_cb)
+        highlight_grid.addWidget(self.indent_hover_thick_cb, 1, 0, 1, 5)
 
         self.indent_sel_enabled_cb = QCheckBox("Selected folders indentation line thickness")
         self.indent_sel_enabled_cb.setToolTip(
@@ -2008,8 +2019,10 @@ class SettingsTabMixin:
         self.indent_sel_enabled_cb.toggled.connect(
             lambda checked: self._on_indent_sel_option_changed("_indent_sel_enabled", bool(checked))
         )
-        indent_sel_outer.addWidget(self.indent_sel_enabled_cb)
+        highlight_grid.addWidget(self.indent_sel_enabled_cb, 2, 0, 1, 5)
+
         self.indent_sel_increase_label = QLabel("Line thickness increase:")
+        highlight_grid.addWidget(self.indent_sel_increase_label, 3, 0, 1, 3, Qt.AlignVCenter)
         self.indent_sel_increase_spin = SliderSpinBox()
         self.indent_sel_increase_spin.setRange(
             0, max(0, self._tree_indentation - self._indent_line_thickness))
@@ -2025,10 +2038,10 @@ class SettingsTabMixin:
         self.indent_sel_increase_spin.valueChanged.connect(
             lambda value: self._on_indent_sel_option_changed("_indent_sel_increase", int(value))
         )
-        indent_sel_outer.addWidget(spin_slider_inline(
-            self.indent_sel_increase_label, self.indent_sel_increase_spin,
-            SpinSlider(self.indent_sel_increase_spin),
-        ))
+        highlight_grid.addWidget(self.indent_sel_increase_spin, 3, 3, Qt.AlignVCenter)
+        self._indent_sel_increase_slider_cell = slider_cell(self.indent_sel_increase_spin)
+        highlight_grid.addWidget(self._indent_sel_increase_slider_cell, 3, 4, Qt.AlignVCenter)
+        indent_sel_outer.addLayout(highlight_grid)
         self._sync_indent_sel_enabled_states()
         self.indent_sel_block = self._settings_subsubsection("Highlight", indent_sel_group)
         indent_line_outer.addWidget(self.indent_sel_block)

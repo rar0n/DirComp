@@ -15,24 +15,31 @@ Back up your files! (And also your folders!)
 
 ### Compare Folders (Gloaming Grey theme)
 
-<img width="3856" height="2688" alt="image" src="https://github.com/user-attachments/assets/a1322b80-0f58-4efc-a955-49808709c0df" />
+<img width="1828" height="1293" alt="image" src="https://github.com/user-attachments/assets/d47b5a62-483e-4ae7-bd53-04a26f5875be" />
+
 
 ### Duplicate Finder (My Dark based colorful theme)
 
-<img width="3856" height="2688" alt="image" src="https://github.com/user-attachments/assets/8d47f838-f039-483a-86ea-f92ba4c362b4" />
+<img width="1828" height="1293" alt="image" src="https://github.com/user-attachments/assets/fb4814fe-f881-404a-95ca-0e3ee17c0256" />
+
+
+### Settings (Light theme)
+
+<img width="1828" height="1293" alt="image" src="https://github.com/user-attachments/assets/7267a451-9357-4d7c-9f72-6e2753684f30" />
+
 
 
 ## Features (WIP)
 
 ### Mainly
-- Compare folders (side-by-side)
+- **Compare folders** (side-by-side)
   - Now more file explorer-like
-- Duplicate Finder (within a folder)
+- **Duplicate Finder** (within a folder)
 - Color coded at-a-glance visual comparison
-- Filtered list
-  - File Filter
-  - Hide selected items (Repeat as needed)
-- Statistics View
+- Statistics View histograms
+  - Timeline
+  - Filesize
+  - Filename filter (filename extensions etc.)
 
 
 ### Details
@@ -46,19 +53,22 @@ Back up your files! (And also your folders!)
   - **Duplicate finder**
     - Re-uses right-side pane to display duplicate files that are in the left pane
     - **Two view modes**
-      - In folders: Show all duplicate files with their parent folders (Tree view)
-      - In file sets: Each item in the list represents a set of duplicate files in the left pane, with a count (Flat list)
+      - **In folders** Show all duplicate files with their parent folders (Tree view)
+      - **In file sets** Each item in the list represents a set of duplicate files in the left pane, with a count (Flat list)
     - Selecting duplicates on the right pane also selects all duplicates in the left pane
       - Possible to select all duplicates, or all duplicates minus one copy
-        - Which copy you keep can be filtered for
-- Filtering
-  - Global File Filter
-    - File types (editable)
-  - Extra copies keep (from Duplicate finder mode), base conditions on:
-    - File size and other metadata
-    - File filter (editable)
-  - Hide selections (Hide selected items, work on the rest, repeat as needed)
-  - Recursive Folder Selections - Whether or not to include non-expanded folders
+        - Which copy you keep can be filtered for, similar to **Global File Filter**
+          - File size (Largest / Smallest)
+          - Date (Newest / Oldest)
+          - File filter (editable)
+- **Filtering**
+  - Decides what shows in the top treeview (FLV - File List View)
+    - Both Panes button **Show all** clears all filters (including hidden, see below)
+  - **Global File Filter**
+    - Filename / extension (editable)
+  - **Hide selections** (Hide selected items, work on the rest, repeat as needed)
+    - Both Panes button **Unhide both** clears any hidden items from both views
+  - **Recursive Folder Selections** - Whether or not to include non-expanded folders
 - Comparing files based on
   - Filename, size and / or date (File extension(s) optional)
   - Hash value
@@ -86,21 +96,26 @@ Back up your files! (And also your folders!)
 ### Nice-to-have
 - Save selected items as a plain text list
 - Custom colors saved per-theme
-- STICKY SCROLL (VSCode like but for folders)
-  - Pin outermost or innermost x folders
+- Sticky scroll (VSCode like but for folders)
+  - Pin outermost or innermost folders, up to a portion of the treeview / FLV
 - Indentation lines
   - Optional indentation line breaks for collapsed folders or sticky scroll pinned folders
+- Dynamically re-organized Settings tab groups
+  - Should work on a pretty small-ish screen on say 1368x768 ish
 
 ### Road map / planned wish list / Maybe
 
-- Layout tweaks?
+- Layout tweaks (always)
+- Undo? (maybe)
+- Batch rename
 - Other?
 
 ### Vibe coded
 
-Yes. Full disclosure: I don't know Python that well. Claude does though :-)
+Yes. I don't know Python that well. Claude does though :-)
 
-Started with Claude 5 free over a couple of months, continued for a couple more with a sub, mostly Claude Sonnet 5.5 at medium effort. Currently Claude Opus 5.5. This is not a one-shot slop (if I may say so myself). Ok so it might have been a bit janky in the beginning, but it's a lot less now imho. I'm happy with how this has turned out so far.
+Started with Claude 5.something free over a couple of months (August 2026), continued for a couple more with a sub, mostly Claude Sonnet 5.5 at medium effort. Currently using Claude Opus 5.5.
+This is not a one-shot slop (if I may say so myself). Ok so it might have been a bit janky in the beginning, but it's a lot less now imho. I'm happy with how this has turned out so far.
 
 Note: Most of the source code comments is Claude's. Some (not all) of the
       reasoning behind _why_ something is done is Claude's assumption and
@@ -206,10 +221,10 @@ I take no responsibility if you delete any files or folders you didn't want to, 
 Back up your files!
 
 ### NOTE!
-Most file listings depend on:
-- Hidden items made from selections (in the Select group buttons - Hide)
-- Global File Filter filtering (it has its own "Clear" button, any selections are OR-ed, optionally everything inverted)
-- Recursive Folder Selections setting (whether or not to scan inside non-expanded folders in the upper view)
+File listings depend on:
+- **Hidden items** made from selections (using the "Select" buttons group - **Hide**)
+- **Global File Filter** filtering (any selections are OR-ed, optionally everything inverted)
+- **Recursive Folder Selections** setting (whether or not to scan inside non-expanded folders in the upper view)
 
 **These can all be reset by the central "Show all" button in "Both Panes" button group**
 - The "Unhide both" button only shows items hidden via either pane's "Hide" button
@@ -312,12 +327,11 @@ Each pane (left and right) shows files or folders in 2 different views
 
 
   - #### Clipboard buttons
-    There's the basic cut/copy/paste, except it's not as basic perhaps, as it will re-create any parent folders of any selected item that is pasted.
-    So if you select a file or folder deeply nested, it will paste the item in the same deeply nested folder structure, re-creating it.
-    Exception is if you paste in an ordinary file explorer instead of in DirComp.
+    There's the basic cut/copy/paste, with some additional variant or some of them.
+    - **Relative Paste** Pastes items in the same relative folder location (recreates folder structure above)
+    - **Paste Folders** Pastes only the folders, no files (Recreating folder structure down)
+    - **Copy flat** Disregards folder structure althogether (naming conflicts may occur)
     Other buttons:
-    - Paste Folders - as the name implies, pastes only folders of the selection, ignoring the files
-    - Paste Flat - Pastes everything in one folder (ignoring the folder structure)
     - Move--> - Simply moves the selection to the other pane
     - Copy--> - As above but copies it
 
@@ -332,7 +346,7 @@ Each pane (left and right) shows files or folders in 2 different views
     - Unhide both - Unhides any items previously hidden with the "Hide selected" button (both panes)
       - Does not clear the File Filter setting
       - This only shows items previously hidden by your selection
-    - Show all - Removes all filtering at once: unhides both panes, clears the File Filter, and turns "Recursive Folder Selections" on ("Expand To Selection" is left as it is)
+    - Show all - Removes all filtering at once: unhides both panes, clears the File Filter, and turns "Recursive Folder Selections" on ("Expand To Selection" is left as-is)
 
 
   - ### Global File Filter
@@ -343,10 +357,13 @@ Each pane (left and right) shows files or folders in 2 different views
 
   - ### Quick Options
     This is just an excerpt from the Settings tab
-    - Recursive Folder Selections - Sets wither all folders are scanned (on), or only the already expanded ones (off)
-    - Expand to Selection - If the above is on, selects if the folder is expanded in the tree view (FLV), if something inside it is selected (E.G via a Select button)
     - Synchronize Views - Scrolling and selections are synchonized between views, if possible.
     - Symmetrical (ish) GUI - Whether or not (most of) the buttons on the right pane have mirrored placements from the left pane.
+    - Recursive Folder Selections - Sets wither all folders are scanned (on), or only the already expanded ones (off)
+      - Expand to Selection - If the above is on, selects if the folder is expanded in the tree view (FLV), if something inside it is selected (E.G via a Select button)
+    - Binary sizes - Use binary units like GiB (Gigabinary Bytes, etc).
+    - Pane drag'n'drop - Enables drag'n'drop in and between panes
+      - Items can always be drag'n'dropped to/from external file explorers regardless
 
   - ### Comparison Type
     #### Only shown in "Duplicate Finder" mode
@@ -354,7 +371,7 @@ Each pane (left and right) shows files or folders in 2 different views
 
 
 ## Settings tab
-Sets Theme, lots of custom colors for highigths and other stuff. Basically a zillion settings there now :P (Lots of colors and theming, but not everything)
+Sets Theme, lots of custom colors for highigths and other stuff. Basically a zillion-and-one settings there now :P (Lots of colors and theming, but not everything)
 
 
 ### Comparison Options

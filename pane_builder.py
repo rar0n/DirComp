@@ -1349,7 +1349,8 @@ class PaneBuilderMixin:
 
         # Auto Range (+ Fit Range) sit right next to Log height (a fixed
         # gap, not a stretch), so that cluster stays at the row's start.
-        row1.addSpacing(12)
+        # Small: Auto Range's own checkbox box already adds room before it.
+        row1.addSpacing(4)
 
         auto_vrange_cb = QCheckBox("Auto Range")
         auto_vrange_cb.setChecked(True)
@@ -1424,7 +1425,9 @@ class PaneBuilderMixin:
         # "Clear" already does this job; see plain_buttons above.)
 
         row1.addStretch(1)
-        row1.addWidget(QLabel("Metric:"))
+        # Mirrored (the row flipped right to left), the label reads
+        # ": Metric" so the colon still points at the drop-down.
+        row1.addWidget(QLabel(": Metric" if mirror_this_pane else "Metric:"))
         metric_combo = QComboBox()
         metric_combo.addItem("Modified", "modified")
         metric_combo.addItem(CHANGED_FIELD_LABEL, "changed")

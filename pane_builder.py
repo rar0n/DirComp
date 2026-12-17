@@ -150,6 +150,8 @@ class PaneBuilderMixin:
         tree.setIndentation(self._tree_indentation)
         # Settings tab -> File List View -> Sticky scroll: re-read on every
         # paint, like indent_color_provider above.
+        tree.stickyRoomChanged.connect(
+            lambda: self._update_sticky_room_label() if hasattr(self, "_update_sticky_room_label") else None)
         tree.sticky_scroll_provider = lambda: (
             self._sticky_scroll_enabled, self._sticky_scroll_mode,
             self._sticky_scroll_max_height, self._sticky_separator_color,
@@ -300,7 +302,7 @@ class PaneBuilderMixin:
         tree.pane_dnd_enabled = lambda: getattr(self, "_pane_dnd", False)
         # Settings -> Mouse -> "Mouse drag tolerance" (drag-select in the
         # indentation area, see DirDropTreeWidget.mousePressEvent).
-        tree.drag_tolerance_provider = lambda: getattr(self, "_drag_tolerance", 2)
+        tree.drag_tolerance_provider = lambda: getattr(self, "_drag_tolerance", 10)
         tree.root_folder_getter = lambda p=pane: p.entry.text()
         pane.tree = tree
         # This tree is a brand new, empty widget -- but pane.snapshot_root/
@@ -1357,7 +1359,7 @@ class PaneBuilderMixin:
         timeline.autoVRangeChanged.connect(
             lambda on, p=pane: p.tl_auto_vrange_cb.setChecked(bool(on)))
         # Settings -> Mouse -> "Mouse drag tolerance".
-        timeline.set_drag_tolerance(getattr(self, "_drag_tolerance", 2))
+        timeline.set_drag_tolerance(getattr(self, "_drag_tolerance", 10))
         row1.addWidget(auto_vrange_cb)
 
         readjust_btn = QPushButton("Fit Range")

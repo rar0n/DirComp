@@ -329,7 +329,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             # less than this between press and release is a click, never a
             # drag -- File List View (drag-select, drag'n'drop) and
             # Statistics View (selections, panning) alike.
-            self._drag_tolerance = 2
+            self._drag_tolerance = 10
             # Settings tab -> Date format (dateformat.py): the chosen
             # format's id and the Custom pattern.
             self._date_format_id = 1      # dateformat.ISO
@@ -504,7 +504,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             # that cannot be compared by hash.
             self._status_warning_color = "#FF5050"
         if not hasattr(self, "_history_live_color"):
-            # Misc Colors -> "History: live folder" / "History: snapshot
+            # File List View -> Folder history drop-down colors -> "Live folder entries" / "Snapshot
             # file" (Fg only): drop-down text colors of the entry combos.
             self._history_live_color = "#FFFFFF"
             self._history_snapshot_color = "#C8C8C8"
@@ -550,6 +550,9 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             setattr(self, stale, None)
         self.tabs = QTabWidget()
         self.setCentralWidget(self.tabs)
+        # Sticky scroll's "Room for up to N pinned rows" (Settings tab):
+        # the lists may have been resized while the Settings tab was shown.
+        self.tabs.currentChanged.connect(lambda _i: self._update_sticky_room_label())
         # The Main tab's page is a plain holder, so the mode switch can swap
         # what's inside it without touching the tab widget itself (see
         # _rebuild_main_tab).

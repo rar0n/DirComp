@@ -891,13 +891,8 @@ class SettingsTabMixin:
             ("Status line warning",
              lambda: self._status_warning_color, None,
              self._on_status_warning_color_changed, None),
-            # Text colors of the folder-history drop-downs (Fg only).
-            ("History: live folder",
-             lambda: self._history_live_color, None,
-             lambda hexc: self._on_history_color_changed(False, hexc), None),
-            ("History: snapshot file",
-             lambda: self._history_snapshot_color, None,
-             lambda hexc: self._on_history_color_changed(True, hexc), None),
+            # (The folder-history drop-downs' entry text colors moved to
+            # File List View -> Folder history drop-down colors.)
             # Edge of the Main tab's button groups (Fg only).
             ("Group border",
              lambda: self._group_border_color, None,
@@ -926,10 +921,6 @@ class SettingsTabMixin:
             "Status line warning":
                 "Text color of a warning in a pane's status line, e.g. when a loaded snapshot "
                 "cannot be compared by hash and the comparison falls back to name, size and date.",
-            "History: live folder":
-                "Text color of live-folder entries in each pane's folder-history drop-down.",
-            "History: snapshot file":
-                "Text color of folder-snapshot (.fss) entries in each pane's folder-history drop-down.",
             "Group border":
                 "Color of the edge around the Main tab's button groups (Select, File Op, "
                 "Clipboard, Both Panes, Quick Options, Global File Filter).",
@@ -1134,6 +1125,17 @@ class SettingsTabMixin:
         self.sticky_scroll_cb.setChecked(self._sticky_scroll_enabled)
         self.sticky_scroll_cb.toggled.connect(self._on_sticky_scroll_changed)
         sticky_enable_row.addWidget(self.sticky_scroll_cb)
+        # How many rows can be pinned with the current Max height, list
+        # height and font (updated as those change, see
+        # _update_sticky_room_label).
+        self.sticky_room_label = QLabel("")
+        self.sticky_room_label.setToolTip(
+            "How many folder rows can be pinned right now: Max height's share of the File "
+            "List View's height, in whole rows of its current font. Changes with the window "
+            "size, the File List View's font size and Max height."
+        )
+        sticky_enable_row.addSpacing(12)
+        sticky_enable_row.addWidget(self.sticky_room_label)
         sticky_enable_row.addStretch(1)
         sticky_outer.addLayout(sticky_enable_row)
 
@@ -2185,9 +2187,20 @@ class SettingsTabMixin:
             ("collapse_all", "Collapse (-)"),
         ])
         flv_buttons_block = self._l2_block("Button Colors", flv_buttons_group, "third")
+        # The folder history drop-down above each file list: its box and
+        # list colors, plus the text colors of its two kinds of entries.
         flv_dropdown_block = self._l2_block(
-            "Drop-down list colors",
-            self._dropdown_color_table("flv", "Each pane's folder history drop-down above its file list"),
+            "Folder history drop-down colors",
+            self._dropdown_color_table(
+                "flv", "Each pane's folder history drop-down above its file list",
+                extra_rows=[
+                    ("Live folder entries", lambda: self._history_live_color,
+                     lambda hexc: self._on_history_color_changed(False, hexc),
+                     "Text color of live-folder entries in the open list."),
+                    ("Snapshot file entries", lambda: self._history_snapshot_color,
+                     lambda hexc: self._on_history_color_changed(True, hexc),
+                     "Text color of folder-snapshot (.fss) entries in the open list."),
+                ]),
             "third")
 
         # ---- "Extra copies keep" (Level 3, last): the Clear button of the
@@ -2800,7 +2813,7 @@ class SettingsTabMixin:
         # The former "Colors (both panes)" container is gone: its tables
         # and the tuning rows are Level 2 blocks of their own.
         stats_dropdown_block = self._l2_block(
-            "Drop-down list colors",
+            "Metric drop-down colors",
             self._dropdown_color_table("sv", "Each pane's Statistics View Metric drop-down"),
             "third")
         for block in (graph_colors_block, color_tuning_block, info_colors_block, buttons_block,
@@ -3295,7 +3308,34 @@ class SettingsTabMixin:
         self._sticky_scroll_max_height = self.sticky_scroll_max_height_spin.value()
         self._sticky_separator_thickness = self.sticky_separator_thickness_spin.value()
         self._sync_sticky_scroll_states()
+        self._update_sticky_room_label()
         self._repaint_trees()
+
+    def _update_sticky_room_label(self):
+        """Sticky scroll's "Up to N rows pinned" note next to Enable: the
+        rows Max height has room for in each pane's File List View now."""
+        label = getattr(self, "sticky_room_label", None)
+        if label is None:
+            return
+        pct = self._sticky_scroll_max_height
+        counts = []
+        for pane in (self.left, self.right):
+            tree = getattr(pane, "tree", None)
+            # Shown on the Main tab (the right pane is hidden without Dual Pane).
+            page = self.tabs.widget(0) if hasattr(self, "tabs") else None
+            if tree is not None and (tree.isVisibleTo(page) if page is not None else tree.isVisible()):
+                counts.append(tree.sticky_room_rows(pct))
+        try:
+            rows = "pinned row" if max(counts, default=0) == 1 else "pinned rows"
+            if not counts:
+                label.setText("")
+            elif len(set(counts)) == 1:
+                label.setText(f"Room for up to {counts[0]} {rows}")
+            else:
+                label.setText(f"Room for up to {counts[0]} (left) / {counts[1]} (right) {rows}")
+            label.setEnabled(self._sticky_scroll_enabled)
+        except RuntimeError:
+            pass
 
     def _on_sticky_bg_color_changed(self, hex_color: str):
         self._sticky_bg_color = hex_color
@@ -3432,26 +3472,46 @@ class SettingsTabMixin:
             " border-radius: 3px; margin-top: 0; }"
         )
 
-    def _dropdown_color_table(self, group: str, what: str) -> QGroupBox:
+    def _dropdown_color_table(self, group: str, what: str, extra_rows: list | None = None) -> QGroupBox:
         """An "Item | Fg | Bg" table for one group of drop-down lists (see
         ThemeOpsMixin._apply_dropdown_colors): "Closed field" (the box as it
-        sits in the GUI) and "Hovered item" (the highlighted row in its
-        open list). `what` names the drop-down lists, for the tooltips.
-        Per theme; until picked, the swatches show the theme's own colors."""
-        def pair(part):
-            return lambda: tuple(reversed(self._dropdown_color_pair(group, part)))  # (bg, fg)
-
-        def setter(part):
-            return lambda is_bg, hexc: self._on_dropdown_color_changed(group, part, is_bg, hexc)
-
-        return self._main_button_color_table(
-            [("field", "Closed field"), ("hover", "Hovered item")],
-            custom={"field": (pair("field"), setter("field")), "hover": (pair("hover"), setter("hover"))},
-            tooltips={
-                "field": f"{what}: text and background of the box itself, as it sits in the GUI.",
-                "hover": f"{what}: the highlighted (hovered) entry in the open list.",
-            },
-        )
+        sits in the GUI), "Open list" (the list that drops down), "Hovered
+        item" (the highlighted row in it) and "Border" (one color: the
+        box's and the open list's edge, in the Fg column). `what` names the
+        drop-down lists, for the tooltips. `extra_rows`: more Fg-only rows,
+        (label, get, set, tooltip). Per theme; until picked, the swatches
+        show the theme's own colors."""
+        rows = [
+            ("field", "Closed field", f"{what}: text and background of the box itself, as it sits in the GUI."),
+            ("list", "Open list", f"{what}: text and background of the list that drops down."),
+            ("hover", "Hovered item", f"{what}: the highlighted (hovered) entry in the open list."),
+            ("border", "Border", f"{what}: the edge of the box and of its open list (one color)."),
+        ]
+        extra_rows = extra_rows or []
+        group_box = QGroupBox("")
+        outer = QVBoxLayout(group_box)
+        table = QTableWidget(len(rows) + len(extra_rows), 3)
+        self._style_table_widget(table, ["Item", "Fg", "Bg"])
+        for i, (part, label, tip) in enumerate(rows):
+            item = self._table_item(label)
+            item.setToolTip(tip)
+            table.setItem(i, 0, item)
+            get_fg = lambda p=part: self._dropdown_color_pair(group, p)[0]
+            set_fg = lambda hexc, p=part: self._on_dropdown_color_changed(group, p, False, hexc)
+            table.setCellWidget(i, 1, self._center_in_cell(self._make_color_swatch(get_fg, set_fg)))
+            if part != "border":
+                get_bg = lambda p=part: self._dropdown_color_pair(group, p)[1]
+                set_bg = lambda hexc, p=part: self._on_dropdown_color_changed(group, p, True, hexc)
+                table.setCellWidget(i, 2, self._center_in_cell(self._make_color_swatch(get_bg, set_bg)))
+        for k, (label, get, set_, tip) in enumerate(extra_rows):
+            i = len(rows) + k
+            item = self._table_item(label)
+            item.setToolTip(tip)
+            table.setItem(i, 0, item)
+            table.setCellWidget(i, 1, self._center_in_cell(self._make_color_swatch(get, set_)))
+        self._size_table_to_contents(table)
+        outer.addWidget(table)
+        return group_box
 
     def _build_date_format_group(self) -> QGroupBox:
         """Global Settings -> Date format: how every date is written (File

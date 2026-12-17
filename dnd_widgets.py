@@ -16,7 +16,7 @@ from PySide6.QtGui import (
 )
 from PySide6.QtCore import QItemSelection, QItemSelectionModel, QTimer
 from PySide6.QtWidgets import (
-    QComboBox, QLineEdit, QTreeWidget, QAbstractItemView, QStyle, QStyleOptionViewItem,
+    QComboBox, QLineEdit, QTreeWidget, QTreeWidgetItem, QAbstractItemView, QStyle, QStyleOptionViewItem,
 )
 
 # Sticky scroll modes (Settings tab -> File List View -> Sticky scroll):
@@ -601,6 +601,9 @@ class DirDropTreeWidget(QTreeWidget):
     directoryDropped = Signal(str)
     # (paths, target folder or "" for this pane's own root, move?, source tree)
     pathsDropped = Signal(list, str, bool, object)
+    #: The room for pinned (sticky) rows may have changed: the list was
+    #: resized or its font changed (see sticky_room_rows).
+    stickyRoomChanged = Signal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -683,7 +686,7 @@ class DirDropTreeWidget(QTreeWidget):
         self._dsel_timer.setInterval(40)
         self._dsel_timer.timeout.connect(self._drag_select_autoscroll)
         # Set by the owner to a zero-arg callable: Settings -> Mouse ->
-        # "Mouse drag tolerance" (px). None = 2.
+        # "Mouse drag tolerance" (px). None = 10.
         self.drag_tolerance_provider = None
         # normpath -> item, for Synchronize Views' row matching while
         # scrolling (see item_for_path). Built on demand, dropped whenever
@@ -811,9 +814,9 @@ class DirDropTreeWidget(QTreeWidget):
         """How many rows may be pinned at most right now: as many whole
         rows as fit in "Max height" (a share of the list's height)."""
         enabled, _mode, pct, _hex, _px = self._sticky_settings()
-        if not enabled or pct <= 0:
+        if not enabled:
             return 0
-        return max(0, int(self.viewport().height() * pct / 100.0) // self._sticky_row_height())
+        return self.sticky_room_rows(pct)
 
     @staticmethod
     def _shown_children(item) -> list:
@@ -832,12 +835,35 @@ class DirDropTreeWidget(QTreeWidget):
     def _sticky_rows(self) -> list:
         """The rows to pin right now, root-most first: [(item, y, height)],
         for the mode set (see _sticky_rows_outermost/_innermost)."""
-        if self._sticky_settings()[1] == STICKY_INNERMOST:
-            return self._sticky_rows_innermost()
-        return self._sticky_rows_outermost()
+        outer = self._sticky_rows_outermost()
+        if self._sticky_settings()[1] == STICKY_INNERMOST and self._sticky_needs_rolling(outer):
+            inner = self._sticky_rows_innermost()
+            # Never fewer folders than the outermost mode shows.
+            if len(inner) >= len(outer):
+                return inner
+        return outer
+
+    def _sticky_needs_rolling(self, outer: list) -> bool:
+        """Whether the folders you are scrolled into go deeper than there
+        is room for: the outermost stack is full (cap rows, none pushed
+        up) and the row under it lies inside more folders than that. Until
+        then the innermost ("rolling") mode shows exactly what the
+        outermost one does."""
+        cap = self._sticky_cap()
+        if cap <= 0 or len(outer) < cap:
+            return False
+        _folder, y, height = outer[-1]
+        bottom = y + height
+        if y < (cap - 1) * height:
+            return False  # the last one is being pushed up: its contents end here
+        under = self.itemFromIndex(QTreeWidget.indexAt(self, QPoint(1, bottom)))
+        if under is None:
+            return False
+        return len(self._ancestor_chain(under)) > cap
 
     def _sticky_rows_innermost(self) -> list:
-        """"Rolling" mode: only the innermost folders get pinned -- with
+        """"Rolling" mode (used only once the folders go deeper than the
+        room for pinned rows, see _sticky_rows): only the innermost folders get pinned -- with
         room for n rows and the list scrolled 10 levels deep, levels 6-10
         (the ones closest to where you are), in slots 0..n-1. Up to n levels
         deep it's the same as the outermost mode.
@@ -1149,7 +1175,12 @@ class DirDropTreeWidget(QTreeWidget):
             self._dsel = None
             self._dsel_timer.stop()
             if not state["active"]:
-                if state["ancestor"] is not None:
+                if state["on_arrow"]:
+                    # The expand arrow: opens/closes on release (so a drag
+                    # starting on it selects instead of expanding).
+                    item = state["anchor"]
+                    item.setExpanded(not item.isExpanded())
+                elif state["ancestor"] is not None:
                     # Clicking a guide line jumps to its owning folder.
                     self._reveal_ancestor(state["ancestor"])
                 else:
@@ -1332,29 +1363,33 @@ class DirDropTreeWidget(QTreeWidget):
     def _drag_tolerance(self) -> float:
         provider = self.drag_tolerance_provider
         try:
-            return float(provider()) if provider is not None else 2.0
+            return float(provider()) if provider is not None else 10.0
         except Exception:
-            return 2.0
+            return 10.0
 
     def _indent_area_item(self, pos):
-        """The row whose indentation area (left of its own expand-arrow
-        column -- where its ancestors' guide lines run) is under `pos`, or
-        None. Top-level rows have no such area. The cut-off is the same one
-        _line_at uses, so every clickable guide line is inside it."""
+        """(row, on_arrow) when `pos` is left of a row's icon and name --
+        its indentation area (where its ancestors' guide lines run) or its
+        own expand-arrow column, top-level rows included -- else (None,
+        False). `on_arrow`: in the arrow column of a row that can expand
+        (a click there toggles it on release, see mouseReleaseEvent). The
+        arrow column starts where _line_at's guide-line area ends, so
+        every clickable guide line is inside the area."""
         item = self.itemAt(pos)
         if item is None:
-            return None
+            return None, False
+        text_left = self.visualItemRect(item).left()
+        if pos.x() >= text_left:
+            return None, False
         depth = 0
         parent = item.parent()
         while parent is not None:
             depth += 1
             parent = parent.parent()
-        if depth == 0:
-            return None
         indent = self.indentation()
         arrow_left = depth * indent
         settings = self._line_settings()
-        if settings is not None and settings[0]:
+        if depth and settings is not None and settings[0]:
             style = settings[8] if len(settings) > 8 else LINE_STYLE_STRAIGHT
             if style != LINE_STYLE_STRAIGHT:
                 thickness = max(1, min(int(settings[1]), indent - 1))
@@ -1364,7 +1399,9 @@ class DirDropTreeWidget(QTreeWidget):
                         thickness = self._effective_thickness(
                             chain[-1], thickness, indent, settings[16], settings[17])
                 arrow_left += _line_shift(indent) + thickness
-        return item if pos.x() < arrow_left else None
+        expandable = (item.childCount() > 0
+                      or item.childIndicatorPolicy() == QTreeWidgetItem.ShowIndicator)
+        return item, bool(expandable and pos.x() >= min(arrow_left, text_left - indent))
 
     def _rows_between(self, a, b) -> list:
         """Every visible row from `a` to `b` (either order), inclusive."""
@@ -1524,9 +1561,10 @@ class DirDropTreeWidget(QTreeWidget):
                 super().mousePressEvent(event)
                 return
             pos = event.position().toPoint()
-            area_item = self._indent_area_item(pos)
+            area_item, on_arrow = self._indent_area_item(pos)
             if area_item is not None:
-                # A press in the indentation area: a drag from here selects
+                # A press left of a row's icon and name (its indentation
+                # area or its expand arrow): a drag from here selects
                 # rows (Ctrl adds to the selection) rather than starting a
                 # drag'n'drop; a click on a guide line still jumps to its
                 # folder, and a click elsewhere selects the row as before
@@ -1536,7 +1574,8 @@ class DirDropTreeWidget(QTreeWidget):
                 ancestor, _ = self._line_at(pos)
                 ctrl = bool(event.modifiers() & Qt.ControlModifier)
                 self._dsel = {
-                    "press": pos, "pos": pos, "anchor": area_item, "ancestor": ancestor,
+                    "press": pos, "pos": pos, "anchor": area_item,
+                    "ancestor": None if on_arrow else ancestor, "on_arrow": on_arrow,
                     "base": QItemSelection(self.selectionModel().selection()) if ctrl else None,
                     "modifiers": event.modifiers(), "active": False, "current": None,
                 }
@@ -1853,6 +1892,20 @@ class DirDropTreeWidget(QTreeWidget):
     def resizeEvent(self, event):
         super().resizeEvent(event)
         self._fit_name_column()
+        self.stickyRoomChanged.emit()
+
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        if event.type() == QEvent.FontChange:
+            self.stickyRoomChanged.emit()
+
+    def sticky_room_rows(self, pct: int) -> int:
+        """How many rows "Max height" `pct` (% of the list's height) has
+        room for at the list's current height and row height -- what
+        _sticky_cap allows while sticky scroll is on."""
+        if pct <= 0:
+            return 0
+        return max(0, int(self.viewport().height() * pct / 100.0) // self._sticky_row_height())
 
     def _on_section_resized(self, index, old_size, new_size):
         if index != 0:

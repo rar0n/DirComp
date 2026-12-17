@@ -83,3 +83,9 @@ Earlier entries have dates only. Dates before 2026-11-07 are approximate
              drop-down list colors, Mouse drag tolerance, FLV indentation-area
              drag-select, SV box / x range / y band selection with zoom and
              right-drag pan, date formats (locale / presets / custom).
+2026.12.17.2 FLV drag-select also from the expand-arrow column / left of
+             top-level names (arrow click acts on release), drag tolerance
+             default 10 px, sticky scroll rolling mode fixed (same as
+             outermost while all folders fit) + "Room for N pinned rows"
+             note, drop-down Open list / Border colors, folder history
+             entry colors moved into its drop-down table.

@@ -13,9 +13,9 @@ import json
 import os
 import sys
 
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QColor, QFont, QPalette
-from PySide6.QtWidgets import QApplication
+from PySide6.QtCore import QEvent, QObject, QRectF, Qt
+from PySide6.QtGui import QColor, QFont, QPainter, QPalette, QPen
+from PySide6.QtWidgets import QApplication, QWidget
 
 from constants import IS_DIR_ROLE, PATH_ROLE, TAG_COLORS
 from custom_widgets import (
@@ -127,19 +127,56 @@ _THEMES = tuple(_THEME_DEFAULTS.keys())
 
 
 # Drop-down list colors (Settings tab): one table per group of drop-down
-# lists, each with a "Closed field" and a "Hovered item" row (Fg/Bg). Per
-# theme; a part left at None keeps the theme's own colors.
+# lists -- "Closed field", "Open list" and "Hovered item" (Fg/Bg each) and
+# "Border" (one color, stored in the Fg slot of its pair). Per theme; a
+# part left at None keeps the theme's own colors.
 #   main     -- Main tab: Global File Filter, Comparison type and the
 #               other Quick Options / Comparison Options drop-downs
 #   settings -- every drop-down list on the Settings tab
 #   flv      -- each pane's folder history (File List View)
 #   sv       -- each pane's Statistics View Metric
 DROPDOWN_GROUPS = ("main", "settings", "flv", "sv")
-DROPDOWN_PARTS = ("field", "hover")
+DROPDOWN_PARTS = ("field", "list", "hover", "border")
 
 
 def _empty_dropdown_colors() -> dict:
     return {group: {part: None for part in DROPDOWN_PARTS} for group in DROPDOWN_GROUPS}
+
+
+class _ComboBorderOverlay(QWidget):
+    """Draws a drop-down list's chosen border color (Settings: "Border")
+    over the frame the style draws: a 1 px outline on a child widget that
+    covers the box (or its open list's popup) and lets every mouse event
+    through. Qt's
+    Fusion style takes its frame color from the theme with no palette
+    role for it, and a style-sheet border would change how the whole box
+    is drawn -- this leaves the style's own drawing alone."""
+
+    def __init__(self, combo: QWidget, rounded: bool = True):
+        super().__init__(combo)
+        self.rounded = rounded  # the box: rounded; its open list: square
+        self.setAttribute(Qt.WA_TransparentForMouseEvents)
+        self.setAttribute(Qt.WA_NoSystemBackground)
+        self.setFocusPolicy(Qt.NoFocus)
+        self.color = QColor()
+        combo.installEventFilter(self)
+        self.setGeometry(combo.rect())
+
+    def eventFilter(self, obj, event):
+        if obj is self.parent() and event.type() in (QEvent.Resize, QEvent.Show, QEvent.LayoutRequest):
+            self.setGeometry(obj.rect())
+            self.raise_()
+        return False
+
+    def paintEvent(self, _event):
+        if not self.color.isValid():
+            return
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.Antialiasing)
+        painter.setPen(QPen(self.color, 1))
+        painter.setBrush(Qt.NoBrush)
+        radius = 2 if self.rounded else 0
+        painter.drawRoundedRect(QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5), radius, radius)
 
 
 class ThemeOpsMixin:
@@ -387,6 +424,12 @@ class ThemeOpsMixin:
         if chosen:
             return chosen[0], chosen[1]
         pal = QApplication.palette()
+        if part == "list":
+            return pal.color(QPalette.Text).name(), pal.color(QPalette.Base).name()
+        if part == "border":
+            # Roughly the frame Fusion draws (a darker shade of the window).
+            outline = pal.color(QPalette.Window).darker(140).name()
+            return outline, outline
         if part == "hover":
             return pal.color(QPalette.HighlightedText).name(), pal.color(QPalette.Highlight).name()
         if group == "flv":  # editable: drawn as a text field
@@ -396,18 +439,25 @@ class ThemeOpsMixin:
     def _on_dropdown_color_changed(self, group: str, part: str, is_bg: bool, hex_color: str):
         fg, bg = self._dropdown_color_pair(group, part)
         fg, bg = (fg, hex_color) if is_bg else (hex_color, bg)
+        if part == "border":
+            fg = bg = hex_color  # one color
         self._dropdown_colors[group][part] = [fg, bg]
         self._apply_dropdown_colors()
 
     def _apply_dropdown_colors(self):
         """Gives every drop-down list its group's colors: the closed field
-        (text and background) and the hovered item in its open list.
-        Through each combo's palette, setting only the chosen roles (and
-        only for the enabled states, so a disabled one still looks
-        disabled) -- everything else keeps following the theme."""
+        (text and background), the open list (text and background), the
+        hovered item in that list, and the border (closed box and open
+        list). Through each combo's palette, setting only the chosen roles
+        (and only for the enabled states, so a disabled one still looks
+        disabled) -- everything else keeps following the theme. The border
+        is drawn by a _ComboBorderOverlay on the box and one on the open
+        list's popup (no style sheets: one there would override the
+        palette colors)."""
         for group in DROPDOWN_GROUPS:
             parts = self._dropdown_colors.get(group, {})
             field, hover = parts.get("field"), parts.get("hover")
+            open_list, border = parts.get("list"), parts.get("border")
             for combo in self._dropdown_combos(group):
                 try:
                     pal = QPalette()
@@ -423,8 +473,33 @@ class ThemeOpsMixin:
                             for target in (pal, view_pal):
                                 target.setColor(state, QPalette.HighlightedText, QColor(hover[0]))
                                 target.setColor(state, QPalette.Highlight, QColor(hover[1]))
+                        if open_list:
+                            for role in (QPalette.Text, QPalette.WindowText):
+                                view_pal.setColor(state, role, QColor(open_list[0]))
+                            for role in (QPalette.Base, QPalette.Window):
+                                view_pal.setColor(state, role, QColor(open_list[1]))
                     combo.setPalette(pal)
-                    combo.view().setPalette(view_pal)
+                    view = combo.view()
+                    view.setPalette(view_pal)
+                    container = view.parentWidget()
+                    if container is not None:
+                        # The open list's popup (its container): same colors.
+                        container.setPalette(view_pal)
+                    # The border: on the box and on the open list's popup.
+                    for host in (combo, container):
+                        if host is None:
+                            continue
+                        overlay = getattr(host, "_dircomp_border_overlay", None)
+                        if border:
+                            if overlay is None:
+                                overlay = _ComboBorderOverlay(host, rounded=host is combo)
+                                host._dircomp_border_overlay = overlay
+                            overlay.color = QColor(border[0])
+                            overlay.show()
+                            overlay.raise_()
+                            overlay.update()
+                        elif overlay is not None:
+                            overlay.hide()
                     line_edit = combo.lineEdit()
                     if line_edit is not None:
                         line_edit.setPalette(pal)
@@ -1038,9 +1113,9 @@ class ThemeOpsMixin:
         self._apply_group_borders()
 
     def _on_history_color_changed(self, snapshot: bool, hex_color: str):
-        """Settings tab -> Misc Colors -> "History: live folder" /
-        "History: snapshot file": text color of that kind of entry in the
-        folder-history drop-downs."""
+        """Settings tab -> File List View -> Folder history drop-down colors
+        -> "Live folder entries" / "Snapshot file entries": text color of
+        that kind of entry in the folder-history drop-downs."""
         if snapshot:
             self._history_snapshot_color = hex_color
         else:

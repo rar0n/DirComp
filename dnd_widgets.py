@@ -1131,15 +1131,20 @@ class DirDropTreeWidget(QTreeWidget):
         in_branch_area = pos.x() < self.visualItemRect(item).left()
         if on_real_row and not in_branch_area:
             return False  # let Qt press the real row
+        self._sticky_select(item, event.modifiers())
+        self._sticky_swallow_release = True
+        return True
+
+    def _sticky_select(self, item, modifiers):
+        """Selects a pinned folder's row (Ctrl toggles it)."""
+        index = self.indexFromItem(item, 0)
         selection = self.selectionModel()
-        if event.modifiers() & Qt.ControlModifier:
+        if modifiers & Qt.ControlModifier:
             flags = QItemSelectionModel.Toggle | QItemSelectionModel.Rows
         else:
             flags = QItemSelectionModel.ClearAndSelect | QItemSelectionModel.Rows
         selection.select(index, flags)
         selection.setCurrentIndex(index, QItemSelectionModel.NoUpdate)
-        self._sticky_swallow_release = True
-        return True
 
     def mouseReleaseEvent(self, event):
         state = self._dsel
@@ -1147,7 +1152,13 @@ class DirDropTreeWidget(QTreeWidget):
             self._dsel = None
             self._dsel_timer.stop()
             if not state["active"]:
-                if state["on_arrow"]:
+                if state.get("sticky"):
+                    # A click on a pinned row's indentation area: scroll
+                    # back to that folder and select it.
+                    item = state["anchor"]
+                    self.scrollTo(self.indexFromItem(item, 0), QAbstractItemView.PositionAtTop)
+                    self._sticky_select(item, state["modifiers"])
+                elif state["on_arrow"]:
                     # The expand arrow: opens/closes on release (so a drag
                     # starting on it selects instead of expanding).
                     item = state["anchor"]
@@ -1446,7 +1457,9 @@ class DirDropTreeWidget(QTreeWidget):
             self._dsel_timer.stop()
             return
         y = state["pos"].y()
-        top = self._sticky_painted_h or 0
+        # A drag started on a pinned row scrolls up only once the pointer
+        # leaves the top of the list (not while it's still in the pinned rows).
+        top = 0 if state.get("sticky") else (self._sticky_painted_h or 0)
         bottom = self.viewport().height()
         if y < top:
             dy = -(1 + (top - y) // 8)
@@ -1526,6 +1539,22 @@ class DirDropTreeWidget(QTreeWidget):
             event.accept()
             return
         if event.button() == Qt.LeftButton:
+            pos = event.position().toPoint()
+            if hit is not None and pos.x() < self.visualItemRect(hit[0]).left():
+                # A press in a pinned row's indentation/arrow area: a drag
+                # from here selects rows, like anywhere left of a row's
+                # name; only a click (released within the drag tolerance)
+                # scrolls back to the folder and selects it -- on release
+                # (see mouseReleaseEvent).
+                ctrl = bool(event.modifiers() & Qt.ControlModifier)
+                self._dsel = {
+                    "press": pos, "pos": pos, "anchor": hit[0], "ancestor": None,
+                    "on_arrow": False, "sticky": True,
+                    "base": QItemSelection(self.selectionModel().selection()) if ctrl else None,
+                    "modifiers": event.modifiers(), "active": False, "current": None,
+                }
+                event.accept()
+                return
             if hit is not None:
                 if self._sticky_press(event, hit[0]):
                     event.accept()

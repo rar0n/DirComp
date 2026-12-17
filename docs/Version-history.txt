@@ -78,23 +78,6 @@ Earlier entries have dates only. Dates before 2026-11-07 are approximate
 2026.12.16.10 Byte-based transfer progress, speed + time left, Cancel confirm,
              Sync in-place overwrite, File Operations menu, FLV sticky scroll,
              collapsed-folder indent markers.
-2026.12.17.1 Collapsed markers sized from the font (1-wavelength sine, wider
-             capacitor), Settings buttons re-arranged + Misc Buttons rows,
-             drop-down list colors, Mouse drag tolerance, FLV indentation-area
-             drag-select, SV box / x range / y band selection with zoom and
-             right-drag pan, date formats (locale / presets / custom).
-2026.12.17.2 FLV drag-select also from the expand-arrow column / left of
-             top-level names (arrow click acts on release), drag tolerance
-             default 10 px, sticky scroll rolling mode fixed (same as
-             outermost while all folders fit) + "Room for N pinned rows"
-             note, drop-down Open list / Border colors, folder history
-             entry colors moved into its drop-down table.
-2026.12.17.3 Sticky scroll rolling mode really rolls (outer folders roll away
-             once the folders go deeper than the room); Newer/Older compare
-             whole seconds as numbers instead of formatted dates.
-2026.12.17.4 Drag-select can start on a pinned (sticky) row's indentation
-             area; a click there still scrolls back to the folder.
-2026.12.17.5 Sticky scroll colors lined up above Separator thickness;
-             Indentation Line "Highlight" block: hover color moved in,
-             hovered line can get thicker, "Selected folders indentation
-             line thickness", tick marks always follow the thicker line.
+2026.12.17.5 FLV drag-select, date formats, Statistics View selection reworked,
+             sticky scroll fixed for innermost folders roll, indentation
+             lines and some GUI tweaks.

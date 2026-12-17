@@ -1186,9 +1186,36 @@ class SettingsTabMixin:
         self._aligned_option_rows.append(
             (self.sticky_scroll_max_height_label, self.sticky_scroll_max_height_spin))
 
-        # Separator line under the pinned rows: thickness on a row of its
-        # own (label/spin box/slider lined up with the other Settings-tab
-        # spin box rows via _aligned_option_rows), then the color.
+        # Background color and Separator color: one grid, so the two
+        # swatches sit in one column, one above the other.
+        sticky_colors_grid = QGridLayout()
+        sticky_colors_grid.setHorizontalSpacing(6)
+        sticky_colors_grid.setColumnStretch(2, 1)
+        self.sticky_bg_label = QLabel("Background color:")
+        self.sticky_bg_swatch = self._make_color_swatch(
+            lambda: self._sticky_bg_color or self._effective_flv_bg(),
+            self._on_sticky_bg_color_changed,
+        )
+        self.sticky_bg_swatch.setToolTip(
+            "Background of the pinned rows wherever a row has no color of its own -- "
+            "mostly the indentation area at the left. Until you pick one, the list's "
+            "own background (File List View Colors).")
+        sticky_colors_grid.addWidget(self.sticky_bg_label, 0, 0, Qt.AlignVCenter)
+        sticky_colors_grid.addWidget(self.sticky_bg_swatch, 0, 1, Qt.AlignVCenter)
+        self.sticky_separator_label = QLabel("Separator color:")
+        self.sticky_separator_swatch = self._make_color_swatch(
+            lambda: self._sticky_separator_color, self._on_sticky_separator_color_changed,
+        )
+        self.sticky_separator_swatch.setToolTip(
+            "Color of the line between the pinned rows and the rest of the list.")
+        sticky_colors_grid.addWidget(self.sticky_separator_label, 1, 0, Qt.AlignVCenter)
+        sticky_colors_grid.addWidget(self.sticky_separator_swatch, 1, 1, Qt.AlignVCenter)
+        sticky_outer.addLayout(sticky_colors_grid)
+
+        # Separator line under the pinned rows: its thickness on a row of
+        # its own (label/spin box/slider lined up with the other
+        # Settings-tab spin box rows via _aligned_option_rows), below the
+        # colors.
         sticky_thick_row = QHBoxLayout()
         self.sticky_separator_thickness_label = QLabel("Separator thickness:")
         self.sticky_separator_thickness_spin = SliderSpinBox()
@@ -1210,32 +1237,6 @@ class SettingsTabMixin:
         self._aligned_option_rows.append(
             (self.sticky_separator_thickness_label, self.sticky_separator_thickness_spin))
 
-        sticky_bg_row = QHBoxLayout()
-        self.sticky_bg_label = QLabel("Background color:")
-        sticky_bg_row.addWidget(self.sticky_bg_label)
-        self.sticky_bg_swatch = self._make_color_swatch(
-            lambda: self._sticky_bg_color or self._effective_flv_bg(),
-            self._on_sticky_bg_color_changed,
-        )
-        self.sticky_bg_swatch.setToolTip(
-            "Background of the pinned rows wherever a row has no color of its own -- "
-            "mostly the indentation area at the left. Until you pick one, the list's "
-            "own background (File List View Colors).")
-        sticky_bg_row.addWidget(self.sticky_bg_swatch)
-        sticky_bg_row.addStretch(1)
-        sticky_outer.addLayout(sticky_bg_row)
-
-        sticky_color_row = QHBoxLayout()
-        self.sticky_separator_label = QLabel("Separator color:")
-        sticky_color_row.addWidget(self.sticky_separator_label)
-        self.sticky_separator_swatch = self._make_color_swatch(
-            lambda: self._sticky_separator_color, self._on_sticky_separator_color_changed,
-        )
-        self.sticky_separator_swatch.setToolTip(
-            "Color of the line between the pinned rows and the rest of the list.")
-        sticky_color_row.addWidget(self.sticky_separator_swatch)
-        sticky_color_row.addStretch(1)
-        sticky_outer.addLayout(sticky_color_row)
         self._sync_sticky_scroll_states()
         flv_flow.addWidget(self._l2_block("Sticky scroll", sticky_group, "two_thirds"))
 
@@ -1624,12 +1625,7 @@ class SettingsTabMixin:
         indent_colors_outer.addLayout(indent_steps_row)
         self._aligned_option_rows.append((self.indent_line_steps_label, self.indent_line_steps_spin))
 
-        # Color 1 / Color 2 / Swap / Reverse (row 0) and Hover color
-        # (row 1) below, in one QGridLayout so column 0 (label) and
-        # column 1 (swatch) come out the same width in both rows --
-        # that's what lines "Color 1"/"Hover color" up at the same
-        # indentation and puts one swatch directly above the other,
-        # without hand-measuring either.
+        # Color 1 / Color 2 / Swap / Reverse in one QGridLayout row.
         indent_colors_grid = QGridLayout()
         indent_colors_grid.setHorizontalSpacing(6)
         indent_colors_grid.setColumnStretch(6, 1)
@@ -1679,23 +1675,7 @@ class SettingsTabMixin:
         indent_colors_grid.addWidget(self.indent_line_reverse_cb, 0, 5, Qt.AlignVCenter)
         self._sync_indent_steps_dependents()
 
-        # Hover color (renamed from "Hover Highlight Color") -- row 1,
-        # column 0/1 shared with Color 1 above.
-        indent_colors_grid.addWidget(QLabel("Hover color:"), 1, 0, Qt.AlignVCenter)
-        self.indent_hover_color_swatch = self._make_color_swatch(
-            lambda: self._indent_hover_color, self._on_indent_hover_color_changed,
-        )
-        indent_colors_grid.addWidget(self.indent_hover_color_swatch, 1, 1, Qt.AlignVCenter)
-
-        self.indent_hover_opacity_spin = SliderSpinBox()
-        self.indent_hover_opacity_spin.setRange(10, 90)
-        self.indent_hover_opacity_spin.setSuffix("%")
-        self.indent_hover_opacity_spin.setValue(self._indent_hover_opacity)
-        self.indent_hover_opacity_spin.valueChanged.connect(self._on_indent_hover_opacity_changed)
-        indent_colors_grid.addWidget(spin_slider_inline(
-            QLabel("Opacity:"), self.indent_hover_opacity_spin,
-            SpinSlider(self.indent_hover_opacity_spin),
-        ), 1, 2, 1, 4, Qt.AlignVCenter)
+        # (Hover color / Opacity moved to Indentation Line -> Highlight.)
 
         indent_colors_outer.addLayout(indent_colors_grid)
 
@@ -1979,15 +1959,50 @@ class SettingsTabMixin:
         self.indent_marker_block = self._settings_subsubsection("Collapsed markers", marker_group)
         indent_line_outer.addWidget(self.indent_marker_block)
 
-        # ---- Selected folders indentation line highlight (Level 3): the
-        # lines of folders that are selected (and expanded) get thicker.
-        # Everything but its own Enable is greyed while that is off. ----
+        # ---- Highlight (Level 3): the hovered indentation line's color
+        # (and, optionally, extra thickness) and thicker lines for the
+        # selected folders. "Line thickness increase" (the amount) is used
+        # by both, and greyed while neither is on. Tick marks and collapsed
+        # markers on a thicker line always follow its width. ----
         indent_sel_group = QGroupBox("")
         indent_sel_outer = QVBoxLayout(indent_sel_group)
-        self.indent_sel_enabled_cb = QCheckBox("Enable")
+
+        hover_row = QHBoxLayout()
+        hover_row.addWidget(QLabel("Hover color:"))
+        self.indent_hover_color_swatch = self._make_color_swatch(
+            lambda: self._indent_hover_color, self._on_indent_hover_color_changed,
+        )
+        self.indent_hover_color_swatch.setToolTip(
+            "Color blended into the indentation line under the mouse (and every row of it).")
+        hover_row.addWidget(self.indent_hover_color_swatch)
+        hover_row.addSpacing(12)
+        self.indent_hover_opacity_spin = SliderSpinBox()
+        self.indent_hover_opacity_spin.setRange(10, 90)
+        self.indent_hover_opacity_spin.setSuffix("%")
+        self.indent_hover_opacity_spin.setValue(self._indent_hover_opacity)
+        self.indent_hover_opacity_spin.setToolTip("How strongly the hover color is blended in.")
+        self.indent_hover_opacity_spin.valueChanged.connect(self._on_indent_hover_opacity_changed)
+        hover_row.addWidget(spin_slider_inline(
+            QLabel("Opacity:"), self.indent_hover_opacity_spin,
+            SpinSlider(self.indent_hover_opacity_spin),
+        ), 0, Qt.AlignVCenter)
+        hover_row.addStretch(1)
+        indent_sel_outer.addLayout(hover_row)
+
+        self.indent_hover_thick_cb = QCheckBox("Line thickness increase")
+        self.indent_hover_thick_cb.setToolTip(
+            "Make the hovered indentation line thicker too, by \"Line thickness increase\" below."
+        )
+        self.indent_hover_thick_cb.setChecked(self._indent_hover_thick)
+        self.indent_hover_thick_cb.toggled.connect(
+            lambda checked: self._on_indent_sel_option_changed("_indent_hover_thick", bool(checked))
+        )
+        indent_sel_outer.addWidget(self.indent_hover_thick_cb)
+
+        self.indent_sel_enabled_cb = QCheckBox("Selected folders indentation line thickness")
         self.indent_sel_enabled_cb.setToolTip(
-            "Make the indentation line of every selected, expanded folder "
-            "thicker, so its contents stand out."
+            "Make the indentation line of every selected, expanded folder thicker, by "
+            "\"Line thickness increase\" below, so its contents stand out."
         )
         self.indent_sel_enabled_cb.setChecked(self._indent_sel_enabled)
         self.indent_sel_enabled_cb.toggled.connect(
@@ -2002,9 +2017,10 @@ class SettingsTabMixin:
         self.indent_sel_increase_spin.setValue(self._indent_sel_increase)
         self.indent_sel_increase_spin.setStyleSheet(_DISABLED_SPINBOX_STYLE)
         self.indent_sel_increase_spin.setToolTip(
-            "How many pixels thicker the line gets. At most the indentation "
-            "minus the normal line thickness, so it never reaches the next "
-            "indentation level."
+            "How many pixels thicker the hovered line and the selected folders' lines get "
+            "(whichever of the two options above is on). Tick marks and collapsed markers "
+            "on the line follow. At most the indentation minus the normal line thickness, "
+            "so it never reaches the next indentation level."
         )
         self.indent_sel_increase_spin.valueChanged.connect(
             lambda value: self._on_indent_sel_option_changed("_indent_sel_increase", int(value))
@@ -2013,18 +2029,8 @@ class SettingsTabMixin:
             self.indent_sel_increase_label, self.indent_sel_increase_spin,
             SpinSlider(self.indent_sel_increase_spin),
         ))
-        self.indent_sel_ticks_cb = QCheckBox("Include tickmarks")
-        self.indent_sel_ticks_cb.setToolTip(
-            "Tick marks on the highlighted lines get thicker too."
-        )
-        self.indent_sel_ticks_cb.setChecked(self._indent_sel_ticks)
-        self.indent_sel_ticks_cb.toggled.connect(
-            lambda checked: self._on_indent_sel_option_changed("_indent_sel_ticks", bool(checked))
-        )
-        indent_sel_outer.addWidget(self.indent_sel_ticks_cb)
         self._sync_indent_sel_enabled_states()
-        self.indent_sel_block = self._settings_subsubsection(
-            "Selected folders indentation line highlight", indent_sel_group)
+        self.indent_sel_block = self._settings_subsubsection("Highlight", indent_sel_group)
         indent_line_outer.addWidget(self.indent_sel_block)
 
         # Everything below Enable, greyed out together while it's off.

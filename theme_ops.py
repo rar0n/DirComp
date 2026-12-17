@@ -44,12 +44,15 @@ _INDENT_TICK_STATE = (
     ("_indent_tick_folders", "indent_tick_folders", False),
     ("_indent_tick_folders_left", "indent_tick_folders_left", True),
     ("_indent_tick_folder_length", "indent_tick_folder_length", 6),
-    # Selected folders indentation line highlight (Indentation Line ->
-    # that L3 group); these three must stay last: the tree's provider
-    # reads them as values 16-18 (see DirDropTreeWidget._line_settings).
+    # Indentation Line -> Highlight: "Selected folders indentation line
+    # thickness", the "Line thickness increase" amount, and the hovered
+    # line's own "Line thickness increase" option. These three must stay
+    # last: the tree's provider reads them as values 16-18 (see
+    # DirDropTreeWidget._line_settings). (Value 18 was "Include
+    # tickmarks", now always on.)
     ("_indent_sel_enabled", "indent_sel_enabled", False),
     ("_indent_sel_increase", "indent_sel_increase", 2),
-    ("_indent_sel_ticks", "indent_sel_ticks", False),
+    ("_indent_hover_thick", "indent_hover_thick", False),
 )
 
 # Their Settings-tab controls (attribute names, see _build_settings_tab).
@@ -62,7 +65,7 @@ _INDENT_TICK_CHECKBOXES = (
 )
 _INDENT_SEL_CHECKBOXES = (
     ("indent_sel_enabled_cb", "_indent_sel_enabled"),
-    ("indent_sel_ticks_cb", "_indent_sel_ticks"),
+    ("indent_hover_thick_cb", "_indent_hover_thick"),
 )
 _INDENT_TICK_SPINS = (
     ("indent_tick_length_spin", "_indent_tick_length"),
@@ -732,19 +735,20 @@ class ThemeOpsMixin:
         self._refresh_indent_line_display()
 
     def _on_indent_sel_option_changed(self, attr, value):
-        """A "Selected folders indentation line highlight" option changed."""
+        """An Indentation Line -> Highlight thickness option changed."""
         setattr(self, attr, value)
         self._sync_indent_sel_enabled_states()
         self._refresh_indent_line_display()
 
     def _sync_indent_sel_enabled_states(self):
-        """Everything in the highlight group but its Enable checkbox is
-        available only while Enable is on. Set explicitly on each control
-        (like the tick controls), so the group keeps its own state when
-        the whole Indentation Line is re-enabled."""
-        on = bool(getattr(self, "_indent_sel_enabled", False))
-        for name in ("indent_sel_increase_label", "indent_sel_increase_spin",
-                     "indent_sel_ticks_cb"):
+        """Highlight's "Line thickness increase" amount is available only
+        while something uses it: the hovered line's "Line thickness
+        increase" or "Selected folders indentation line thickness". Set
+        explicitly on each control (like the tick controls), so the group
+        keeps its own state when the whole Indentation Line is re-enabled."""
+        on = bool(getattr(self, "_indent_sel_enabled", False)) or bool(
+            getattr(self, "_indent_hover_thick", False))
+        for name in ("indent_sel_increase_label", "indent_sel_increase_spin"):
             widget = getattr(self, name, None)
             if widget is not None:
                 widget.setEnabled(on)

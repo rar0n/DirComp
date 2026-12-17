@@ -1219,18 +1219,23 @@ class DirDropTreeWidget(QTreeWidget):
         else:
             ticks = (False, True, False, 0, False, True, 0)
         if len(values) >= 19:
+            # (selected folders thicker, the increase, hovered line thicker)
             sel = (bool(values[16]), int(values[17]), bool(values[18]))
         else:
             sel = (False, 0, False)
         return values[:8] + (style,) + ticks + sel
 
-    @staticmethod
-    def _effective_thickness(owner, thickness, indent, sel_enabled, sel_increase):
+    def _effective_thickness(self, owner, thickness, indent, sel_enabled, sel_increase,
+                             hover_thick=False):
         """Width of the guide line owned by `owner`: `thickness`, plus
-        the selected-folder highlight increase when that is on and the
-        owning folder is selected (it is expanded if its line is drawn).
-        Capped so the line never reaches the next indentation level."""
-        if sel_enabled and sel_increase > 0 and owner.isSelected():
+        Highlight's "Line thickness increase" when the owning folder is
+        selected (it is expanded if its line is drawn) with "Selected
+        folders indentation line thickness" on, or when it is the hovered
+        line with the hover "Line thickness increase" on. Capped so the
+        line never reaches the next indentation level. Tick marks and
+        collapsed markers on the line follow this width."""
+        if sel_increase > 0 and ((sel_enabled and owner.isSelected())
+                                 or (hover_thick and owner is self._hover_ancestor)):
             return max(thickness, min(thickness + int(sel_increase), indent - 1))
         return thickness
 
@@ -1306,7 +1311,7 @@ class DirDropTreeWidget(QTreeWidget):
         # drawBranches), so that's where the cut-off moves to.
         if shifted and settings is not None:
             thickness = self._effective_thickness(
-                chain[-1], thickness, indent, settings[16], settings[17])
+                chain[-1], thickness, indent, settings[16], settings[17], settings[18])
         arrow_left = depth * indent + (half + thickness if shifted else 0)
         if x >= arrow_left:
             return None, None
@@ -1380,7 +1385,7 @@ class DirDropTreeWidget(QTreeWidget):
                     chain = self._ancestor_chain(item)
                     if chain:
                         thickness = self._effective_thickness(
-                            chain[-1], thickness, indent, settings[16], settings[17])
+                            chain[-1], thickness, indent, settings[16], settings[17], settings[18])
                 arrow_left += _line_shift(indent) + thickness
         expandable = (item.childCount() > 0
                       or item.childIndicatorPolicy() == QTreeWidgetItem.ShowIndicator)
@@ -1722,7 +1727,7 @@ class DirDropTreeWidget(QTreeWidget):
          hover_color, hover_opacity, style, tick_enabled, tick_files,
          tick_files_left, tick_file_length, tick_folders,
          tick_folders_left, tick_folder_length,
-         sel_enabled, sel_increase, sel_ticks) = settings
+         sel_enabled, sel_increase, hover_thick) = settings
         chain, first_child, next_depth = self._row_line_context(item, index)
         depth = len(chain)
         indent = self.indentation()
@@ -1736,7 +1741,8 @@ class DirDropTreeWidget(QTreeWidget):
         # Per-level line widths: a line whose owning folder is selected
         # (and expanded, as it has visible rows below it) is thicker by
         # the highlight increase, never past the next indentation level.
-        widths = [self._effective_thickness(owner, thickness, indent, sel_enabled, sel_increase)
+        widths = [self._effective_thickness(owner, thickness, indent, sel_enabled, sel_increase,
+                                            hover_thick)
                   for owner in chain]
         # Collapsed marker on the line next to this row's folder (its
         # parent's line, level depth - 1), if any -- see _collapsed_marker_for.
@@ -1846,7 +1852,7 @@ class DirDropTreeWidget(QTreeWidget):
                     for tick in _tick_rects(
                         path, outer_path, depth >= 2, x0, indent, widths[-1], length,
                         left_side, y1, y2,
-                        bar=widths[-1] if sel_ticks else thickness,
+                        bar=widths[-1],
                     ):
                         painter.fillRect(tick, parent_color)
             painter.restore()

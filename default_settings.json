@@ -433,7 +433,7 @@
         "indent_tick_folder_length": 6,
         "indent_sel_enabled": false,
         "indent_sel_increase": 2,
-        "indent_sel_ticks": false,
+        "indent_hover_thick": false,
         "widgets": {
           "force_single_date_column": true,
           "mirror_statistics_buttons": false,
@@ -827,7 +827,7 @@
         "indent_tick_folder_length": 6,
         "indent_sel_enabled": false,
         "indent_sel_increase": 2,
-        "indent_sel_ticks": false,
+        "indent_hover_thick": false,
         "widgets": {
           "force_single_date_column": true,
           "mirror_statistics_buttons": false,
@@ -1237,7 +1237,7 @@
         "indent_tick_folder_length": 6,
         "indent_sel_enabled": true,
         "indent_sel_increase": 1,
-        "indent_sel_ticks": true,
+        "indent_hover_thick": false,
         "widgets": {
           "force_single_date_column": false,
           "mirror_statistics_buttons": false,

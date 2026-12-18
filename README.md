@@ -15,17 +15,17 @@ Back up your files! (And also your folders!)
 
 ### Compare Folders (Gloaming Grey theme)
 
-<img width="1828" height="1293" alt="image" src="https://github.com/user-attachments/assets/d47b5a62-483e-4ae7-bd53-04a26f5875be" />
+<img width="1647" height="1218" alt="image" src="https://github.com/user-attachments/assets/61464b27-2119-41be-a870-82b56b625dff" />
 
 
 ### Duplicate Finder (My Dark based colorful theme)
 
-<img width="1828" height="1293" alt="image" src="https://github.com/user-attachments/assets/fb4814fe-f881-404a-95ca-0e3ee17c0256" />
+<img width="1647" height="1218" alt="image" src="https://github.com/user-attachments/assets/1d67ba82-be83-4420-8fbc-dd03b3df3878" />
 
 
 ### Settings (Light theme)
 
-<img width="1828" height="1293" alt="image" src="https://github.com/user-attachments/assets/7267a451-9357-4d7c-9f72-6e2753684f30" />
+<img width="1647" height="1218" alt="image" src="https://github.com/user-attachments/assets/70ba3178-faa3-4bff-84e9-a41ebd309d85" />
 
 
 
@@ -101,7 +101,7 @@ Back up your files! (And also your folders!)
 - Indentation lines
   - Optional indentation line breaks for collapsed folders or sticky scroll pinned folders
 - Dynamically re-organized Settings tab groups
-  - Should work on a pretty small-ish screen on say 1368x768 ish
+  - Should work on a pretty small-ish screen on say 1366x768 ish (Well.. kinda)
 
 ### Road map / planned wish list / Maybe
 

@@ -650,7 +650,8 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         living inside a tab now instead of being the entire window."""
         central = QWidget()
         main_layout = QVBoxLayout(central)
-        main_layout.setContentsMargins(10, 10, 10, 10)
+        # 6 px above and below (was 10) -- 8 px off the minimum height.
+        main_layout.setContentsMargins(10, 6, 10, 6)
         self._main_layout = main_layout
 
         # The two panes sit in a plain row with equal stretch factors, so

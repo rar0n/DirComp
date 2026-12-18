@@ -69,8 +69,11 @@ class PaneBuilderMixin:
     def _build_directory_widgets(self, pane: DirectoryPane) -> QWidget:
         container = QWidget()
         layout = QVBoxLayout(container)
-        margins = layout.contentsMargins()
-        layout.setContentsMargins(_PANE_SIDE_MARGIN, margins.top(), _PANE_SIDE_MARGIN, margins.bottom())
+        # No top/bottom margin (2026-12-18): the Main tab's own row spacing
+        # already separates the panes from the title row above and the
+        # button groups below; Qt's default 11 px each way was just empty
+        # height (22 px off the Main tab's minimum height).
+        layout.setContentsMargins(_PANE_SIDE_MARGIN, 0, _PANE_SIDE_MARGIN, 0)
 
         # File List view (entry field, toolbar, tree, count row) and
         # Statistics view (title row + _build_statistics_panel) each get

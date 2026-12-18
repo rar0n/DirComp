@@ -51,7 +51,7 @@ from dnd_widgets import DirDropLineEdit, DirDropTreeWidget
 from statistics_widget import TimelineWidget, DEFAULT_BIN_COUNT, DEFAULT_LABEL_FONT_PT, TICK_LABEL_ANGLE_DEG
 from listing_ops import COL_MODIFIED, COL_CHANGED, COL_ACCESSED
 from custom_widgets import (
-    SELECTION_HIGHLIGHT_COLOR, EqualSplitLayout, CenterSplitLayout, _INVERT_BUTTON_COLORS, _SELECT_KEY_TO_TAG_COLOR_KEYS,
+    SELECTION_HIGHLIGHT_COLOR, EqualSplitLayout, CenterSplitLayout, StatusLineLayout, _INVERT_BUTTON_COLORS, _SELECT_KEY_TO_TAG_COLOR_KEYS,
     _DEFAULT_SELECT_COLORS, _SCROLLBAR_COLORS,
     _DEFAULT_MAIN_BUTTON_COLORS, _MAIN_BUTTON_ICON_KINDS,
     _STATS_BUTTON_KEYS, _THEME_DEFAULT_MAIN_BUTTON_KEYS,
@@ -731,8 +731,8 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
 
     def _build_main_tab_top_row(self) -> QWidget:
         """The row above both panes (where each pane's Hash button used to
-        sit): each pane's "File List View" title with that pane's status
-        line beside it (placement follows Symmetrical GUI on the right --
+        sit): each pane's "File List View" title with that pane's folder
+        entry combo beside it (placement follows Symmetrical GUI on the right --
         see PaneTitleRowLayout), and centered in the row the mode switch --
         [Compare Folders] [Duplicate Finder] -- which is not
         mirrored by Symmetrical GUI. The two mode buttons behave like radio
@@ -788,18 +788,25 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
 
         # Each pane's "File List View" title: the left one at the left edge,
         # the right one at the right edge with Symmetrical GUI on, else just
-        # right of the mode switch; each pane's upper status line takes the
-        # room beside its title -- see PaneTitleRowLayout.
+        # right of the mode switch; each pane's folder entry combo (history
+        # drop-down) takes the room beside its title, up to the mode switch
+        # -- see PaneTitleRowLayout. (It used to have a row of its own at
+        # the top of each pane, 2026-12-18.) Duplicate Finder mode: the
+        # right pane's "Duplicate Finder" title takes its entry's place.
         for side, pane in (("left", self.left), ("right", self.right)):
             title = QLabel("File List View", row)
             title.setToolTip("The File List View (tree view) of this pane, below.")
             pane.flv_title_label = title
-            label = pane.snapshot_info_label
-            label.setParent(row)
-            # Ignored: the label's own text length must not shift anything --
-            # the text elides.
-            label.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
-            row_layout.set_widget(f"{side}_status", label)
+            entry = pane.entry
+            entry.setParent(row)
+            dup_title = getattr(pane, "dup_title_label", None)
+            if dup_title is not None:
+                dup_title.setParent(row)
+                entry.setVisible(False)  # (setParent hides it anyway)
+                row_layout.set_widget(f"{side}_entry", dup_title)
+            else:
+                entry.setVisible(True)  # setParent hides a widget; show it again
+                row_layout.set_widget(f"{side}_entry", entry)
             row_layout.set_widget(f"{side}_title", title)
         row_layout.set_widget("center", cluster)
         self._apply_title_style()
@@ -1704,68 +1711,59 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         )
 
     def _build_status_line(self) -> QWidget:
-        """Bottom status line -- replaces the old floating "Status" group
-        entirely. No group box anymore: this is a plain full-width area,
-        added directly to main_layout at the very bottom of the window
-        like the filter/global-options row above it -- unlike the old
-        floating group, it needs no positioning upkeep of its own on
-        resize/splitter-move.
+        """Bottom status line -- one row (2026-12-18; the progress bars and
+        their two Cancel buttons used to have a row of their own above it),
+        laid out by StatusLineLayout:
 
-        Two rows: the bars/Cancel row (rebuilt by _rebuild_status_bars_row
-        below, whose exact contents depend on Dual Pane/Symmetrical GUI --
-        see there) sits on top, with left_selection_label/
-        right_selection_label -- doing double duty as both each side's
-        live selection count AND that side's own operation status text
-        ("Enumerating...", "Copying...", a live "N items" tick, etc, set
-        by TransferMixin/SelectionMixin -- see _active_status_label) --
-        on their own row underneath. There's no longer a single shared
-        center label: each side's status is independent, matching that
-        side's own progress bar/Cancel button, and a load/operation's
-        result just sits in that label until the next thing overwrites
-        it (a selection change, Clear, another operation on that side).
+          [left status label | left bar/upper status] [Cancel] [right bar/upper status | right status label]
 
-        Dual Pane on: left_progress_bar fills left-to-right, right_
-        progress_bar fills right-to-left (via setInvertedAppearance) --
-        driven by whichever pane's own operations are running. Each side
-        gets its own Cancel button right next to its own bar rather than
-        one shared button in the middle -- see _rebuild_status_bars_row
-        for exactly where each one sits (which also depends on
-        Symmetrical GUI). Dual Pane off: right_progress_bar/right_cancel_
-        button are hidden and left_cancel_button sits flush at the row's
-        right edge, same as it always has.
+        left_selection_label/right_selection_label sit in the outer half of
+        their pane -- doing double duty as both each side's live selection
+        count AND that side's own operation status text ("Enumerating...",
+        "Copying...", a live "N items" tick, etc, set by TransferMixin/
+        SelectionMixin -- see _active_status_label); a load/operation's
+        result just sits in that label until the next thing overwrites it.
+
+        The inner half of each pane's side holds that side's progress bar
+        while one of its operations runs (left fills left-to-right, right
+        right-to-left via setInvertedAppearance), and otherwise the pane's
+        upper status line (pane.snapshot_info_label: snapshot origin, hash
+        cache messages -- it used to sit in the top row, where the entry
+        combo is now). One Cancel button in the middle of the row serves
+        both sides (only one operation ever runs at once). The bars and
+        Cancel are hidden while nothing runs -- shown only once an
+        operation has lasted a moment, so a quick one doesn't flash them
+        (see TransferMixin._schedule_progress_controls).
+        left_cancel_button/right_cancel_button are both this one button,
+        so code that picks "this side's Cancel" still works.
         """
         default_bg, default_fg = self._default_button_colors()
         uniform_w, uniform_h = self._uniform_button_size()
         cancel_w = uniform_w + QFontMetrics(self.font()).horizontalAdvance("M")
 
-        self.left_progress_bar = QProgressBar()
-        self.left_progress_bar.setTextVisible(False)
-        self.left_progress_bar.setFixedHeight(20)
-        self.left_progress_bar.setRange(0, 1)
-        self.left_progress_bar.setValue(0)
-        self.left_progress_bar.setStyleSheet(self._status_progress_bar_stylesheet())
+        def make_bar(inverted: bool) -> QProgressBar:
+            bar = QProgressBar()
+            bar.setTextVisible(False)
+            bar.setFixedHeight(20)
+            bar.setRange(0, 1)
+            bar.setValue(0)
+            bar.setInvertedAppearance(inverted)
+            bar.setStyleSheet(self._status_progress_bar_stylesheet())
+            bar.setVisible(False)
+            return bar
 
-        self.left_cancel_button = QPushButton("Cancel")
-        self.left_cancel_button.setFixedSize(cancel_w, uniform_h)
-        self.left_cancel_button.setStyleSheet(self._cancel_button_stylesheet())
-        self.left_cancel_button.setToolTip("Stop the current operation")
-        self.left_cancel_button.clicked.connect(self._on_cancel_button_clicked)
-        self.left_cancel_button.setEnabled(False)
+        self.left_progress_bar = make_bar(False)
+        self.right_progress_bar = make_bar(True)
 
-        self.right_progress_bar = QProgressBar()
-        self.right_progress_bar.setTextVisible(False)
-        self.right_progress_bar.setFixedHeight(20)
-        self.right_progress_bar.setRange(0, 1)
-        self.right_progress_bar.setValue(0)
-        self.right_progress_bar.setInvertedAppearance(True)
-        self.right_progress_bar.setStyleSheet(self._status_progress_bar_stylesheet())
-
-        self.right_cancel_button = QPushButton("Cancel")
-        self.right_cancel_button.setFixedSize(cancel_w, uniform_h)
-        self.right_cancel_button.setStyleSheet(self._cancel_button_stylesheet())
-        self.right_cancel_button.setToolTip("Stop the current operation")
-        self.right_cancel_button.clicked.connect(self._on_cancel_button_clicked)
-        self.right_cancel_button.setEnabled(False)
+        self.cancel_button = QPushButton("Cancel")
+        self.cancel_button.setFixedSize(cancel_w, uniform_h)
+        self.cancel_button.setStyleSheet(self._cancel_button_stylesheet())
+        self.cancel_button.setToolTip("Stop the current operation")
+        self.cancel_button.clicked.connect(self._on_cancel_button_clicked)
+        self.cancel_button.setEnabled(False)
+        self.cancel_button.setVisible(False)
+        self.left_cancel_button = self.cancel_button
+        self.right_cancel_button = self.cancel_button
 
         # Left/right pane selection counts -- moved here from the
         # Select group's own title (see selection_ops.py, wherever it
@@ -1809,72 +1807,29 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         self.left_selection_label.setFixedHeight(status_line_h)
         self.right_selection_label.setFixedHeight(status_line_h)
 
-        self._status_bars_row = QWidget()
-        QHBoxLayout(self._status_bars_row).setContentsMargins(0, 0, 0, 0)
-        self._rebuild_status_bars_row()
-
-        transfer_row = QHBoxLayout()
-        transfer_row.setContentsMargins(0, 0, 0, 0)
-        transfer_row.addWidget(self.left_selection_label, 1)
-        transfer_row.addWidget(self.right_selection_label, 1)
-
         container = QWidget()
-        outer = QVBoxLayout(container)
-        outer.setContentsMargins(0, 0, 0, 0)
-        outer.setSpacing(6)
-        self._status_line_layout = outer
-        outer.addWidget(self._status_bars_row)
-        outer.addLayout(transfer_row)
+        layout = StatusLineLayout(container, _PANE_GAP)
+        layout.setContentsMargins(_PANE_SIDE_MARGIN, 0, _PANE_SIDE_MARGIN, 0)
+        self._status_line_layout = layout
+        layout.set_widget("left_label", self.left_selection_label)
+        layout.set_widget("right_label", self.right_selection_label)
+        layout.set_widget("left_bar", self.left_progress_bar)
+        layout.set_widget("right_bar", self.right_progress_bar)
+        layout.set_widget("cancel", self.cancel_button)
+        # Each pane's upper status line, in the inner half of its side --
+        # mirrored on the right (its text ends toward the middle of the
+        # pane, like the right status label ends at the pane's edge).
+        for side, pane in (("left", self.left), ("right", self.right)):
+            info = pane.snapshot_info_label
+            info.setParent(container)
+            # Ignored: the label's own text length must not shift anything --
+            # the text elides.
+            info.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+            info.setAlignment((Qt.AlignRight if side == "right" else Qt.AlignLeft) | Qt.AlignVCenter)
+            layout.set_widget(f"{side}_info", info)
+        for pane in (self.left, self.right):
+            self._refresh_upper_status_visibility(pane)
         return container
-
-    def _rebuild_status_bars_row(self):
-        """(Re)lays out left_progress_bar/left_cancel_button/
-        right_cancel_button/right_progress_bar inside self._status_
-        bars_row for the current Dual Pane/Symmetrical GUI state --
-        called once from _build_status_line, which itself reruns on
-        every Dual Pane/Symmetrical GUI change (both go through a full
-        _build_ui -- see _on_dual_pane_changed/
-        _on_symmetrical_buttons_changed), so this always reflects
-        whichever state is current. Safe to call repeatedly, same
-        detach-then-rebuild approach as _layout_pane_cluster: the row is
-        cleared of whatever it currently holds (widgets just get
-        detached, not deleted) and rebuilt fresh.
-
-        Each Cancel button always sits right next to its own bar
-        (left_cancel_button right after left_progress_bar, same as
-        single-pane mode always looked) -- what changes is where right_
-        cancel_button falls relative to right_progress_bar: with
-        Symmetrical GUI on, it sits on the *inner* side (beside left_
-        cancel_button in the middle, mirroring the left pane's own
-        bar-then-Cancel order); with it off, right_cancel_button instead
-        sits on the *outer* side (the row's far right edge), the same
-        bar-then-Cancel order as the left side rather than a mirrored
-        one."""
-        row = self._status_bars_row.layout()
-        while row.count():
-            row.takeAt(0)
-
-        row.addWidget(self.left_progress_bar, 1)
-        row.addWidget(self.left_cancel_button)
-
-        if not self._dual_pane_enabled:
-            # Duplicate Finder: nothing runs on the right, so the left bar
-            # takes the full width with Cancel at its right end.
-            self.right_progress_bar.hide()
-            self.right_cancel_button.hide()
-        else:
-            if self._symmetrical_buttons:
-                row.addWidget(self.right_cancel_button)
-                row.addWidget(self.right_progress_bar, 1)
-            else:
-                row.addWidget(self.right_progress_bar, 1)
-                row.addWidget(self.right_cancel_button)
-            self.right_progress_bar.show()
-            self.right_cancel_button.show()
-
-        # Same dual-pane-off treatment for the right selection count
-        # underneath -- no right pane means nothing for it to report.
-        self.right_selection_label.setVisible(True)
 
     def _build_filter_frame(self) -> QGroupBox:
         """File Filter group: just the filter controls themselves plus

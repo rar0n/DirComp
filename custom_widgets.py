@@ -2701,13 +2701,13 @@ class WidthMatchedComboBox(QComboBox):
 
 class PaneTitleRowLayout(QLayout):
     """The Main tab's row above both panes: the mode switch (`center`)
-    centered in the row, each pane's title, and each pane's upper status
-    line in the room the title leaves on its side, eliding whatever
-    doesn't fit. The left title sits at the left edge, its status line
-    after it, up to the mode switch. The right title follows Symmetrical
-    GUI (`mirrored`): on, it sits at the right edge with its status line
-    between the mode switch and it; off, it sits just right of the mode
-    switch (like the left side) with its status line after it."""
+    centered in the row, each pane's title, and each pane's folder entry
+    combo (or, Duplicate Finder mode, the right pane's big title) in the
+    room the title leaves on its side. The left title sits at the left
+    edge, its entry after it, up to the mode switch. The right title
+    follows Symmetrical GUI (`mirrored`): on, it sits at the right edge
+    with its entry between the mode switch and it; off, it sits just right
+    of the mode switch (like the left side) with its entry after it."""
 
     def __init__(self, parent, pane_gap: int, spacing: int = 6, mirrored: bool = True):
         super().__init__(parent)
@@ -2718,8 +2718,8 @@ class PaneTitleRowLayout(QLayout):
         self._order = []
 
     def set_widget(self, name: str, widget):
-        """name: "left_status", "left_title", "center", "right_title" or
-        "right_status"."""
+        """name: "left_entry", "left_title", "center", "right_title" or
+        "right_entry"."""
         self.addChildWidget(widget)
         item = QWidgetItem(widget)
         self._slots[name] = item
@@ -2781,7 +2781,7 @@ class PaneTitleRowLayout(QLayout):
 
         sp = self._spacing
         # Room between a title and the next thing: a bit more than the
-        # usual spacing, so a status line never looks glued to a title.
+        # usual spacing, so the entry never looks glued to a title.
         gap = 3 * sp
         left_edge, right_edge = inner.x(), inner.right() + 1
         center = self._hint("center")
@@ -2792,7 +2792,7 @@ class PaneTitleRowLayout(QLayout):
         left_w = self._hint("left_title").width()
         place("left_title", left_edge, left_w)
         left_start = left_edge + left_w + gap if left_w else left_edge
-        place("left_status", left_start, cx0 - sp - left_start)
+        place("left_entry", left_start, cx0 - sp - left_start)
 
         right_w = self._hint("right_title").width()
         if self._mirrored:
@@ -2805,13 +2805,129 @@ class PaneTitleRowLayout(QLayout):
             place("right_title", rx, right_w)
             right_start = rx + right_w + gap if right_w else cx1 + sp
             right_end = right_edge
-        place("right_status", right_start, right_end - right_start)
-        if self._mirrored:
-            # Mirrored like the rest of the right pane: its text ends at
-            # the title rather than starting at the mode switch.
-            status = self._slots.get("right_status")
-            if status is not None and status.widget() is not None:
-                status.widget().setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        place("right_entry", right_start, right_end - right_start)
+
+
+class StatusLineLayout(QLayout):
+    """The Main tab's bottom status line, one row (2026-12-18; it used to be
+    two, the progress bars and their Cancel buttons on a row of their own).
+    Each pane's half of the row is split at the pane's middle:
+
+      * outer half: the pane's status label (selection count / operation
+        status -- `left_label`, `right_label`), at the pane's outer edge;
+      * inner half: while an operation runs, that pane's progress bar
+        (`left_bar`, `right_bar`); otherwise the pane's upper status line
+        (`left_info`, `right_info`: snapshot origin, hash cache messages),
+        when it has something to say.
+
+    The one Cancel button (`cancel`) sits in the middle of the row, between
+    the two panes, like the Both Panes group above it; it and the bars are
+    only shown while an operation runs (TransferMixin). When a pane's inner
+    half is empty (no bar, no upper status), its status label may use the
+    whole half, up to Cancel or the middle of the row.
+
+    The row keeps one height (its tallest widget, shown or not), so nothing
+    above it moves when the bars and Cancel come and go."""
+
+    NAMES = ("left_label", "left_info", "left_bar", "cancel", "right_bar", "right_info", "right_label")
+
+    def __init__(self, parent, pane_gap: int, spacing: int = 6):
+        super().__init__(parent)
+        self._gap = pane_gap
+        self._spacing = spacing
+        self._slots = {}  # name -> QWidgetItem
+        self._order = []
+
+    def set_widget(self, name: str, widget):
+        """name: one of NAMES."""
+        self.addChildWidget(widget)
+        item = QWidgetItem(widget)
+        self._slots[name] = item
+        self._order.append(item)
+        self.invalidate()
+
+    def addItem(self, item):
+        self._order.append(item)
+        self.invalidate()
+
+    def count(self):
+        return len(self._order)
+
+    def itemAt(self, index):
+        return self._order[index] if 0 <= index < len(self._order) else None
+
+    def takeAt(self, index):
+        if 0 <= index < len(self._order):
+            item = self._order.pop(index)
+            for name, slot in list(self._slots.items()):
+                if slot is item:
+                    del self._slots[name]
+            self.invalidate()
+            return item
+        return None
+
+    def expandingDirections(self):
+        return Qt.Horizontal
+
+    def _shown(self, name) -> bool:
+        item = self._slots.get(name)
+        return item is not None and not item.isEmpty()
+
+    def sizeHint(self):
+        # Hidden widgets count too: the row's height must not change when
+        # the bars and Cancel are shown or hidden.
+        height = 0
+        for item in self._slots.values():
+            widget = item.widget()
+            if widget is not None:
+                height = max(height, widget.sizeHint().height(), widget.minimumHeight())
+        cancel = self._slots.get("cancel")
+        cancel_w = cancel.widget().sizeHint().width() if cancel is not None and cancel.widget() else 0
+        m = self.contentsMargins()
+        return QSize(cancel_w + 4 * self._spacing + m.left() + m.right(), height + m.top() + m.bottom())
+
+    def minimumSize(self):
+        return self.sizeHint()
+
+    def setGeometry(self, rect):
+        super().setGeometry(rect)
+        m = self.contentsMargins()
+        inner = rect.adjusted(m.left(), m.top(), -m.right(), -m.bottom())
+        height = inner.height()
+        sp = self._spacing
+
+        def place(name, x0, x1):
+            item = self._slots.get(name)
+            if item is None or item.isEmpty():
+                return
+            h = min(height, max(item.sizeHint().height(), item.widget().minimumHeight()))
+            y = inner.y() + (height - h) // 2
+            item.setGeometry(QRect(int(x0), y, max(0, int(x1 - x0)), h))
+
+        # The panes' halves, as in the panes row (EqualSplitLayout).
+        half = (inner.width() - self._gap) // 2
+        left0, left1 = inner.x(), inner.x() + half
+        right0, right1 = inner.right() + 1 - half, inner.right() + 1
+        left_mid = (left0 + left1) // 2
+        right_mid = (right0 + right1) // 2
+
+        if self._shown("cancel"):
+            cancel_w = self._slots["cancel"].sizeHint().width()
+            cx0 = rect.x() + (rect.width() - cancel_w) // 2
+            place("cancel", cx0, cx0 + cancel_w)
+            inner_left_end, inner_right_start = cx0 - sp, cx0 + cancel_w + sp
+        else:
+            inner_left_end, inner_right_start = left1, right0
+
+        left_busy = self._shown("left_bar") or self._shown("left_info")
+        place("left_label", left0, (left_mid - sp) if left_busy else inner_left_end)
+        place("left_bar", left_mid, inner_left_end)
+        place("left_info", left_mid, inner_left_end)
+
+        right_busy = self._shown("right_bar") or self._shown("right_info")
+        place("right_label", (right_mid + sp) if right_busy else inner_right_start, right1)
+        place("right_bar", inner_right_start, right_mid)
+        place("right_info", inner_right_start, right_mid)
 
 
 class EqualSplitLayout(QLayout):

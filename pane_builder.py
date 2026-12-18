@@ -101,11 +101,14 @@ class PaneBuilderMixin:
         snapshot_info_label = ElidedLabel("")
         pane.snapshot_info_label = snapshot_info_label
         self._update_snapshot_label(pane)
-        # The status line itself is not part of this pane's layout: it
-        # sits in the Main tab's shared top row, either side of the
-        # Duplicate finder / Swap pane / Compare Folders buttons (see
-        # UiBuilderMixin._build_main_tab_top_row).
-        file_list_layout.addWidget(entry)
+        # The status line itself is not part of this pane's layout: it sits
+        # in the inner half of this pane's side of the bottom status line,
+        # where the progress bar shows while an operation runs (see
+        # UiBuilderMixin._build_status_line).
+        # Neither is the entry combo (2026-12-18): it sits in the Main tab's
+        # top row, between this pane's "File List View" title and the mode
+        # switch (see UiBuilderMixin._build_main_tab_top_row) -- one row
+        # less above the File List View.
         pane.entry = entry
         # Repopulate the freshly built combo's dropdown from this pane's
         # already-persisted history -- pane.folder_history itself is
@@ -430,7 +433,8 @@ class PaneBuilderMixin:
         pane.pane_refresh_button = pane_refresh_button
 
         # Duplicate Finder mode: the right pane is the Duplicate Finder.
-        # A big centered title takes the place of its folder entry; its
+        # A big centered title takes the place of its folder entry (in the
+        # Main tab's top row); its
         # status line and toolbar buttons are hidden (see
         # DuplicateFinderMixin._dup_sync_right).
         pane.dup_title_label = None
@@ -444,7 +448,8 @@ class PaneBuilderMixin:
             if self._title_label_color:
                 title.setStyleSheet(f"color: {self._title_label_color};")
             title.setFixedHeight(entry.sizeHint().height())
-            file_list_layout.insertWidget(0, title)
+            # Takes the entry combo's place in the Main tab's top row (see
+            # UiBuilderMixin._build_main_tab_top_row).
             for widget in (snapshot_info_label, entry):
                 widget.setVisible(False)
             pane.dup_title_label = title

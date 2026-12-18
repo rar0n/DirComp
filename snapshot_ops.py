@@ -147,9 +147,11 @@ class SnapshotOpsMixin:
             label.setText(message)
 
     def _update_snapshot_label(self, pane):
-        """The pane's permanent upper status line (above the entry combo):
-        where a loaded snapshot came from, else the last hash cache message
-        (see _set_upper_status). Empty text when there is nothing to say."""
+        """The pane's permanent upper status line (now in the inner half of
+        the pane's side of the bottom status line, see
+        UiBuilderMixin._build_status_line): where a loaded snapshot came
+        from, else the last hash cache message (see _set_upper_status).
+        Empty text when there is nothing to say."""
         label = getattr(pane, "snapshot_info_label", None)
         if label is None:
             return
@@ -162,6 +164,24 @@ class SnapshotOpsMixin:
             text, tip = getattr(pane, "upper_status", ("", ""))
             label.setText(text)
             label.setToolTip(tip or text)
+        self._refresh_upper_status_visibility(pane)
+
+    def _refresh_upper_status_visibility(self, pane):
+        """Shows the pane's upper status line only while it has text and
+        the pane's progress bar (same spot in the status line) is hidden --
+        so an empty one leaves its room to the status label beside it (see
+        StatusLineLayout). The Duplicate Finder pane has none."""
+        label = getattr(pane, "snapshot_info_label", None)
+        if label is None:
+            return
+        bar_name = "right_progress_bar" if pane is getattr(self, "right", None) else "left_progress_bar"
+        bar = getattr(self, bar_name, None)
+        try:
+            dup_pane = pane is getattr(self, "right", None) and not getattr(self, "_dual_pane_enabled", True)
+            bar_shown = bar is not None and not bar.isHidden()
+            label.setVisible(bool(label.text()) and not bar_shown and not dup_pane)
+        except RuntimeError:
+            pass  # widgets from before a UI rebuild, already deleted
 
     def _set_upper_status(self, pane, text, tip=None):
         """Show `text` on the pane's upper status line (kept in the pane so

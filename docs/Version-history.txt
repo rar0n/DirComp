@@ -81,3 +81,6 @@ Earlier entries have dates only. Dates before 2026-11-07 are approximate
 2026.12.17.5 FLV drag-select, date formats, Statistics View selection reworked,
              sticky scroll fixed for innermost folders roll, indentation
              lines and some GUI tweaks.
+2026.12.18.1 Main tab ~50 px lower: history drop-down moved into the title row,
+             progress bars + one centered Cancel moved into the status line
+             (shown only while something runs).

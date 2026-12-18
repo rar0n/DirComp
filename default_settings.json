@@ -4,7 +4,7 @@
   "list_directories": true,
   "list_files": true,
   "sort_directories_first": true,
-  "symmetrical_buttons": true,
+  "symmetrical_buttons": false,
   "synchronize_views": false,
   "unnatural_scrolling": false,
   "hash_progress_in_list": true,
@@ -14,17 +14,17 @@
   "hash_algorithm": 2,
   "fingerprint_start_kb": 64,
   "fingerprint_end_kb": 64,
-  "ignore_file_extensions": false,
+  "ignore_file_extensions": true,
   "first_name_only": false,
   "cache_hashed_folders": true,
   "ignore_empty_files": false,
   "scan_expanded_folders": true,
-  "extra_copies_keep": 0,
+  "extra_copies_keep": 5,
   "hash_same_size_files": true,
   "ignore_hard_links": false,
   "folder_counts_include_subfolders": true,
-  "compact_settings_layout": true,
-  "binary_sizes": true,
+  "compact_settings_layout": false,
+  "binary_sizes": false,
   "pane_drag_and_drop": false,
   "context_menu_separator": 1,
   "context_menu_column_spaces": 2,
@@ -37,12 +37,49 @@
   "mouse_drag_tolerance": 10,
   "date_format": 1,
   "date_format_custom": "dd.MM.yyyy",
-  "left_folder_history": [],
-  "right_folder_history": [],
+  "sync_overwrite": false,
+  "left_folder_history": [
+    "/media/ragnar/TenTeraDisk/Downloads/AI/SD/Krea2/Lora",
+    "/home/ragnar/Documents/Progging/Python/Directory compare take 2/testcomp/Folder 1",
+    "/media/ragnar/TenTeraDisk/Downloads/AI/SD/MOSS/Lora",
+    "/home/ragnar/Documents/DirComp snapshots/Folder 2.fss",
+    "/media/ragnar/TenTeraDisk/Downloads/AI/SD/Krea2/diffusion_models",
+    "/media/ragnar/TenTeraDisk/Downloads/AI/SD/MOSS/diffusion_models",
+    "/media/ragnar/TenTeraDisk/Downloads/AI/SD/Minimax H3/Lora",
+    "/home/ragnar/Pictures/Album/2026",
+    "/home/ragnar/Documents/DirComp snapshots/Folder 1 - SHA256.fss",
+    "/media/ragnar/Stuff/Downloads/Media/Youtube/Spiritual stuff/GFL Station/Transcripts",
+    "/home/ragnar/ComfyUI",
+    "/media/ragnar/Stuff/Home/Notes/Linux",
+    "/home/ragnar/Documents/Progging/Python/Directory compare take 2/testcomp/Folder 2",
+    "/home/ragnar/Documents/DirComp snapshots/Folder 1.fss",
+    "/media/ragnar/Stuff/Downloads/AI/SD/KREA 2/diffusion_models"
+  ],
+  "right_folder_history": [
+    "/media/ragnar/Games/AI/models/loras/KREA 2",
+    "/home/ragnar/Documents/Progging/Python/Directory compare take 2/testcomp/Folder 2",
+    "/media/ragnar/Games/AI/models/loras/MOSS",
+    "/media/ragnar/Games/AI/models/diffusion_models/KREA 2",
+    "/media/ragnar/Games/AI/models/diffusion_models/MOSS",
+    "/media/ragnar/Games/AI/models/loras/Minimax H3",
+    "/media/ragnar/Stuff/Backup/Personlig/Pictures/Albums/2026",
+    "/home/ragnar/Documents/DirComp snapshots/Folder 1.fss",
+    "/home/ragnar/Documents/Progging/Python/Directory compare take 2/testcomp/test case 1/Untitled Folder",
+    "/home/ragnar/Documents/Progging/Python/Directory compare take 2/testcomp/test case 1",
+    "/media/ragnar/Stuff/Downloads/Media/Youtube/Spiritual stuff/GFL Station/Transcripts/Synthesized voiceovers",
+    "/home/ragnar/Documents/DirComp snapshots/Duplicate test 2 - unique files.fss",
+    "/home/ragnar/Documents/DirComp snapshots/Duplicate test 1.fss",
+    "/home/ragnar/Documents/Notes",
+    "/home/ragnar/Documents/DirComp snapshots/Folder 2.fss",
+    "/home/ragnar/Documents/Progging/Python/Directory compare take 2/testcomp/Folder 1",
+    "/media/ragnar/Games/AI/models/loras/KREA 2/Anatomy/Characters",
+    "/media/ragnar/Games/AI/models/loras/Qwen2.1"
+  ],
   "file_filter_types": [
     "*.ckpt",
     "*.cpp",
     "*.css",
+    "*.dng",
     "*.doc",
     "*.docx",
     "*.gif",
@@ -68,7 +105,10 @@
   "_raw": {
     "theme": "dark",
     "gui_colors": {
-      "dark": null,
+      "dark": [
+        "#cfcfcf",
+        "#3A3A3A"
+      ],
       "light": null,
       "gloaming_grey": [
         "#000000",
@@ -79,72 +119,80 @@
       "dark": {
         "select_colors": {
           "select_all": [
-            "#F5F5F5",
-            "#4b4b4b"
+            "black",
+            "#F5D400"
           ],
           "clear": [
-            "#F5F5F5",
-            "#4b4b4b"
+            "black",
+            "#e5e5e5"
           ],
           "missing": [
-            "#F5F5F5",
-            "#4b4b4b"
+            "#000000",
+            "#FFA0A0"
           ],
           "matching": [
-            "#F5F5F5",
-            "#4b4b4b"
+            "black",
+            "#90E0C0"
           ],
           "newer": [
-            "#F5F5F5",
-            "#4b4b4b"
+            "black",
+            "#DECFA3"
           ],
           "older": [
-            "#F5F5F5",
-            "#4b4b4b"
+            "black",
+            "#C9A96E"
           ],
           "smaller": [
-            "#F5F5F5",
-            "#4b4b4b"
+            "black",
+            "#D9BCF0"
           ],
           "larger": [
-            "#F5F5F5",
-            "#4b4b4b"
+            "black",
+            "#B98CE0"
           ],
           "diff_folders": [
-            "#F5F5F5",
-            "#4b4b4b"
+            "#55ffff",
+            "#4b2671"
           ],
           "dup_all": [
-            "#F5F5F5",
-            "#4b4b4b"
+            "black",
+            "#F0D080"
           ],
           "dup_extra": [
-            "#F5F5F5",
-            "#4b4b4b"
+            "black",
+            "#E58E8E"
           ],
           "dup_sel": [
-            "#F5F5F5",
-            "#4b4b4b"
+            "black",
+            "#E6C46A"
           ],
           "dup_sel_extra": [
-            "#F5F5F5",
-            "#4b4b4b"
+            "black",
+            "#D97C7C"
           ],
           "file_parent": [
-            "#F5F5F5",
-            "#4b4b4b"
+            "white",
+            "#3355DD"
           ],
           "all_parents": [
-            "#F5F5F5",
-            "#4b4b4b"
+            "white",
+            "#1A237E"
           ],
           "item_childs": [
-            "#F5F5F5",
-            "#4b4b4b"
+            "white",
+            "#2E8B57"
           ],
           "all_childs": [
-            "#F5F5F5",
-            "#4b4b4b"
+            "white",
+            "#145A32"
+          ],
+          "hide_unsel": [
+            "#ffff7f",
+            "#55557f"
+          ],
+          "hide_unsel_active": [
+            "black",
+            "#E68C14"
           ]
         },
         "summary_colors": {
@@ -154,16 +202,16 @@
           "older": "#C9A96E",
           "smaller": "#D9BCF0",
           "larger": "#B98CE0",
-          "diff_folders": "#7777DD"
+          "diff_folders": "#2f0046"
         },
         "folder_color": [
-          "blue",
-          "#E0E090"
+          "#0088ff",
+          "#baba5d"
         ],
         "progress_bar_colors": {
-          "fg": "#4A90D9",
+          "fg": "#2ec27e",
           "bg": "#2A2A2A",
-          "busy": "#E0A030"
+          "busy": "#7e0000"
         },
         "scrollbar_colors": {
           "groove": "#1A1A1A",
@@ -171,37 +219,93 @@
         },
         "invert_button_colors": {
           "dark": "#000000",
-          "light": "#FFFFFF"
+          "light": "#e5e5e5"
         },
         "custom_default_button_colors": null,
         "tag_colors": {
-          "directory": [
-            "#E0E090",
+          "common_file": [
+            "#90E0C0",
+            "black"
+          ],
+          "common_dir": [
+            "#90E0C0",
+            "#0000ff"
+          ],
+          "missing_file": [
+            "#FFA0A0",
+            "#000000"
+          ],
+          "missing_dir": [
+            "#FFA0A0",
+            "#0000ff"
+          ],
+          "diff_size_smaller_file": [
+            "#D9BCF0",
+            "black"
+          ],
+          "diff_size_larger_file": [
+            "#B98CE0",
+            "black"
+          ],
+          "diff_date_newer_file": [
+            "#DECFA3",
+            "black"
+          ],
+          "diff_date_older_file": [
+            "#C9A96E",
+            "black"
+          ],
+          "diff_count_smaller_dir": [
+            "#D9BCF0",
+            "#0000ff"
+          ],
+          "diff_count_larger_dir": [
+            "#B98CE0",
+            "#0000ff"
+          ],
+          "diff_date_newer_dir": [
+            "#DECFA3",
+            "#0000ff"
+          ],
+          "diff_date_older_dir": [
+            "#C9A96E",
+            "#0000ff"
+          ],
+          "diff_content_dir": [
+            "#4b2671",
+            "#55ffff"
+          ],
+          "diff_content_file": [
+            "#7777DD",
             "blue"
           ],
-          "file": [
-            null,
-            null
+          "directory": [
+            "#baba5d",
+            "#0088ff"
           ],
-          "error": [
-            "#FFB6C1",
-            "red"
+          "file": [
+            "#000000",
+            "#dedede"
           ],
           "hardlink_file": [
             "#D8C0E8",
             "black"
           ],
           "empty_dir": [
-            null,
-            "blue"
+            "#1e1e20",
+            "#9569ff"
           ],
           "empty_dir_cmp": [
             "#D4DCE8",
-            "blue"
+            "#9569ff"
           ],
           "dupfolder": [
             null,
-            "blue"
+            "#0088ff"
+          ],
+          "error": [
+            "#FFB6C1",
+            "red"
           ],
           "unhashed_file": [
             "#C8C8C8",
@@ -226,183 +330,306 @@
           "hashed_dir": [
             "#9CCBD6",
             "blue"
-          ],
-          "missing_file": [
-            "#FFA0A0",
-            "black"
-          ],
-          "missing_dir": [
-            "#FFA0A0",
-            "black"
-          ],
-          "common_file": [
-            "#90E0C0",
-            "black"
-          ],
-          "common_dir": [
-            "#90E0C0",
-            "black"
-          ],
-          "diff_date_newer_file": [
-            "#DECFA3",
-            "black"
-          ],
-          "diff_date_newer_dir": [
-            "#DECFA3",
-            "black"
-          ],
-          "diff_date_older_file": [
-            "#C9A96E",
-            "black"
-          ],
-          "diff_date_older_dir": [
-            "#C9A96E",
-            "black"
-          ],
-          "diff_size_smaller_file": [
-            "#D9BCF0",
-            "black"
-          ],
-          "diff_count_smaller_dir": [
-            "#D9BCF0",
-            "black"
-          ],
-          "diff_size_larger_file": [
-            "#B98CE0",
-            "black"
-          ],
-          "diff_count_larger_dir": [
-            "#B98CE0",
-            "black"
-          ],
-          "diff_content_file": [
-            "#7777DD",
-            "blue"
-          ],
-          "diff_content_dir": [
-            "#7777DD",
-            "blue"
           ]
         },
-        "selection_tint_color": "#F5D400",
-        "flv_bg_color": null,
-        "title_numeric_color": "#E68C14",
+        "selection_tint_color": "#deddda",
+        "flv_bg_color": "#1e1e20",
+        "title_numeric_color": "#ffffff",
+        "title_text_color": "#55aaff",
+        "hidden_count_color": "#ffa0a0",
+        "title_label_color": null,
+        "sync_table_colors": {
+          "mismatch": [
+            "#FFFFFF",
+            "#8B1A1A"
+          ],
+          "free_ok": [
+            "#FFFFFF",
+            "#1E6B2E"
+          ],
+          "free_short": [
+            "#FFFFFF",
+            "#8B1A1A"
+          ],
+          "hidden": [
+            "#ff6a6a",
+            null
+          ]
+        },
         "status_selected_color": "#F5D400",
         "status_unselected_color": null,
         "status_warning_color": "#FF5050",
         "group_border_color": "#8C8C8C",
+        "tooltip_colors": [
+          "#ffffdc",
+          "#000000"
+        ],
+        "dropdown_colors": {
+          "main": {
+            "field": [
+              "#cfcfcf",
+              "#000058"
+            ],
+            "list": [
+              "#cfcfcf",
+              "#000058"
+            ],
+            "hover": null,
+            "border": null
+          },
+          "settings": {
+            "field": [
+              "#cfcfcf",
+              "#000058"
+            ],
+            "list": null,
+            "hover": null,
+            "border": null
+          },
+          "flv": {
+            "field": [
+              "#cfcfcf",
+              "#212121"
+            ],
+            "list": [
+              "#cfcfcf",
+              "#212121"
+            ],
+            "hover": null,
+            "border": null
+          },
+          "sv": {
+            "field": [
+              "#cfcfcf",
+              "#000058"
+            ],
+            "list": [
+              "#cfcfcf",
+              "#000058"
+            ],
+            "hover": null,
+            "border": null
+          }
+        },
         "history_live_color": "#FFFFFF",
-        "history_snapshot_color": "#C8C8C8",
-        "indent_line_color1": "#A0A0A0",
-        "indent_line_color2": "#4682DC",
-        "indent_hover_color": "#F5D400",
+        "history_snapshot_color": "#c4a6dc",
+        "indent_line_color1": "#ffee00",
+        "indent_line_color2": "#ff0004",
+        "indent_hover_color": "#ffffff",
         "stats_colors": {
           "file": {
-            "background_color": "#2A2A2A",
-            "selection_color": "#E8E8E8",
-            "hover_color": "#FFFFFF",
-            "hover_opacity": 35,
-            "partial_lerp": 50,
+            "background_color": "#1E1E20",
+            "selection_color": "#f8e45c",
             "bin_info_color": "#D2D2D2",
-            "stripped_info_color": "#D2D2D2",
-            "bin_color": "#8C8C8C",
-            "grid_color": "#4A4A4A",
-            "axis_label_color": "#D2D2D2",
-            "hover_label_color": "#D2D2D2",
+            "stripped_info_color": "#00ff7f",
+            "hover_color": "#FFFFFF",
+            "hover_opacity": 67,
+            "partial_lerp": 40,
+            "bin_color": "#9a9996",
+            "grid_color": "#004b07",
+            "axis_label_color": "#00a300",
+            "hover_label_color": "#b8f997",
             "selection_info_color": "#E68C14"
           },
           "folder": {
-            "background_color": "#2A2A2A",
-            "selection_color": "#CFE3FF",
-            "hover_color": "#FFFFFF",
-            "hover_opacity": 35,
-            "partial_lerp": 50,
+            "background_color": "#1e1e20",
+            "selection_color": "#99c1f1",
             "bin_info_color": "#D2D2D2",
-            "stripped_info_color": "#D2D2D2",
-            "bin_color": "#4682DC",
-            "grid_color": "#1F3E6E",
-            "axis_label_color": "#D2D2D2",
-            "hover_label_color": "#D2D2D2",
-            "selection_info_color": "#E68C14"
+            "stripped_info_color": "#00aaff",
+            "hover_color": "#FFFFFF",
+            "hover_opacity": 67,
+            "partial_lerp": 83,
+            "bin_color": "#3d39fc",
+            "grid_color": "#0028b5",
+            "axis_label_color": "#004fb6",
+            "hover_label_color": "#55ffff",
+            "selection_info_color": "#aaaaff"
           }
         },
         "stats_button_colors": {
-          "mode_unpressed": null,
-          "mode_pressed": null,
-          "zoom_to": null,
-          "reset": null,
+          "mode_unpressed": [
+            "#565656",
+            "#c6c600"
+          ],
+          "mode_pressed": [
+            "#39007f",
+            "#ffff7f"
+          ],
+          "zoom_to": [
+            "#a9784b",
+            "#ffff7f"
+          ],
+          "reset": [
+            "#b4b4b4",
+            "#000000"
+          ],
           "fit_range": null,
-          "zoom_in": null,
-          "zoom_out": null
+          "zoom_in": [
+            "#2d2d2d",
+            "#f8e45c"
+          ],
+          "zoom_out": [
+            "#2d2d2d",
+            "#f8e45c"
+          ]
         },
         "main_button_colors": {
           "copy": [
-            "#4b4b4b",
-            "#F5F5F5"
+            "#D0D0D0",
+            "black"
           ],
           "copy_flat": [
-            "#4b4b4b",
-            "#F5F5F5"
+            "#B5C7D3",
+            "black"
           ],
           "cut": [
-            "#4b4b4b",
-            "#F5F5F5"
+            "#9a9996",
+            "black"
           ],
           "paste": [
-            "#4b4b4b",
+            "#A9784B",
             "#F5F5F5"
           ],
           "relative_paste": [
-            "#4b4b4b",
+            "#A9784B",
             "#F5F5F5"
           ],
           "paste_folders": [
-            "#4b4b4b",
+            "#6E6694",
             "#F5F5F5"
           ],
           "new_folder": [
-            "#4b4b4b",
-            "#F5F5F5"
+            "#3355DD",
+            "black"
           ],
           "delete": [
-            "#4b4b4b",
+            "#C0392B",
             "#F5F5F5"
           ],
           "cancel": [
-            "#4b4b4b",
+            "#C0392B",
             "#F5F5F5"
           ],
-          "cancel_continue": null,
           "cancel_really": [
-            "#4b4b4b",
+            "#C0392B",
             "#F5F5F5"
           ],
           "mode_pressed": [
-            "#2F6DB5",
-            "#F5F5F5"
+            "#00007f",
+            "#ffff7f"
           ],
           "dup_list_pressed": [
-            "#2F6DB5",
+            "#39007f",
+            "#ffff7f"
+          ],
+          "filter_clear_active": [
+            "#E68C14",
+            "black"
+          ],
+          "unhide_all_active": [
+            "#E68C14",
+            "black"
+          ],
+          "show_all_active": [
+            "#E68C14",
+            "black"
+          ],
+          "prefer_clear_active": [
+            "#E68C14",
+            "black"
+          ],
+          "settings_save": [
+            "#90E0C0",
+            "black"
+          ],
+          "settings_load": [
+            "#FFA0A0",
+            "black"
+          ],
+          "settings_reload": [
+            "#3355DD",
+            "white"
+          ],
+          "rename": [
+            "#55557f",
             "#F5F5F5"
           ],
-          "rename": null,
-          "copy_across": null,
-          "move_across": null,
-          "refresh": null,
-          "up": null,
+          "copy_across": [
+            "#ff7800",
+            "#F5F5F5"
+          ],
+          "move_across": [
+            "#63452c",
+            "#F5F5F5"
+          ],
+          "refresh": [
+            "#52fcd7",
+            "#00007f"
+          ],
+          "up": [
+            "#2d2d2d",
+            "#f8e45c"
+          ],
           "select_dir": null,
-          "clear_view": null,
-          "expand_all": null,
-          "collapse_all": null,
-          "hash": null,
-          "pane_refresh": null,
-          "save_snapshot": null,
-          "mode_unpressed": null,
-          "swap_pane": null,
-          "sync": null,
-          "dup_list_unpressed": null,
-          "filter_clear": null,
-          "filter_apply": null
+          "clear_view": [
+            "#e5e5e5",
+            "#000000"
+          ],
+          "expand_all": [
+            "#2d2d2d",
+            "#f8e45c"
+          ],
+          "collapse_all": [
+            "#2d2d2d",
+            "#f8e45c"
+          ],
+          "hash": [
+            "#ff5500",
+            "#ffff00"
+          ],
+          "pane_refresh": [
+            "#53ffda",
+            "#00007f"
+          ],
+          "save_snapshot": [
+            "#005500",
+            "#F5F5F5"
+          ],
+          "mode_unpressed": [
+            "#4b4b4b",
+            "#c6c6c6"
+          ],
+          "swap_pane": [
+            "#006d6d",
+            "#F5F5F5"
+          ],
+          "sync": [
+            "#990000",
+            "#ffff7f"
+          ],
+          "dup_list_unpressed": [
+            "#565656",
+            "#c6c600"
+          ],
+          "filter_clear": [
+            "#e5e5e5",
+            "#00007f"
+          ],
+          "filter_apply": null,
+          "unhide_all": [
+            "#55557f",
+            "#ffff7f"
+          ],
+          "show_all": null,
+          "prefer_clear": [
+            "#e5e5e5",
+            "#00007f"
+          ],
+          "cancel_continue": null,
+          "rehash": [
+            "#ff5500",
+            "#F5F5F5"
+          ]
         },
         "selection_tint_opacity": 50,
         "scrollbar_handle_opacity": 30,
@@ -419,55 +646,73 @@
         "dup_color2": "#7070C0",
         "dup_reverse": false,
         "dup_fg_mode": 2,
-        "dup_fg_color": "#000000",
+        "dup_fg_color": "#ffffff",
         "indent_hover_opacity": 66,
         "indent_lines_enabled": true,
         "indent_line_thickness": 1,
         "indent_line_style": 2,
-        "indent_tick_enabled": false,
+        "sticky_separator_color": "#ffff00",
+        "sticky_bg_color": "#333336",
+        "indent_tick_enabled": true,
         "indent_tick_files": true,
         "indent_tick_files_left": false,
-        "indent_tick_length": 6,
+        "indent_tick_length": 3,
         "indent_tick_folders": false,
         "indent_tick_folders_left": true,
         "indent_tick_folder_length": 6,
-        "indent_sel_enabled": false,
-        "indent_sel_increase": 2,
-        "indent_hover_thick": false,
+        "indent_sel_enabled": true,
+        "indent_sel_increase": 1,
+        "indent_hover_thick": true,
         "widgets": {
           "force_single_date_column": true,
           "mirror_statistics_buttons": false,
-          "subdivide_log_grid": false,
+          "subdivide_log_grid": true,
           "log_base": 2,
-          "file_list_ratio": 0.63,
+          "file_list_ratio": 0.68,
           "title_numeric_bold": true,
-          "file_list_indentation": 16,
+          "title_text_bold": true,
+          "title_label_bold": true,
+          "hidden_count_bold": true,
+          "title_font_size": 12,
+          "overview_font_size": 12,
+          "file_list_indentation": 20,
           "flv_font_size": 12,
-          "left_timeline_bin_count": 30,
+          "sticky_scroll": true,
+          "sticky_scroll_mode": 1,
+          "sticky_scroll_max_height": 30,
+          "sticky_separator_thickness": 2,
+          "indent_hover_bold": true,
+          "indent_mark_sticky": true,
+          "indent_mark_collapsed": true,
+          "indent_marker_style": 2,
+          "indent_mark_all_lines": false,
+          "scrollbar_handle_style": 2,
+          "left_timeline_bin_count": 40,
           "left_timeline_nice_bins": true,
           "left_timeline_log_scale": false,
           "left_timeline_log_size_axis": false,
           "left_timeline_auto_vrange": true,
           "left_timeline_font_size": 12,
-          "left_timeline_tick_angle": 44,
+          "left_timeline_tick_angle": 45,
           "left_timeline_auto_tick_angle": true,
-          "left_timeline_strip_units": false,
-          "left_timeline_strip_names": false,
-          "left_timeline_strip_abbreviate": false,
+          "left_timeline_strip_units": true,
+          "left_timeline_strip_names": true,
+          "left_timeline_strip_abbreviate": true,
           "left_timeline_strip_week_number": false,
-          "right_timeline_bin_count": 30,
+          "left_timeline_strip_transitions": false,
+          "right_timeline_bin_count": 40,
           "right_timeline_nice_bins": true,
           "right_timeline_log_scale": false,
           "right_timeline_log_size_axis": false,
           "right_timeline_auto_vrange": true,
           "right_timeline_font_size": 12,
-          "right_timeline_tick_angle": 44,
+          "right_timeline_tick_angle": 45,
           "right_timeline_auto_tick_angle": true,
-          "right_timeline_strip_units": false,
-          "right_timeline_strip_names": false,
-          "right_timeline_strip_abbreviate": false,
+          "right_timeline_strip_units": true,
+          "right_timeline_strip_names": true,
+          "right_timeline_strip_abbreviate": true,
           "right_timeline_strip_week_number": false,
-          "scrollbar_handle_style": 1
+          "right_timeline_strip_transitions": false
         }
       },
       "light": {
@@ -539,6 +784,14 @@
           "all_childs": [
             "black",
             "#d9d9d9"
+          ],
+          "hide_unsel": [
+            "black",
+            "#C8C8C8"
+          ],
+          "hide_unsel_active": [
+            "black",
+            "#E68C14"
           ]
         },
         "summary_colors": {
@@ -569,6 +822,62 @@
         },
         "custom_default_button_colors": null,
         "tag_colors": {
+          "common_file": [
+            "#90E0C0",
+            "black"
+          ],
+          "common_dir": [
+            "#90E0C0",
+            "blue"
+          ],
+          "missing_file": [
+            "#FFA0A0",
+            "black"
+          ],
+          "missing_dir": [
+            "#FFA0A0",
+            "blue"
+          ],
+          "diff_size_smaller_file": [
+            "#D9BCF0",
+            "black"
+          ],
+          "diff_size_larger_file": [
+            "#B98CE0",
+            "black"
+          ],
+          "diff_date_newer_file": [
+            "#DECFA3",
+            "black"
+          ],
+          "diff_date_older_file": [
+            "#C9A96E",
+            "black"
+          ],
+          "diff_count_smaller_dir": [
+            "#D9BCF0",
+            "blue"
+          ],
+          "diff_count_larger_dir": [
+            "#B98CE0",
+            "blue"
+          ],
+          "diff_date_newer_dir": [
+            "#DECFA3",
+            "blue"
+          ],
+          "diff_date_older_dir": [
+            "#C9A96E",
+            "blue"
+          ],
+          "diff_content_dir": [
+            "#7777DD",
+            "blue"
+          ],
+          "diff_content_file": [
+            "#7777DD",
+            "blue"
+          ],
           "directory": [
             "#E0E090",
             "blue"
@@ -576,10 +885,6 @@
           "file": [
             null,
             null
-          ],
-          "error": [
-            "#FFB6C1",
-            "red"
           ],
           "hardlink_file": [
             "#D8C0E8",
@@ -596,6 +901,10 @@
           "dupfolder": [
             null,
             "blue"
+          ],
+          "error": [
+            "#FFB6C1",
+            "red"
           ],
           "unhashed_file": [
             "#C8C8C8",
@@ -620,71 +929,66 @@
           "hashed_dir": [
             "#9CCBD6",
             "blue"
-          ],
-          "missing_file": [
-            "#FFA0A0",
-            "black"
-          ],
-          "missing_dir": [
-            "#FFA0A0",
-            "blue"
-          ],
-          "common_file": [
-            "#90E0C0",
-            "black"
-          ],
-          "common_dir": [
-            "#90E0C0",
-            "blue"
-          ],
-          "diff_date_newer_file": [
-            "#DECFA3",
-            "black"
-          ],
-          "diff_date_newer_dir": [
-            "#DECFA3",
-            "blue"
-          ],
-          "diff_date_older_file": [
-            "#C9A96E",
-            "black"
-          ],
-          "diff_date_older_dir": [
-            "#C9A96E",
-            "blue"
-          ],
-          "diff_size_smaller_file": [
-            "#D9BCF0",
-            "black"
-          ],
-          "diff_count_smaller_dir": [
-            "#D9BCF0",
-            "blue"
-          ],
-          "diff_size_larger_file": [
-            "#B98CE0",
-            "black"
-          ],
-          "diff_count_larger_dir": [
-            "#B98CE0",
-            "blue"
-          ],
-          "diff_content_file": [
-            "#7777DD",
-            "blue"
-          ],
-          "diff_content_dir": [
-            "#7777DD",
-            "blue"
           ]
         },
         "selection_tint_color": "#F5D400",
         "flv_bg_color": null,
         "title_numeric_color": "#C05A00",
+        "title_text_color": null,
+        "hidden_count_color": "#C05A00",
+        "title_label_color": null,
+        "sync_table_colors": {
+          "mismatch": [
+            "#FFFFFF",
+            "#8B1A1A"
+          ],
+          "free_ok": [
+            "#FFFFFF",
+            "#1E6B2E"
+          ],
+          "free_short": [
+            "#FFFFFF",
+            "#8B1A1A"
+          ],
+          "hidden": [
+            "#D00000",
+            null
+          ]
+        },
         "status_selected_color": "#F5D400",
         "status_unselected_color": null,
         "status_warning_color": "#C00000",
         "group_border_color": "#5A5A5A",
+        "tooltip_colors": [
+          "#000000",
+          "#FFFFDC"
+        ],
+        "dropdown_colors": {
+          "main": {
+            "field": null,
+            "list": null,
+            "hover": null,
+            "border": null
+          },
+          "settings": {
+            "field": null,
+            "list": null,
+            "hover": null,
+            "border": null
+          },
+          "flv": {
+            "field": null,
+            "list": null,
+            "hover": null,
+            "border": null
+          },
+          "sv": {
+            "field": null,
+            "list": null,
+            "hover": null,
+            "border": null
+          }
+        },
         "history_live_color": "#000000",
         "history_snapshot_color": "#707070",
         "indent_line_color1": "#909090",
@@ -694,11 +998,11 @@
           "file": {
             "background_color": "#FFFFFF",
             "selection_color": "#404040",
+            "bin_info_color": "#303030",
+            "stripped_info_color": "#303030",
             "hover_color": "#000000",
             "hover_opacity": 35,
             "partial_lerp": 50,
-            "bin_info_color": "#303030",
-            "stripped_info_color": "#303030",
             "bin_color": "#A0A0A0",
             "grid_color": "#505050",
             "axis_label_color": "#303030",
@@ -708,11 +1012,11 @@
           "folder": {
             "background_color": "#FFFFFF",
             "selection_color": "#1E3960",
+            "bin_info_color": "#303030",
+            "stripped_info_color": "#303030",
             "hover_color": "#000000",
             "hover_opacity": 35,
             "partial_lerp": 50,
-            "bin_info_color": "#303030",
-            "stripped_info_color": "#303030",
             "bin_color": "#335EA0",
             "grid_color": "#2B5BA8",
             "axis_label_color": "#303030",
@@ -763,13 +1067,12 @@
             "black"
           ],
           "cancel": [
-            "#d9d9d9",
-            "black"
+            "#C0392B",
+            "#F5F5F5"
           ],
-          "cancel_continue": null,
           "cancel_really": [
-            "#d9d9d9",
-            "black"
+            "#C0392B",
+            "#F5F5F5"
           ],
           "mode_pressed": [
             "#2F6DB5",
@@ -778,6 +1081,34 @@
           "dup_list_pressed": [
             "#2F6DB5",
             "#F5F5F5"
+          ],
+          "filter_clear_active": [
+            "#E68C14",
+            "black"
+          ],
+          "unhide_all_active": [
+            "#E68C14",
+            "black"
+          ],
+          "show_all_active": [
+            "#E68C14",
+            "black"
+          ],
+          "prefer_clear_active": [
+            "#E68C14",
+            "black"
+          ],
+          "settings_save": [
+            "#90E0C0",
+            "black"
+          ],
+          "settings_load": [
+            "#FFA0A0",
+            "black"
+          ],
+          "settings_reload": [
+            "#3355DD",
+            "white"
           ],
           "rename": null,
           "copy_across": null,
@@ -796,7 +1127,11 @@
           "sync": null,
           "dup_list_unpressed": null,
           "filter_clear": null,
-          "filter_apply": null
+          "filter_apply": null,
+          "unhide_all": null,
+          "show_all": null,
+          "prefer_clear": null,
+          "cancel_continue": null
         },
         "selection_tint_opacity": 50,
         "scrollbar_handle_opacity": 50,
@@ -818,6 +1153,8 @@
         "indent_lines_enabled": true,
         "indent_line_thickness": 2,
         "indent_line_style": 3,
+        "sticky_separator_color": "#606060",
+        "sticky_bg_color": null,
         "indent_tick_enabled": false,
         "indent_tick_files": true,
         "indent_tick_files_left": false,
@@ -835,8 +1172,23 @@
           "log_base": 2,
           "file_list_ratio": 0.67,
           "title_numeric_bold": true,
+          "title_text_bold": true,
+          "title_label_bold": true,
+          "hidden_count_bold": true,
+          "title_font_size": 10,
+          "overview_font_size": 10,
           "file_list_indentation": 20,
           "flv_font_size": 12,
+          "sticky_scroll": true,
+          "sticky_scroll_mode": 0,
+          "sticky_scroll_max_height": 30,
+          "sticky_separator_thickness": 2,
+          "indent_hover_bold": false,
+          "indent_mark_sticky": true,
+          "indent_mark_collapsed": false,
+          "indent_marker_style": 0,
+          "indent_mark_all_lines": false,
+          "scrollbar_handle_style": 1,
           "left_timeline_bin_count": 30,
           "left_timeline_nice_bins": true,
           "left_timeline_log_scale": false,
@@ -849,6 +1201,7 @@
           "left_timeline_strip_names": false,
           "left_timeline_strip_abbreviate": false,
           "left_timeline_strip_week_number": false,
+          "left_timeline_strip_transitions": false,
           "right_timeline_bin_count": 30,
           "right_timeline_nice_bins": true,
           "right_timeline_log_scale": false,
@@ -861,7 +1214,7 @@
           "right_timeline_strip_names": false,
           "right_timeline_strip_abbreviate": false,
           "right_timeline_strip_week_number": false,
-          "scrollbar_handle_style": 1
+          "right_timeline_strip_transitions": false
         }
       },
       "gloaming_grey": {
@@ -933,6 +1286,14 @@
           "all_childs": [
             "black",
             "#929292"
+          ],
+          "hide_unsel": [
+            "black",
+            "#929292"
+          ],
+          "hide_unsel_active": [
+            "black",
+            "#E68C14"
           ]
         },
         "summary_colors": {
@@ -967,6 +1328,62 @@
         },
         "custom_default_button_colors": null,
         "tag_colors": {
+          "common_file": [
+            "#93a79f",
+            "#000000"
+          ],
+          "common_dir": [
+            "#93a79f",
+            "#000080"
+          ],
+          "missing_file": [
+            "#988a8a",
+            "#000000"
+          ],
+          "missing_dir": [
+            "#988a8a",
+            "#000080"
+          ],
+          "diff_size_smaller_file": [
+            "#a59eab",
+            "#000000"
+          ],
+          "diff_size_larger_file": [
+            "#9d92a7",
+            "#000000"
+          ],
+          "diff_date_newer_file": [
+            "#a6a398",
+            "#000000"
+          ],
+          "diff_date_older_file": [
+            "#a1998a",
+            "#000000"
+          ],
+          "diff_count_smaller_dir": [
+            "#a59eab",
+            "#000080"
+          ],
+          "diff_count_larger_dir": [
+            "#9d92a7",
+            "#000080"
+          ],
+          "diff_date_newer_dir": [
+            "#a6a398",
+            "#000080"
+          ],
+          "diff_date_older_dir": [
+            "#a1998a",
+            "#000080"
+          ],
+          "diff_content_dir": [
+            "#8d8da6",
+            "#0000ff"
+          ],
+          "diff_content_file": [
+            "#8d8da6",
+            "#0000ff"
+          ],
           "directory": [
             "#e0e090",
             "#5b648d"
@@ -974,10 +1391,6 @@
           "file": [
             null,
             null
-          ],
-          "error": [
-            "#ffb6c1",
-            "#ff0000"
           ],
           "hardlink_file": [
             "#d8c0e8",
@@ -994,6 +1407,10 @@
           "dupfolder": [
             null,
             "#5b648d"
+          ],
+          "error": [
+            "#ffb6c1",
+            "#ff0000"
           ],
           "unhashed_file": [
             "#a1a1a1",
@@ -1018,71 +1435,66 @@
           "hashed_dir": [
             "#96a2a4",
             "#0000ff"
-          ],
-          "missing_file": [
-            "#988a8a",
-            "#000000"
-          ],
-          "missing_dir": [
-            "#988a8a",
-            "#000080"
-          ],
-          "common_file": [
-            "#93a79f",
-            "#000000"
-          ],
-          "common_dir": [
-            "#93a79f",
-            "#000080"
-          ],
-          "diff_date_newer_file": [
-            "#a6a398",
-            "#000000"
-          ],
-          "diff_date_newer_dir": [
-            "#a6a398",
-            "#000080"
-          ],
-          "diff_date_older_file": [
-            "#a1998a",
-            "#000000"
-          ],
-          "diff_date_older_dir": [
-            "#a1998a",
-            "#000080"
-          ],
-          "diff_size_smaller_file": [
-            "#a59eab",
-            "#000000"
-          ],
-          "diff_count_smaller_dir": [
-            "#a59eab",
-            "#000080"
-          ],
-          "diff_size_larger_file": [
-            "#9d92a7",
-            "#000000"
-          ],
-          "diff_count_larger_dir": [
-            "#9d92a7",
-            "#000080"
-          ],
-          "diff_content_file": [
-            "#8d8da6",
-            "#0000ff"
-          ],
-          "diff_content_dir": [
-            "#8d8da6",
-            "#0000ff"
           ]
         },
         "selection_tint_color": "#ffffff",
         "flv_bg_color": "#949494",
         "title_numeric_color": "#ffffff",
+        "title_text_color": null,
+        "hidden_count_color": "#aa0000",
+        "title_label_color": null,
+        "sync_table_colors": {
+          "mismatch": [
+            "#FFFFFF",
+            "#8B1A1A"
+          ],
+          "free_ok": [
+            "#FFFFFF",
+            "#1E6B2E"
+          ],
+          "free_short": [
+            "#FFFFFF",
+            "#8B1A1A"
+          ],
+          "hidden": [
+            "#FF5050",
+            null
+          ]
+        },
         "status_selected_color": "#000000",
         "status_unselected_color": "#ffffff",
         "status_warning_color": "#e02828",
         "group_border_color": "#737373",
+        "tooltip_colors": [
+          "#000000",
+          "#d4d4d4"
+        ],
+        "dropdown_colors": {
+          "main": {
+            "field": null,
+            "list": null,
+            "hover": null,
+            "border": null
+          },
+          "settings": {
+            "field": null,
+            "list": null,
+            "hover": null,
+            "border": null
+          },
+          "flv": {
+            "field": null,
+            "list": null,
+            "hover": null,
+            "border": null
+          },
+          "sv": {
+            "field": null,
+            "list": null,
+            "hover": null,
+            "border": null
+          }
+        },
         "history_live_color": "#ffffff",
         "history_snapshot_color": "#55007f",
         "indent_line_color1": "#ffffff",
@@ -1092,11 +1504,11 @@
           "file": {
             "background_color": "#a0a0a0",
             "selection_color": "#404040",
+            "bin_info_color": "#000000",
+            "stripped_info_color": "#000000",
             "hover_color": "#000000",
             "hover_opacity": 35,
             "partial_lerp": 50,
-            "bin_info_color": "#000000",
-            "stripped_info_color": "#000000",
             "bin_color": "#808080",
             "grid_color": "#404040",
             "axis_label_color": "#000000",
@@ -1106,11 +1518,11 @@
           "folder": {
             "background_color": "#a0a0a0",
             "selection_color": "#c4c4c4",
+            "bin_info_color": "#ffffff",
+            "stripped_info_color": "#ffffff",
             "hover_color": "#ffffff",
             "hover_opacity": 35,
             "partial_lerp": 50,
-            "bin_info_color": "#ffffff",
-            "stripped_info_color": "#ffffff",
             "bin_color": "#808080",
             "grid_color": "#e0e0e0",
             "axis_label_color": "#ffffff",
@@ -1170,7 +1582,6 @@
             "#C0392B",
             "#F5F5F5"
           ],
-          "cancel_continue": null,
           "cancel_really": [
             "#C0392B",
             "#F5F5F5"
@@ -1182,6 +1593,34 @@
           "dup_list_pressed": [
             "#404040",
             "#ffffff"
+          ],
+          "filter_clear_active": [
+            "#E68C14",
+            "black"
+          ],
+          "unhide_all_active": [
+            "#E68C14",
+            "black"
+          ],
+          "show_all_active": [
+            "#E68C14",
+            "black"
+          ],
+          "prefer_clear_active": [
+            "#E68C14",
+            "black"
+          ],
+          "settings_save": [
+            "#90E0C0",
+            "black"
+          ],
+          "settings_load": [
+            "#FFA0A0",
+            "black"
+          ],
+          "settings_reload": [
+            "#3355DD",
+            "white"
           ],
           "rename": null,
           "copy_across": null,
@@ -1206,7 +1645,11 @@
             "#404040"
           ],
           "filter_clear": null,
-          "filter_apply": null
+          "filter_apply": null,
+          "unhide_all": null,
+          "show_all": null,
+          "prefer_clear": null,
+          "cancel_continue": null
         },
         "selection_tint_opacity": 25,
         "scrollbar_handle_opacity": 40,
@@ -1228,6 +1671,8 @@
         "indent_lines_enabled": true,
         "indent_line_thickness": 1,
         "indent_line_style": 2,
+        "sticky_separator_color": "#000000",
+        "sticky_bg_color": "#848484",
         "indent_tick_enabled": false,
         "indent_tick_files": true,
         "indent_tick_files_left": false,
@@ -1239,14 +1684,29 @@
         "indent_sel_increase": 1,
         "indent_hover_thick": false,
         "widgets": {
-          "force_single_date_column": false,
+          "force_single_date_column": true,
           "mirror_statistics_buttons": false,
           "subdivide_log_grid": false,
           "log_base": 2,
           "file_list_ratio": 0.64,
           "title_numeric_bold": true,
+          "title_text_bold": true,
+          "title_label_bold": true,
+          "hidden_count_bold": true,
+          "title_font_size": 14,
+          "overview_font_size": 12,
           "file_list_indentation": 20,
           "flv_font_size": 10,
+          "sticky_scroll": true,
+          "sticky_scroll_mode": 1,
+          "sticky_scroll_max_height": 30,
+          "sticky_separator_thickness": 2,
+          "indent_hover_bold": false,
+          "indent_mark_sticky": true,
+          "indent_mark_collapsed": true,
+          "indent_marker_style": 2,
+          "indent_mark_all_lines": true,
+          "scrollbar_handle_style": 2,
           "left_timeline_bin_count": 30,
           "left_timeline_nice_bins": true,
           "left_timeline_log_scale": false,
@@ -1259,9 +1719,10 @@
           "left_timeline_strip_names": false,
           "left_timeline_strip_abbreviate": false,
           "left_timeline_strip_week_number": false,
+          "left_timeline_strip_transitions": false,
           "right_timeline_bin_count": 30,
           "right_timeline_nice_bins": true,
-          "right_timeline_log_scale": false,
+          "right_timeline_log_scale": true,
           "right_timeline_log_size_axis": false,
           "right_timeline_auto_vrange": true,
           "right_timeline_font_size": 8,
@@ -1271,9 +1732,11 @@
           "right_timeline_strip_names": false,
           "right_timeline_strip_abbreviate": false,
           "right_timeline_strip_week_number": false,
-          "scrollbar_handle_style": 2
+          "right_timeline_strip_transitions": false
         }
       }
-    }
+    },
+    "window_width": 1647,
+    "window_height": 1190
   }
 }

@@ -249,7 +249,8 @@ _STATS_BUTTON_KEYS = ("mode_unpressed", "mode_pressed", "zoom_to", "reset", "fit
 class ElidedLabel(QLabel):
     """A one-line QLabel that never forces its parent wider: text that does
     not fit is cut with "..." (the full text stays in the tooltip, set by
-    the caller). Used for each pane's upper status line."""
+    the caller). (Was used for each pane's upper status line, now the
+    secondary status line, which is part of the bottom status line.)"""
 
     def __init__(self, text="", parent=None):
         super().__init__("", parent)
@@ -2811,21 +2812,27 @@ class PaneTitleRowLayout(QLayout):
 
 
 class StatusLabel(QLabel):
-    """A pane's status-line label (left_/right_selection_label) that keeps a
-    standing message -- the pane's snapshot origin / hash cache / "Copied
-    ..." message, see SnapshotOpsMixin._update_snapshot_label -- attached
-    after whatever status text it is given, in its own color (Settings ->
-    Misc Colors -> "Status line Unselected"). setText()/text() deal with the
-    status text alone, so code that saves and restores a label's text, or
-    compares it, never sees the message (2026-12-18)."""
+    """A pane's status-line label (left_/right_selection_label) showing two
+    things on one line: the primary status (selection count, operation
+    status and results -- setText()/text(), as for any QLabel) and, after
+    it, the pane's secondary status line (snapshot origin, hash cache and
+    "Copied ..." messages -- set_secondary(), see
+    SnapshotOpsMixin._update_secondary_status), each in its own color. The
+    secondary text keeps its own explicit color (Settings -> Misc Colors ->
+    "Status line Unselected", or the theme's text color), so the primary's
+    color (the label's stylesheet) never spills onto it. setText()/text()
+    deal with the primary text alone, so code that saves and restores or
+    compares a label's text never sees the secondary one. The tooltip shows
+    the whole line, for when it is cut off by the progress bar
+    (2026-12-18)."""
 
     _SEPARATOR = "&nbsp;&nbsp;\u00b7&nbsp;&nbsp;"
 
     def __init__(self, text: str = "", parent=None):
         super().__init__(parent)
         self._base = ""
-        self._suffix = ""
-        self._suffix_color = None
+        self._secondary = ""
+        self._secondary_color = None
         self.setText(text)
 
     def setText(self, text: str):
@@ -2835,24 +2842,28 @@ class StatusLabel(QLabel):
     def text(self) -> str:
         return self._base
 
-    def set_suffix(self, suffix: str, color: "str | None" = None):
-        """The standing message ("" for none) and its color (None: the
-        label's own text color)."""
-        suffix = suffix or ""
-        if suffix == self._suffix and color == self._suffix_color:
+    def set_secondary(self, text: str, color: "str | None" = None):
+        """The secondary status text ("" for none) and its color (should be
+        given: without one it would take the primary's color)."""
+        text = text or ""
+        if text == self._secondary and color == self._secondary_color:
             return
-        self._suffix = suffix
-        self._suffix_color = color
+        self._secondary = text
+        self._secondary_color = color
         self._render()
 
     def _render(self):
-        if not self._suffix:
+        if not self._secondary:
             super().setText(self._base)
+            self.setToolTip(self._base)
             return
         base = self._base if _QtGuiQt.mightBeRichText(self._base) else html.escape(self._base)
-        style = f' style="color:{self._suffix_color};"' if self._suffix_color else ""
-        message = f"<span{style}>{html.escape(self._suffix)}</span>"
-        super().setText(base + self._SEPARATOR + message if base else message)
+        style = f' style="color:{self._secondary_color};"' if self._secondary_color else ""
+        secondary = f"<span{style}>{html.escape(self._secondary)}</span>"
+        line = base + self._SEPARATOR + secondary if base else secondary
+        super().setText(line)
+        # Rich text, so the tooltip shows both parts in their colors.
+        self.setToolTip(f"<p style='white-space:pre'>{line}</p>")
 
 
 class StatusLineLayout(QLayout):

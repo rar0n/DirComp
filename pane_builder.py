@@ -95,7 +95,7 @@ class PaneBuilderMixin:
         entry.historyEntryDeleted.connect(lambda path, p=pane: self._on_history_entry_deleted(p, path))
         # The pane's status messages (snapshot origin, hash cache messages)
         # go to its side of the bottom status line (see
-        # SnapshotOpsMixin._update_snapshot_label).
+        # SnapshotOpsMixin._update_secondary_status).
         # The entry combo is not part of this pane's layout either (2026-12-18): it sits in the Main tab's
         # top row, between this pane's "File List View" title and the mode
         # switch (see UiBuilderMixin._build_main_tab_top_row) -- one row

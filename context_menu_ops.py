@@ -479,7 +479,7 @@ class ContextMenuMixin:
         if names_only:
             QApplication.clipboard().setText("\n".join(names))
             n = len(names)
-            self._set_upper_status(pane, f"Copied {n} file name{'s' if n != 1 else ''}")
+            self._set_secondary_status(pane, f"Copied {n} file name{'s' if n != 1 else ''}")
             return
         nice = bool(getattr(self, "_ctx_sep_spaces", False) and getattr(self, "_ctx_nice_format", False))
         header = None
@@ -497,7 +497,7 @@ class ContextMenuMixin:
             lines[0:0] = [info_line, ""] if nice else [info_line]
         QApplication.clipboard().setText("\n".join(lines))
         n = len(records)
-        self._set_upper_status(pane, f"Copied list data of {n} item{'s' if n != 1 else ''}")
+        self._set_secondary_status(pane, f"Copied list data of {n} item{'s' if n != 1 else ''}")
 
     def _format_flv_records(self, records, right_cols=frozenset({1}), header=None) -> list:
         """Lay out (depth, columns) records as text lines per Settings ->

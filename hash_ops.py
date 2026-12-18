@@ -497,13 +497,13 @@ class HashOpsMixin:
 
     def _copy_text(self, pane, path, text, what):
         """Context menu "Copy Metadata" entry: `text` to the clipboard, and
-        a note on the pane's upper status line."""
+        a note on the pane's secondary status line."""
         QApplication.clipboard().setText(text)
-        self._set_upper_status(pane, f"Copied {what} of {os.path.basename(path)}")
+        self._set_secondary_status(pane, f"Copied {what} of {os.path.basename(path)}")
 
     def _copy_digest(self, pane, path, kind, info):
         """Context menu "Copy Hash" / "Copy Fingerprint": put the digest on
-        the clipboard as text and say on the pane's upper status line which
+        the clipboard as text and say on the pane's secondary status line which
         one it was (algorithm, and the chunk sizes for a fingerprint)."""
         key, digest = info
         QApplication.clipboard().setText(digest)
@@ -512,7 +512,7 @@ class HashOpsMixin:
             what = f"{algorithm} fingerprint (size + first {key[2]} kB + last {key[3]} kB)"
         else:
             what = f"{algorithm} hash"
-        self._set_upper_status(pane, f"Copied {what} of {os.path.basename(path)}")
+        self._set_secondary_status(pane, f"Copied {what} of {os.path.basename(path)}")
 
     def _hash_store(self) -> HashCacheStore:
         store = self.__dict__.get("_hash_store_obj")
@@ -642,7 +642,7 @@ class HashOpsMixin:
         self._cache_hashed_folders = bool(checked)
         if not checked or not self._hash_type_selected():
             for pane in (self.left, self.right):
-                self._set_upper_status(pane, "")
+                self._set_secondary_status(pane, "")
             return
         self._ensure_hash_cache_loaded()
         if self._reattach_cached_hashes() and any(
@@ -676,14 +676,14 @@ class HashOpsMixin:
         if any(getattr(p, "snapshot_root", None) is not None for p in (self.left, self.right)):
             self.update_listings(rescan_disk=False)
         for pane in (self.left, self.right):
-            self._set_upper_status(pane, "Hash cache cleared" if pane.snapshot_root is not None else "")
+            self._set_secondary_status(pane, "Hash cache cleared" if pane.snapshot_root is not None else "")
         self._set_settings_status(f"Hash cache cleared ({removed} file{'s' if removed != 1 else ''} had entries).")
 
     # ---------- Keeping the cache right when DirComp itself changes files
 
     def _note_cache_change(self, text):
-        """Queue "Hash cache updated ...: <text>" for both panes' upper status
-        lines: shown by the next _report_cache_read of each pane (the
+        """Queue "Hash cache updated ...: <text>" for both panes' secondary
+        status lines: shown by the next _report_cache_read of each pane (the
         listings are rescanned right after a file operation, which would
         otherwise overwrite it at once)."""
         self.__dict__["_cache_note_pending"] = {
@@ -821,35 +821,35 @@ class HashOpsMixin:
             combo.blockSignals(False)
 
     def _report_cache_read(self, pane):
-        """Upper status line after a folder was loaded (or the cache was
+        """Secondary status line after a folder was loaded (or the cache was
         switched on / the key changed): what the hash cache supplied.
         Nothing is written by this. Blank when the cache is not in use."""
         if not self._hash_cache_enabled() or pane.snapshot_root is None or getattr(pane, "snapshot_file", None):
-            self._set_upper_status(pane, "")
+            self._set_secondary_status(pane, "")
             return
         pending = self.__dict__.get("_cache_note_pending")
         if pending and id(pane) in pending["panes"]:
             pending["panes"].discard(id(pane))
             if time.monotonic() - pending["t"] < 5:
-                self._set_upper_status(pane, pending["text"])
+                self._set_secondary_status(pane, pending["text"])
                 return
         files = hashed = 0
         for node in (pane.snapshot_index or {}).values():
             if not node["is_dir"]:
                 files += 1
                 hashed += self._node_hash(node) is not None
-        self._set_upper_status(
+        self._set_secondary_status(
             pane, f"Hash cache read, nothing written: {hashed} of {files} file{'s' if files != 1 else ''} already hashed")
 
     def _report_cache_written(self, pane, saved, removed, failed):
-        """Upper status line after hashing wrote to the cache."""
+        """Secondary status line after hashing wrote to the cache."""
         if failed:
-            self._set_upper_status(pane, "Could not write the hash cache")
+            self._set_secondary_status(pane, "Could not write the hash cache")
         elif self._hash_cache_enabled() and (saved or removed):
             text = f"Hash cache updated {time.strftime('%H:%M:%S')}: {saved} hash{'es' if saved != 1 else ''} saved"
             if removed:
                 text += f", {removed} stale entr{'ies' if removed != 1 else 'y'} removed"
-            self._set_upper_status(pane, text)
+            self._set_secondary_status(pane, text)
 
     def _update_hash_buttons_enabled(self, operation_enabled: bool = True):
         """Hash buttons only work for the hash comparison types (and not

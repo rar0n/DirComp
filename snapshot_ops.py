@@ -32,6 +32,7 @@ import datetime
 import json
 import os
 
+from PySide6.QtGui import QPalette
 from PySide6.QtWidgets import (
     QApplication, QFileDialog, QHBoxLayout, QMessageBox, QPushButton,
 )
@@ -146,34 +147,43 @@ class SnapshotOpsMixin:
             label.setStyleSheet(f"color: {self._status_warning_color}; font-weight: bold;")
             label.setText(message)
 
-    def _update_snapshot_label(self, pane):
-        """The pane's standing status message (it used to be an upper status
-        line of its own, above the entry combo): where a loaded snapshot
-        came from, else the last hash cache / "Copied ..." message (see
-        _set_upper_status). Since 2026-12-18 it is attached after whatever
-        the pane's normal status line (left_/right_selection_label, a
-        StatusLabel) shows, in the "Status line Unselected" color, until it
-        is replaced or cleared. Empty text when there is nothing to say."""
+    def _update_secondary_status(self, pane):
+        """The pane's secondary status line: where a loaded snapshot came
+        from, else the last hash cache / "Copied ..." message (see
+        _set_secondary_status). It used to be a line of its own, above the
+        entry combo; since 2026-12-18 it is shown after the pane's primary
+        status (left_/right_selection_label, a StatusLabel), in the "Status
+        line Unselected" color -- or the theme's text color while that is
+        not set -- until it is replaced or cleared. Empty text when there
+        is nothing to say."""
         meta = getattr(pane, "snapshot_meta", None)
         if getattr(pane, "snapshot_file", None) and meta:
             text = (f"Snapshot of {meta.get('root_path', '?')} "
                     f"(root: {meta.get('root_name', '?')}, saved {meta.get('created', '?')})")
         else:
-            text, _tip = getattr(pane, "upper_status", ("", ""))
+            text, _tip = getattr(pane, "secondary_status", ("", ""))
         if not hasattr(self, "left_selection_label"):
             return  # status line not built yet (it re-applies this once it is)
         label = self._selection_label_for_pane(pane)
         try:
-            label.set_suffix(text, getattr(self, "_status_unselected_color", None))
+            label.set_secondary(text, self._secondary_status_color())
         except (RuntimeError, AttributeError):
             pass  # replaced by a UI rebuild / not a StatusLabel
 
-    def _set_upper_status(self, pane, text, tip=None):
+    def _secondary_status_color(self) -> str:
+        """Always an explicit color: with none, the secondary text would
+        take the primary status's color (e.g. "Status line Selected info")."""
+        color = getattr(self, "_status_unselected_color", None)
+        if color:
+            return color
+        return QApplication.palette().color(QPalette.WindowText).name()
+
+    def _set_secondary_status(self, pane, text, tip=None):
         """Show `text` as the pane's standing status message (kept in the
         pane so it survives a UI rebuild; a loaded snapshot's own message
         wins while one is shown)."""
-        pane.upper_status = (text, tip or text)
-        self._update_snapshot_label(pane)
+        pane.secondary_status = (text, tip or text)
+        self._update_secondary_status(pane)
 
     # ------------------------------------------------------------- Saving
 
@@ -355,7 +365,7 @@ class SnapshotOpsMixin:
         pane.snapshot_full_root, pane.snapshot_full_index = root, index
         pane.snapshot_has_counts = any("dup_count" in n for n in index.values())
         pane.snapshot_hash_key = hash_key
-        self._update_snapshot_label(pane)
+        self._update_secondary_status(pane)
         self._update_hash_buttons_enabled()
         self._check_snapshot_comparison(pane, comparison, hash_key)
         if (getattr(self, "_ignore_hardlinks", False) and not pane.snapshot_meta["has_links"]
@@ -421,7 +431,7 @@ class SnapshotOpsMixin:
         pane.snapshot_full_root = pane.snapshot_full_index = None
         pane.snapshot_has_counts = False
         pane.snapshot_hash_key = None
-        self._update_snapshot_label(pane)
+        self._update_secondary_status(pane)
         if had:
             self._invalidate_dir_rank_cache()
             self._update_hash_buttons_enabled()

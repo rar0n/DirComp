@@ -1211,7 +1211,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             if stashed is not None:
                 self.right.snapshot_root, self.right.snapshot_index = stashed
             self._dup_stashed_right = None
-            self._set_upper_status(self.right, "")
+            self._set_secondary_status(self.right, "")
 
         state = self._capture_ui_state()
         # The left pane keeps its expanded folders and its selection across
@@ -1401,7 +1401,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             if tree is None or label is None:
                 continue
             label.setStyleSheet(self._status_line_style(bool(tree.selectedItems())))
-            self._update_snapshot_label(pane)  # its message's color
+            self._update_secondary_status(pane)  # its message's color
 
     def _default_button_colors(self) -> tuple[str, str]:
         """Neutral color for buttons that don't already have a
@@ -1721,7 +1721,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         side's own operation status text ("Enumerating...", "Copying...",
         a live "N items" tick, etc, set by TransferMixin/SelectionMixin --
         see _active_status_label) and its messages (hash cache, snapshot
-        origin, "Copied ..." -- see SnapshotOpsMixin._set_upper_status); a
+        origin, "Copied ..." -- see SnapshotOpsMixin._set_secondary_status); a
         result just sits in that label until the next thing overwrites it.
 
         One progress bar, always shown, centered: a quarter of the row's
@@ -1791,7 +1791,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         layout.set_widget("right_label", self.right_selection_label)
         # Each pane's standing message, attached after its status text.
         for pane in (self.left, self.right):
-            self._update_snapshot_label(pane)
+            self._update_secondary_status(pane)
         return container
 
     def _build_filter_frame(self) -> QGroupBox:

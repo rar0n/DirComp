@@ -611,7 +611,7 @@ class ListingMixin:
         self._name_filter_memo = None  # remembers nodes of the old snapshot
         if directory is None:
             pane.snapshot_root, pane.snapshot_index = None, {}
-            self._set_upper_status(pane, "")
+            self._set_secondary_status(pane, "")
         elif self._in_pane_snapshot(pane, directory):
             # A loaded snapshot: nothing to scan, just show the part of it
             # that `directory` names.

@@ -81,7 +81,8 @@ Earlier entries have dates only. Dates before 2026-11-07 are approximate
 2026.12.17.5 FLV drag-select, date formats, Statistics View selection reworked,
              sticky scroll fixed for innermost folders roll, indentation
              lines and some GUI tweaks.
-2026.12.18.3 Main tab lower: history drop-down in the title row, one centered
+2026.12.18.4 Main tab lower: history drop-down in the title row, one centered
              progress bar in the status line, Cancel in Both Panes; File
              Filter / Quick Options end at Both Panes, Quick Options re-arranged;
-             snapshot/hash cache messages stay attached in the status line.
+             secondary status line (snapshot/hash cache messages) after the
+             primary status, in its own color.

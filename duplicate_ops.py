@@ -523,7 +523,7 @@ class DuplicateFinderMixin:
         """Duplicate Finder mode: rebuild the right pane's snapshot from the
         left pane's duplicate scan and list it (same colors, the left pane's
         sort order), feed its Statistics View, and report the wasted space on
-        its upper status line. Called after every left-pane listing."""
+        its secondary status line. Called after every left-pane listing."""
         left, right = self.left, self.right
         left_dir = left.entry.text()
         root, index = self._dup_build_right_snapshot()
@@ -588,7 +588,7 @@ class DuplicateFinderMixin:
             timeline.set_folder_open(False)
         self._refresh_pane_timeline(right)
         self.update_type_counts(right)
-        self._set_upper_status(right, "")
+        self._set_secondary_status(right, "")
 
     def _dup_files_of(self, pane, items) -> set:
         """Normalized paths of the duplicate files among `items` of the right

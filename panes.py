@@ -59,8 +59,8 @@ class DirectoryPane:
         self.snapshot_hash_key = None
         self.snapshot_has_counts = False
         # (text, tooltip) shown there while no snapshot is loaded: hash cache
-        # read/write messages -- see SnapshotOpsMixin._set_upper_status.
-        self.upper_status = ("", "")
+        # read/write messages -- see SnapshotOpsMixin._set_secondary_status.
+        self.secondary_status = ("", "")
         # Hide selected (HideOpsMixin): the pane's HiddenPaths (None/empty
         # = nothing hidden), the root folder they belong to, and the button.
         self.hidden_paths = None

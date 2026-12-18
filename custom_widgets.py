@@ -17,6 +17,7 @@ re-imports them below, which binds them in its own namespace exactly
 as if they were still defined there.
 """
 
+import html
 import textwrap
 
 from PySide6.QtCore import Qt, QPoint, QPointF, QObject, QEvent, QRect, QSize
@@ -24,6 +25,7 @@ from PySide6.QtGui import (
     QColor, QPainter, QPen, QPolygonF, QPainterPath, QPalette, QBrush, QRegion, QWheelEvent,
     QLinearGradient,
 )
+from PySide6.QtGui import Qt as _QtGuiQt  # mightBeRichText lives here, not in QtCore's Qt
 from PySide6.QtWidgets import (
     QAbstractSpinBox, QApplication, QAbstractItemView, QComboBox, QPushButton, QScrollBar, QStyle, QProxyStyle,
     QStyledItemDelegate, QStyleOptionViewItem, QStyleOptionSlider, QStylePainter, QToolTip, QWidget,
@@ -2808,6 +2810,51 @@ class PaneTitleRowLayout(QLayout):
         place("right_entry", right_start, right_end - right_start)
 
 
+class StatusLabel(QLabel):
+    """A pane's status-line label (left_/right_selection_label) that keeps a
+    standing message -- the pane's snapshot origin / hash cache / "Copied
+    ..." message, see SnapshotOpsMixin._update_snapshot_label -- attached
+    after whatever status text it is given, in its own color (Settings ->
+    Misc Colors -> "Status line Unselected"). setText()/text() deal with the
+    status text alone, so code that saves and restores a label's text, or
+    compares it, never sees the message (2026-12-18)."""
+
+    _SEPARATOR = "&nbsp;&nbsp;\u00b7&nbsp;&nbsp;"
+
+    def __init__(self, text: str = "", parent=None):
+        super().__init__(parent)
+        self._base = ""
+        self._suffix = ""
+        self._suffix_color = None
+        self.setText(text)
+
+    def setText(self, text: str):
+        self._base = text or ""
+        self._render()
+
+    def text(self) -> str:
+        return self._base
+
+    def set_suffix(self, suffix: str, color: "str | None" = None):
+        """The standing message ("" for none) and its color (None: the
+        label's own text color)."""
+        suffix = suffix or ""
+        if suffix == self._suffix and color == self._suffix_color:
+            return
+        self._suffix = suffix
+        self._suffix_color = color
+        self._render()
+
+    def _render(self):
+        if not self._suffix:
+            super().setText(self._base)
+            return
+        base = self._base if _QtGuiQt.mightBeRichText(self._base) else html.escape(self._base)
+        style = f' style="color:{self._suffix_color};"' if self._suffix_color else ""
+        message = f"<span{style}>{html.escape(self._suffix)}</span>"
+        super().setText(base + self._SEPARATOR + message if base else message)
+
+
 class StatusLineLayout(QLayout):
     """The Main tab's bottom status line, one row (2026-12-18; the progress
     bars and their Cancel buttons used to have a row of their own):
@@ -2983,7 +3030,7 @@ class CenterSplitLayout(QLayout):
     Bottom cells (set_bottom, 2026-12-18): an optional widget under each
     side cell, at the bottom of the row -- the Global File Filter (left)
     and Quick Options (right). They end/start `bottom_gap` from the center
-    item (like neighboring button groups), so the center item (Both
+    item, so the center item (Both
     Panes) can reach down beside them; the side cell above shrinks by the
     bottom row's height plus the gap. Both bottom cells get the taller
     one's height, so their frames line up."""

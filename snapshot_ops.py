@@ -147,41 +147,32 @@ class SnapshotOpsMixin:
             label.setText(message)
 
     def _update_snapshot_label(self, pane):
-        """The pane's status message (it used to be a permanent upper
-        status line of its own, above the entry combo; since 2026-12-18 it
-        goes to the pane's normal status line, left_/right_selection_label):
-        where a loaded snapshot came from, else the last hash cache /
-        "Copied ..." message (see _set_upper_status). Shown once when it
-        changes; the next status message replaces it as usual."""
+        """The pane's standing status message (it used to be an upper status
+        line of its own, above the entry combo): where a loaded snapshot
+        came from, else the last hash cache / "Copied ..." message (see
+        _set_upper_status). Since 2026-12-18 it is attached after whatever
+        the pane's normal status line (left_/right_selection_label, a
+        StatusLabel) shows, in the "Status line Unselected" color, until it
+        is replaced or cleared. Empty text when there is nothing to say."""
         meta = getattr(pane, "snapshot_meta", None)
         if getattr(pane, "snapshot_file", None) and meta:
             text = (f"Snapshot of {meta.get('root_path', '?')} "
                     f"(root: {meta.get('root_name', '?')}, saved {meta.get('created', '?')})")
-            tip = pane.snapshot_file
         else:
-            text, tip = getattr(pane, "upper_status", ("", ""))
-        if not text:
-            pane.shown_upper_status = ""
-            return
-        if text == getattr(pane, "shown_upper_status", ""):
-            return  # already shown (a swap or rebuild re-asks)
-        label = self._selection_label_for_pane(pane) if hasattr(self, "left_selection_label") else None
-        if label is None:
-            return
+            text, _tip = getattr(pane, "upper_status", ("", ""))
+        if not hasattr(self, "left_selection_label"):
+            return  # status line not built yet (it re-applies this once it is)
+        label = self._selection_label_for_pane(pane)
         try:
-            label.setStyleSheet(self._status_line_style(False))
-            label.setText(text)
-            label.setToolTip(tip or text)
-        except RuntimeError:
-            return  # replaced by a UI rebuild
-        pane.shown_upper_status = text
+            label.set_suffix(text, getattr(self, "_status_unselected_color", None))
+        except (RuntimeError, AttributeError):
+            pass  # replaced by a UI rebuild / not a StatusLabel
 
     def _set_upper_status(self, pane, text, tip=None):
-        """Show `text` on the pane's status line (kept in the pane so a
-        loaded snapshot's own message wins while one is shown). A message
-        repeated with the same text shows again."""
+        """Show `text` as the pane's standing status message (kept in the
+        pane so it survives a UI rebuild; a loaded snapshot's own message
+        wins while one is shown)."""
         pane.upper_status = (text, tip or text)
-        pane.shown_upper_status = ""
         self._update_snapshot_label(pane)
 
     # ------------------------------------------------------------- Saving

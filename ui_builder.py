@@ -51,7 +51,7 @@ from dnd_widgets import DirDropLineEdit, DirDropTreeWidget
 from statistics_widget import TimelineWidget, DEFAULT_BIN_COUNT, DEFAULT_LABEL_FONT_PT, TICK_LABEL_ANGLE_DEG
 from listing_ops import COL_MODIFIED, COL_CHANGED, COL_ACCESSED
 from custom_widgets import (
-    SELECTION_HIGHLIGHT_COLOR, EqualSplitLayout, CenterSplitLayout, StatusLineLayout, _INVERT_BUTTON_COLORS, _SELECT_KEY_TO_TAG_COLOR_KEYS,
+    SELECTION_HIGHLIGHT_COLOR, EqualSplitLayout, CenterSplitLayout, StatusLineLayout, StatusLabel, _INVERT_BUTTON_COLORS, _SELECT_KEY_TO_TAG_COLOR_KEYS,
     _DEFAULT_SELECT_COLORS, _SCROLLBAR_COLORS,
     _DEFAULT_MAIN_BUTTON_COLORS, _MAIN_BUTTON_ICON_KINDS,
     _STATS_BUTTON_KEYS, _THEME_DEFAULT_MAIN_BUTTON_KEYS,
@@ -818,7 +818,9 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         whole row, for the Comparison Options copy and Quick Options
         (ComparisonCopyMixin), lowered to end just above the status line."""
         row = QWidget()
-        layout = CenterSplitLayout(row, _PANE_GAP, bottom_gap=_CLUSTER_GROUP_GAP)
+        # bottom_gap: the same gap as between the Both Panes group and the
+        # Duplicate Finder block (the row's own cell spacing).
+        layout = CenterSplitLayout(row, _PANE_GAP, bottom_gap=_PANE_GAP)
         layout.setContentsMargins(_PANE_SIDE_MARGIN, 0, _PANE_SIDE_MARGIN, 0)
         # Lower button rows may reach into the free middle under the Both Panes
         # group -- with two panes only when the right one is mirrored (its
@@ -1399,6 +1401,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             if tree is None or label is None:
                 continue
             label.setStyleSheet(self._status_line_style(bool(tree.selectedItems())))
+            self._update_snapshot_label(pane)  # its message's color
 
     def _default_button_colors(self) -> tuple[str, str]:
         """Neutral color for buttons that don't already have a
@@ -1744,11 +1747,11 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         # also where that side's own operation status text lives (see
         # docstring above) -- left-aligned toward the left pane's own
         # edge, right-aligned toward the right pane's.
-        self.left_selection_label = QLabel("")
+        self.left_selection_label = StatusLabel("")
         self.left_selection_label.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
         self.left_selection_label.setStyleSheet("padding: 2px 0;")
 
-        self.right_selection_label = QLabel("")
+        self.right_selection_label = StatusLabel("")
         self.right_selection_label.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
         self.right_selection_label.setStyleSheet("padding: 2px 0;")
 
@@ -1786,6 +1789,9 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         layout.set_widget("left_label", self.left_selection_label)
         layout.set_widget("bar", self.progress_bar)
         layout.set_widget("right_label", self.right_selection_label)
+        # Each pane's standing message, attached after its status text.
+        for pane in (self.left, self.right):
+            self._update_snapshot_label(pane)
         return container
 
     def _build_filter_frame(self) -> QGroupBox:

@@ -58,10 +58,6 @@ class DirectoryPane:
         self.snapshot_full_index = None
         self.snapshot_hash_key = None
         self.snapshot_has_counts = False
-        # Last status message shown on the pane's status line by
-        # SnapshotOpsMixin._update_snapshot_label (so a rebuild or swap does
-        # not show it again).
-        self.shown_upper_status = ""
         # (text, tooltip) shown there while no snapshot is loaded: hash cache
         # read/write messages -- see SnapshotOpsMixin._set_upper_status.
         self.upper_status = ("", "")

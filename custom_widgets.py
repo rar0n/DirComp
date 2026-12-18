@@ -2809,31 +2809,21 @@ class PaneTitleRowLayout(QLayout):
 
 
 class StatusLineLayout(QLayout):
-    """The Main tab's bottom status line, one row (2026-12-18; it used to be
-    two, the progress bars and their Cancel buttons on a row of their own).
-    Each pane's half of the row is split at the pane's middle:
+    """The Main tab's bottom status line, one row (2026-12-18; the progress
+    bars and their Cancel buttons used to have a row of their own):
 
-      * outer half: the pane's status label (selection count / operation
-        status -- `left_label`, `right_label`), at the pane's outer edge;
-      * inner half: while an operation runs, that pane's progress bar
-        (`left_bar`, `right_bar`); otherwise the pane's upper status line
-        (`left_info`, `right_info`: snapshot origin, hash cache messages),
-        when it has something to say.
+      [left status label]  [==== progress bar ====]  [right status label]
 
-    The one Cancel button (`cancel`) sits in the middle of the row, between
-    the two panes, like the Both Panes group above it; it and the bars are
-    only shown while an operation runs (TransferMixin). When a pane's inner
-    half is empty (no bar, no upper status), its status label may use the
-    whole half, up to Cancel or the middle of the row.
+    The one progress bar is centered in the row, a quarter of its width
+    (1/8 to each side of the middle); each pane's status label (selection
+    count / operation status / messages -- `left_label`, `right_label`)
+    takes the room between its edge of the row and the bar. Cancel is in
+    the Both Panes group (UiBuilderMixin._build_both_panes_group)."""
 
-    The row keeps one height (its tallest widget, shown or not), so nothing
-    above it moves when the bars and Cancel come and go."""
+    NAMES = ("left_label", "bar", "right_label")
 
-    NAMES = ("left_label", "left_info", "left_bar", "cancel", "right_bar", "right_info", "right_label")
-
-    def __init__(self, parent, pane_gap: int, spacing: int = 6):
+    def __init__(self, parent, spacing: int = 6):
         super().__init__(parent)
-        self._gap = pane_gap
         self._spacing = spacing
         self._slots = {}  # name -> QWidgetItem
         self._order = []
@@ -2869,22 +2859,17 @@ class StatusLineLayout(QLayout):
     def expandingDirections(self):
         return Qt.Horizontal
 
-    def _shown(self, name) -> bool:
-        item = self._slots.get(name)
-        return item is not None and not item.isEmpty()
+    @staticmethod
+    def _item_height(item) -> int:
+        widget = item.widget()
+        if widget is None:
+            return item.sizeHint().height()
+        return max(widget.sizeHint().height(), widget.minimumHeight())
 
     def sizeHint(self):
-        # Hidden widgets count too: the row's height must not change when
-        # the bars and Cancel are shown or hidden.
-        height = 0
-        for item in self._slots.values():
-            widget = item.widget()
-            if widget is not None:
-                height = max(height, widget.sizeHint().height(), widget.minimumHeight())
-        cancel = self._slots.get("cancel")
-        cancel_w = cancel.widget().sizeHint().width() if cancel is not None and cancel.widget() else 0
+        height = max([self._item_height(item) for item in self._slots.values()] or [0])
         m = self.contentsMargins()
-        return QSize(cancel_w + 4 * self._spacing + m.left() + m.right(), height + m.top() + m.bottom())
+        return QSize(4 * self._spacing + m.left() + m.right(), height + m.top() + m.bottom())
 
     def minimumSize(self):
         return self.sizeHint()
@@ -2900,34 +2885,16 @@ class StatusLineLayout(QLayout):
             item = self._slots.get(name)
             if item is None or item.isEmpty():
                 return
-            h = min(height, max(item.sizeHint().height(), item.widget().minimumHeight()))
+            h = min(height, self._item_height(item))
             y = inner.y() + (height - h) // 2
             item.setGeometry(QRect(int(x0), y, max(0, int(x1 - x0)), h))
 
-        # The panes' halves, as in the panes row (EqualSplitLayout).
-        half = (inner.width() - self._gap) // 2
-        left0, left1 = inner.x(), inner.x() + half
-        right0, right1 = inner.right() + 1 - half, inner.right() + 1
-        left_mid = (left0 + left1) // 2
-        right_mid = (right0 + right1) // 2
-
-        if self._shown("cancel"):
-            cancel_w = self._slots["cancel"].sizeHint().width()
-            cx0 = rect.x() + (rect.width() - cancel_w) // 2
-            place("cancel", cx0, cx0 + cancel_w)
-            inner_left_end, inner_right_start = cx0 - sp, cx0 + cancel_w + sp
-        else:
-            inner_left_end, inner_right_start = left1, right0
-
-        left_busy = self._shown("left_bar") or self._shown("left_info")
-        place("left_label", left0, (left_mid - sp) if left_busy else inner_left_end)
-        place("left_bar", left_mid, inner_left_end)
-        place("left_info", left_mid, inner_left_end)
-
-        right_busy = self._shown("right_bar") or self._shown("right_info")
-        place("right_label", (right_mid + sp) if right_busy else inner_right_start, right1)
-        place("right_bar", inner_right_start, right_mid)
-        place("right_info", inner_right_start, right_mid)
+        bar_w = rect.width() // 4
+        bx0 = rect.x() + (rect.width() - bar_w) // 2
+        bx1 = bx0 + bar_w
+        place("bar", bx0, bx1)
+        place("left_label", inner.x(), bx0 - sp)
+        place("right_label", bx1 + sp, inner.right() + 1)
 
 
 class EqualSplitLayout(QLayout):
@@ -3011,12 +2978,23 @@ class CenterSplitLayout(QLayout):
     (so a hidden right cluster does not make the left one grow); the center
     item is always expected to be visible. Used for the row of button groups
     below the two panes (Select/File Op/Clipboard of each pane either side
-    of the central Both Panes group), see ui_builder._build_cluster_row."""
+    of the central Both Panes group), see ui_builder._build_cluster_row.
 
-    def __init__(self, parent=None, spacing: int = 6):
+    Bottom cells (set_bottom, 2026-12-18): an optional widget under each
+    side cell, at the bottom of the row -- the Global File Filter (left)
+    and Quick Options (right). They end/start `bottom_gap` from the center
+    item (like neighboring button groups), so the center item (Both
+    Panes) can reach down beside them; the side cell above shrinks by the
+    bottom row's height plus the gap. Both bottom cells get the taller
+    one's height, so their frames line up."""
+
+    def __init__(self, parent=None, spacing: int = 6, bottom_gap: int = 0):
         super().__init__(parent)
-        self._items = []  # [left, center, right]
+        self._items = []  # every item: the three cells, then any bottom cells
+        self._cells = []  # [left, center, right]
+        self._bottoms = {}  # "left"/"right" -> QWidgetItem
         self._gap = spacing
+        self._bottom_gap = bottom_gap
         # Width of the row as of the last setGeometry, set before the cells'
         # own geometry is -- so whoever is notified by a cell's resize reads
         # a width that already agrees with it (see side_width).
@@ -3030,6 +3008,16 @@ class CenterSplitLayout(QLayout):
 
     def addItem(self, item):
         self._items.append(item)
+        if len(self._cells) < 3:
+            self._cells.append(item)
+        self.invalidate()
+
+    def set_bottom(self, side: str, widget):
+        """side: "left" or "right" -- see the class docstring."""
+        self.addChildWidget(widget)
+        item = QWidgetItem(widget)
+        self._bottoms[side] = item
+        self._items.append(item)
         self.invalidate()
 
     def count(self):
@@ -3041,6 +3029,11 @@ class CenterSplitLayout(QLayout):
     def takeAt(self, index):
         if 0 <= index < len(self._items):
             item = self._items.pop(index)
+            if item in self._cells:
+                self._cells.remove(item)
+            for side, bottom in list(self._bottoms.items()):
+                if bottom is item:
+                    del self._bottoms[side]
             self.invalidate()
             return item
         return None
@@ -3049,21 +3042,21 @@ class CenterSplitLayout(QLayout):
         return Qt.Horizontal
 
     def center_width(self) -> int:
-        if len(self._items) < 3:
+        if len(self._cells) < 3:
             return 0
-        return self._items[1].sizeHint().width()
+        return self._cells[1].sizeHint().width()
 
     def center_height(self) -> int:
         """Height of the center item (top-aligned): below it the middle is free."""
-        if len(self._items) < 3:
+        if len(self._cells) < 3:
             return 0
-        return self._items[1].sizeHint().height()
+        return self._cells[1].sizeHint().height()
 
     def extra_width(self) -> int:
         """How far a side cell's lower rows may reach toward the middle,
         below the center item: half of the center item plus the gap, so the
         two sides stay a gap apart there."""
-        if len(self._items) < 3:
+        if len(self._cells) < 3:
             return 0
         return (self.center_width() + self._gap) // 2
 
@@ -3074,8 +3067,26 @@ class CenterSplitLayout(QLayout):
         inner = total_width - margins.left() - margins.right()
         return max(0, (inner - self.center_width() - 2 * self._gap) // 2)
 
+    def _bottom(self, side):
+        item = self._bottoms.get(side)
+        return None if item is None or item.isEmpty() else item
+
+    def _bottom_height(self, size_of) -> int:
+        return max((size_of(item).height() for item in self._bottoms.values() if not item.isEmpty()),
+                   default=0)
+
     def _height(self, size_of) -> int:
-        return max((size_of(item).height() for item in self._items if not item.isEmpty()), default=0)
+        bottom_h = self._bottom_height(size_of)
+        heights = []
+        for index, item in enumerate(self._cells):
+            if item.isEmpty():
+                continue
+            h = size_of(item).height()
+            side = {0: "left", 2: "right"}.get(index)
+            if side is not None and self._bottom(side) is not None:
+                h += self._gap + bottom_h
+            heights.append(h)
+        return max(heights or [bottom_h])
 
     def sizeHint(self):
         margins = self.contentsMargins()
@@ -3090,11 +3101,11 @@ class CenterSplitLayout(QLayout):
     def setGeometry(self, rect):
         super().setGeometry(rect)
         self.total_width = rect.width()
-        if len(self._items) < 3:
+        if len(self._cells) < 3:
             return
         margins = self.contentsMargins()
         area = rect.adjusted(margins.left(), margins.top(), -margins.right(), -margins.bottom())
-        left, center, right = self._items
+        left, center, right = self._cells
         side = self.side_width(rect.width())
         center_w = self.center_width()
         # Odd leftover pixels go into the gap before the right cell.
@@ -3105,11 +3116,24 @@ class CenterSplitLayout(QLayout):
         extra = self.extra_width()
         extra_l = extra if self.extend_left else 0
         extra_r = extra if self.extend_right else 0
-        left.setGeometry(QRect(area.x(), area.y(), side + extra_l, area.height()))
         center_x = area.x() + side + self._gap
-        center.setGeometry(QRect(center_x, area.y(), center_w, min(area.height(), center.sizeHint().height())))
         right_x = center_x + center_w + self._gap + leftover
-        right.setGeometry(QRect(right_x - extra_r, area.y(), side + extra_r, area.height()))
+        # Bottom cells: at the bottom of the row, from the row's edge to
+        # bottom_gap from the center item; the side cell above them shrinks.
+        bottom_h = self._bottom_height(lambda item: item.sizeHint())
+        bottom_y = area.y() + area.height() - bottom_h
+        left_h = right_h = area.height()
+        if self._bottom("left") is not None:
+            left_h = max(0, area.height() - bottom_h - self._gap)
+            self._bottom("left").setGeometry(
+                QRect(area.x(), bottom_y, center_x - self._bottom_gap - area.x(), bottom_h))
+        if self._bottom("right") is not None:
+            right_h = max(0, area.height() - bottom_h - self._gap)
+            bx = center_x + center_w + self._bottom_gap
+            self._bottom("right").setGeometry(QRect(bx, bottom_y, area.x() + area.width() - bx, bottom_h))
+        left.setGeometry(QRect(area.x(), area.y(), side + extra_l, left_h))
+        center.setGeometry(QRect(center_x, area.y(), center_w, min(area.height(), center.sizeHint().height())))
+        right.setGeometry(QRect(right_x - extra_r, area.y(), side + extra_r, right_h))
         # The widened cells overlap the center one: keep it on top so its
         # buttons stay clickable.
         if center.widget() is not None:

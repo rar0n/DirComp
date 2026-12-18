@@ -147,47 +147,41 @@ class SnapshotOpsMixin:
             label.setText(message)
 
     def _update_snapshot_label(self, pane):
-        """The pane's permanent upper status line (now in the inner half of
-        the pane's side of the bottom status line, see
-        UiBuilderMixin._build_status_line): where a loaded snapshot came
-        from, else the last hash cache message (see _set_upper_status).
-        Empty text when there is nothing to say."""
-        label = getattr(pane, "snapshot_info_label", None)
-        if label is None:
-            return
+        """The pane's status message (it used to be a permanent upper
+        status line of its own, above the entry combo; since 2026-12-18 it
+        goes to the pane's normal status line, left_/right_selection_label):
+        where a loaded snapshot came from, else the last hash cache /
+        "Copied ..." message (see _set_upper_status). Shown once when it
+        changes; the next status message replaces it as usual."""
         meta = getattr(pane, "snapshot_meta", None)
         if getattr(pane, "snapshot_file", None) and meta:
-            label.setText(f"Snapshot of {meta.get('root_path', '?')} "
-                          f"(root: {meta.get('root_name', '?')}, saved {meta.get('created', '?')})")
-            label.setToolTip(pane.snapshot_file)
+            text = (f"Snapshot of {meta.get('root_path', '?')} "
+                    f"(root: {meta.get('root_name', '?')}, saved {meta.get('created', '?')})")
+            tip = pane.snapshot_file
         else:
             text, tip = getattr(pane, "upper_status", ("", ""))
-            label.setText(text)
-            label.setToolTip(tip or text)
-        self._refresh_upper_status_visibility(pane)
-
-    def _refresh_upper_status_visibility(self, pane):
-        """Shows the pane's upper status line only while it has text and
-        the pane's progress bar (same spot in the status line) is hidden --
-        so an empty one leaves its room to the status label beside it (see
-        StatusLineLayout). The Duplicate Finder pane has none."""
-        label = getattr(pane, "snapshot_info_label", None)
+        if not text:
+            pane.shown_upper_status = ""
+            return
+        if text == getattr(pane, "shown_upper_status", ""):
+            return  # already shown (a swap or rebuild re-asks)
+        label = self._selection_label_for_pane(pane) if hasattr(self, "left_selection_label") else None
         if label is None:
             return
-        bar_name = "right_progress_bar" if pane is getattr(self, "right", None) else "left_progress_bar"
-        bar = getattr(self, bar_name, None)
         try:
-            dup_pane = pane is getattr(self, "right", None) and not getattr(self, "_dual_pane_enabled", True)
-            bar_shown = bar is not None and not bar.isHidden()
-            label.setVisible(bool(label.text()) and not bar_shown and not dup_pane)
+            label.setStyleSheet(self._status_line_style(False))
+            label.setText(text)
+            label.setToolTip(tip or text)
         except RuntimeError:
-            pass  # widgets from before a UI rebuild, already deleted
+            return  # replaced by a UI rebuild
+        pane.shown_upper_status = text
 
     def _set_upper_status(self, pane, text, tip=None):
-        """Show `text` on the pane's upper status line (kept in the pane so
-        it survives a UI rebuild; a loaded snapshot's own line wins while
-        one is shown)."""
+        """Show `text` on the pane's status line (kept in the pane so a
+        loaded snapshot's own message wins while one is shown). A message
+        repeated with the same text shows again."""
         pane.upper_status = (text, tip or text)
+        pane.shown_upper_status = ""
         self._update_snapshot_label(pane)
 
     # ------------------------------------------------------------- Saving

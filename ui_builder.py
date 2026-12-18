@@ -684,32 +684,19 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         if self._symmetrical_buttons:
             global_options.setAlignment(Qt.AlignRight)
         if not self._dual_pane_enabled:
-            # Duplicate Finder mode: the filter goes under the left pane's
-            # button groups, and Quick Options and the Comparison Options
-            # copy share one block at the lower right, spanning this row and
-            # the one that used to be below it (see _build_cluster_row).
+            # Duplicate Finder mode: Quick Options and the Comparison Options
+            # copy share one block at the lower right, as tall as the button
+            # groups and the Global File Filter together (see
+            # _build_cluster_row).
             global_options.setParent(central)
-            main_layout.addWidget(self._build_cluster_row(filter_frame))
-            self._bottom_row_layout = None
-        else:
-            main_layout.addWidget(self._build_cluster_row())
+        # The Global File Filter (and, Compare folders mode, Quick Options)
+        # sit in the cluster row's bottom cells, under the button groups and
+        # beside the Both Panes group (2026-12-18; they used to be a row of
+        # their own, each as wide as its pane).
+        main_layout.addWidget(self._build_cluster_row(filter_frame, global_options))
 
-            # Bottom row: Global File Filter and Quick Options. The two
-            # halves of the row mirror the two panes above (same equal
-            # stretch, same gap), so the filter spans the left pane's width
-            # and Quick Options the right pane's (its contents keep their
-            # places; the extra width is room for future options).
-            bottom_row = EqualSplitLayout(None, _PANE_GAP)
-            bottom_row.addWidget(filter_frame)
-            bottom_row.addWidget(global_options)
-            main_layout.addLayout(bottom_row)
-            self._bottom_row_layout = bottom_row
-
-        # Bottom status line: two directional progress bars flanking a
-        # shared Cancel button, with the operation label centered next
-        # to Cancel -- see _build_status_line. Replaces the old floating
-        # "Status" group entirely; no positioning upkeep needed since
-        # it's a normal row in main_layout like the one above it.
+        # Bottom status line: each pane's status label either side of the
+        # one centered progress bar -- see _build_status_line.
         main_layout.addWidget(self._build_status_line())
 
         return central
@@ -812,46 +799,40 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         self._apply_title_style()
         return row
 
-    def _build_cluster_row(self, filter_frame=None) -> QWidget:
+    def _build_cluster_row(self, filter_frame, global_options) -> QWidget:
         """The row under both panes: the left pane's button cluster, the
-        central "Both Panes" group (Swap; room for more folder-level
-        actions later, e.g. a one-go synchronize), and the right pane's
-        cluster. The two clusters share the width the central group leaves
-        over equally (see CenterSplitLayout and
-        ResponsiveLayoutMixin._cluster_available_width), so they
+        central "Both Panes" group (Sync, Swap, Unhide both, Show all,
+        Cancel), and the right pane's cluster. The two clusters share the
+        width the central group leaves over equally (see CenterSplitLayout
+        and ResponsiveLayoutMixin._cluster_available_width), so they
         re-arrange their buttons for that narrower width. Not mirrored by
         Symmetrical GUI.
 
-        Duplicate Finder mode (`filter_frame` given): the left cell holds
-        the left cluster with the Global File Filter below it, and the right
-        cell is one block, as tall as both, for the Comparison Options copy
-        and Quick Options (ComparisonCopyMixin), lowered to end just above
-        the progress bar."""
+        Under the left cluster, at the bottom of the row, the Global File
+        Filter, ending at the Both Panes group; Compare folders mode: under
+        the right cluster Quick Options, starting at the Both Panes group
+        (CenterSplitLayout's bottom cells) -- so the Both Panes group can
+        reach down beside them.
+
+        Duplicate Finder mode: the right cell is one block, as tall as the
+        whole row, for the Comparison Options copy and Quick Options
+        (ComparisonCopyMixin), lowered to end just above the status line."""
         row = QWidget()
-        layout = CenterSplitLayout(row, _PANE_GAP)
+        layout = CenterSplitLayout(row, _PANE_GAP, bottom_gap=_CLUSTER_GROUP_GAP)
         layout.setContentsMargins(_PANE_SIDE_MARGIN, 0, _PANE_SIDE_MARGIN, 0)
         # Lower button rows may reach into the free middle under the Both Panes
         # group -- with two panes only when the right one is mirrored (its
         # buttons are anchored to the right edge); with one pane (Duplicate
-        # Finder) the left cluster may always.
-        # In Duplicate Finder mode the right cell reaches under the center too: the
-        # "Extra copies keep" group there is as wide as the Global File Filter.
-        layout.extend_right = (not self._dual_pane_enabled) or bool(self._symmetrical_buttons)
+        # Finder) the left cluster may always. The Duplicate Finder block on
+        # the right does not: the Both Panes group reaches down to the
+        # bottom of the row there.
+        layout.extend_right = self._dual_pane_enabled and bool(self._symmetrical_buttons)
+        layout.addWidget(self.left.cluster_container)
+        layout.addWidget(self._build_both_panes_group())
         if self._dual_pane_enabled:
-            layout.addWidget(self.left.cluster_container)
-            layout.addWidget(self._build_both_panes_group())
             layout.addWidget(self.right.cluster_container)
+            layout.set_bottom("right", global_options)
         else:
-            left_cell = QWidget()
-            left_cell.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
-            left_layout = QVBoxLayout(left_cell)
-            left_layout.setContentsMargins(0, 0, 0, 0)
-            left_layout.setSpacing(_PANE_GAP)
-            left_layout.addWidget(self.left.cluster_container)
-            left_layout.addStretch(1)
-            left_layout.addWidget(filter_frame)
-            layout.addWidget(left_cell)
-            layout.addWidget(self._build_both_panes_group())
             # The right pane is only a list of the duplicates, so its button
             # groups are not shown (and never get arranged -- see
             # _update_responsive_layout). In their place: the block with a
@@ -865,6 +846,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             QHBoxLayout(holder).setContentsMargins(0, 0, 0, 0)
             self._cmp_copy_holder = holder
             layout.addWidget(holder)
+        layout.set_bottom("left", filter_frame)
         self._cluster_row = row
         self._cluster_row_layout = layout
         self._apply_mode_button_colors()
@@ -874,7 +856,9 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
     def _build_both_panes_group(self) -> QGroupBox:
         """The central "Both Panes" button group -- one button column for
         now (self._both_panes_buttons, top to bottom; append further buttons
-        there)."""
+        there). Its last row is the Cancel button for any running operation.
+        The group reaches down beside the Global File Filter / Quick Options
+        (see CenterSplitLayout's bottom cells)."""
         uniform_w, uniform_h = self._uniform_button_size()
         group = QGroupBox("Both Panes")
         grid = QGridLayout(group)
@@ -891,7 +875,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         self.swap_pane_button.setFixedSize(uniform_w, uniform_h)
         self.swap_pane_button.clicked.connect(lambda checked=False: self._swap_panes())
         # One row tall like the rest of the group, always (the group keeps
-        # its four rows); just "Sync" if "2-way Sync" doesn't fit.
+        # its five rows); just "Sync" if "2-way Sync" doesn't fit.
         self.sync_button = QPushButton()
         self.sync_button.setStyleSheet(_bevel_button_stylesheet(*self._main_button_color_for("sync")))
         self.sync_button.setText(fitting_button_text(self.sync_button, uniform_w, "2-way Sync", "Sync"))
@@ -919,8 +903,21 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             "is left as it is). Highlighted while any of these is in effect.")
         self.show_all_button.setFixedSize(uniform_w, uniform_h)
         self.show_all_button.clicked.connect(self.show_all)
+        # Cancel (5th row, 2026-12-18; it used to sit beside the progress
+        # bars in the status line): stops whatever operation is running, on
+        # either pane -- only one ever runs at once. Disabled while nothing
+        # runs (TransferMixin enables it per operation).
+        self.cancel_button = QPushButton("Cancel")
+        self.cancel_button.setFixedSize(uniform_w, uniform_h)
+        self.cancel_button.setStyleSheet(self._cancel_button_stylesheet())
+        self.cancel_button.setToolTip("Stop the current operation (either pane's)")
+        self.cancel_button.clicked.connect(self._on_cancel_button_clicked)
+        self.cancel_button.setEnabled(False)
+        # Code that picks "this side's Cancel" still works: both are this one.
+        self.left_cancel_button = self.cancel_button
+        self.right_cancel_button = self.cancel_button
         self._both_panes_buttons = [self.sync_button, self.swap_pane_button, self.unhide_all_button,
-                                    self.show_all_button]
+                                    self.show_all_button, self.cancel_button]
         for row, button in enumerate(self._both_panes_buttons):
             grid.addWidget(button, row, 0, alignment=Qt.AlignHCenter)
         self.both_panes_group = group
@@ -1711,59 +1708,34 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         )
 
     def _build_status_line(self) -> QWidget:
-        """Bottom status line -- one row (2026-12-18; the progress bars and
-        their two Cancel buttons used to have a row of their own above it),
-        laid out by StatusLineLayout:
+        """Bottom status line -- one row (2026-12-18), laid out by
+        StatusLineLayout:
 
-          [left status label | left bar/upper status] [Cancel] [right bar/upper status | right status label]
+          [left status label]  [==== progress bar ====]  [right status label]
 
-        left_selection_label/right_selection_label sit in the outer half of
-        their pane -- doing double duty as both each side's live selection
-        count AND that side's own operation status text ("Enumerating...",
-        "Copying...", a live "N items" tick, etc, set by TransferMixin/
-        SelectionMixin -- see _active_status_label); a load/operation's
+        left_selection_label/right_selection_label sit at their pane's
+        edge, doing double duty as each side's live selection count, that
+        side's own operation status text ("Enumerating...", "Copying...",
+        a live "N items" tick, etc, set by TransferMixin/SelectionMixin --
+        see _active_status_label) and its messages (hash cache, snapshot
+        origin, "Copied ..." -- see SnapshotOpsMixin._set_upper_status); a
         result just sits in that label until the next thing overwrites it.
 
-        The inner half of each pane's side holds that side's progress bar
-        while one of its operations runs (left fills left-to-right, right
-        right-to-left via setInvertedAppearance), and otherwise the pane's
-        upper status line (pane.snapshot_info_label: snapshot origin, hash
-        cache messages -- it used to sit in the top row, where the entry
-        combo is now). One Cancel button in the middle of the row serves
-        both sides (only one operation ever runs at once). The bars and
-        Cancel are hidden while nothing runs -- shown only once an
-        operation has lasted a moment, so a quick one doesn't flash them
-        (see TransferMixin._schedule_progress_controls).
-        left_cancel_button/right_cancel_button are both this one button,
-        so code that picks "this side's Cancel" still works.
-        """
-        default_bg, default_fg = self._default_button_colors()
-        uniform_w, uniform_h = self._uniform_button_size()
-        cancel_w = uniform_w + QFontMetrics(self.font()).horizontalAdvance("M")
-
-        def make_bar(inverted: bool) -> QProgressBar:
-            bar = QProgressBar()
-            bar.setTextVisible(False)
-            bar.setFixedHeight(20)
-            bar.setRange(0, 1)
-            bar.setValue(0)
-            bar.setInvertedAppearance(inverted)
-            bar.setStyleSheet(self._status_progress_bar_stylesheet())
-            bar.setVisible(False)
-            return bar
-
-        self.left_progress_bar = make_bar(False)
-        self.right_progress_bar = make_bar(True)
-
-        self.cancel_button = QPushButton("Cancel")
-        self.cancel_button.setFixedSize(cancel_w, uniform_h)
-        self.cancel_button.setStyleSheet(self._cancel_button_stylesheet())
-        self.cancel_button.setToolTip("Stop the current operation")
-        self.cancel_button.clicked.connect(self._on_cancel_button_clicked)
-        self.cancel_button.setEnabled(False)
-        self.cancel_button.setVisible(False)
-        self.left_cancel_button = self.cancel_button
-        self.right_cancel_button = self.cancel_button
+        One progress bar, always shown, centered: a quarter of the row's
+        width. A left-pane operation fills it left-to-right, a right-pane
+        one right-to-left (setInvertedAppearance, set per operation by
+        TransferMixin). left_progress_bar and right_progress_bar are both
+        this one bar, so code that picks "this side's bar" still works.
+        The Cancel button lives in the Both Panes group (see
+        _build_both_panes_group)."""
+        self.progress_bar = QProgressBar()
+        self.progress_bar.setTextVisible(False)
+        self.progress_bar.setFixedHeight(20)
+        self.progress_bar.setRange(0, 1)
+        self.progress_bar.setValue(0)
+        self.progress_bar.setStyleSheet(self._status_progress_bar_stylesheet())
+        self.left_progress_bar = self.progress_bar
+        self.right_progress_bar = self.progress_bar
 
         # Left/right pane selection counts -- moved here from the
         # Select group's own title (see selection_ops.py, wherever it
@@ -1808,27 +1780,12 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         self.right_selection_label.setFixedHeight(status_line_h)
 
         container = QWidget()
-        layout = StatusLineLayout(container, _PANE_GAP)
+        layout = StatusLineLayout(container)
         layout.setContentsMargins(_PANE_SIDE_MARGIN, 0, _PANE_SIDE_MARGIN, 0)
         self._status_line_layout = layout
         layout.set_widget("left_label", self.left_selection_label)
+        layout.set_widget("bar", self.progress_bar)
         layout.set_widget("right_label", self.right_selection_label)
-        layout.set_widget("left_bar", self.left_progress_bar)
-        layout.set_widget("right_bar", self.right_progress_bar)
-        layout.set_widget("cancel", self.cancel_button)
-        # Each pane's upper status line, in the inner half of its side --
-        # mirrored on the right (its text ends toward the middle of the
-        # pane, like the right status label ends at the pane's edge).
-        for side, pane in (("left", self.left), ("right", self.right)):
-            info = pane.snapshot_info_label
-            info.setParent(container)
-            # Ignored: the label's own text length must not shift anything --
-            # the text elides.
-            info.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
-            info.setAlignment((Qt.AlignRight if side == "right" else Qt.AlignLeft) | Qt.AlignVCenter)
-            layout.set_widget(f"{side}_info", info)
-        for pane in (self.left, self.right):
-            self._refresh_upper_status_visibility(pane)
         return container
 
     def _build_filter_frame(self) -> QGroupBox:
@@ -2129,7 +2086,6 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             nice_bins_row2_slot.setContentsMargins(0, 0, 0, 0)
             row2.addLayout(nice_bins_row2_slot, 1)
             self._quick_nice_bins_slots = (nice_bins_row1_slot, nice_bins_row2_slot)
-            self._quick_options_row2 = row2  # the slider's room is measured on it
         else:
             self._quick_nice_bins_slots = None
 

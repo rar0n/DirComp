@@ -18,7 +18,7 @@ from PySide6.QtWidgets import (
 
 from constants import CHANGED_FIELD_LABEL, TIMELINE_SCROLLBAR_RANGE, _CLUSTER_GROUP_PAD, _CLUSTER_V_GAP, _PANE_SIDE_MARGIN, _DISABLED_CHECKBOX_STYLE
 from custom_widgets import (
-    ElidedLabel, InvertButton, ResizeNotifyWidget, _MAIN_BUTTON_ICON_KINDS, _SelectionColorDelegate, _SelectionMarkerScrollBar,
+    InvertButton, ResizeNotifyWidget, _MAIN_BUTTON_ICON_KINDS, _SelectionColorDelegate, _SelectionMarkerScrollBar,
     _ThemedScrollBar, _bevel_button_stylesheet, fitting_button_text,
 )
 from dnd_widgets import DirDropComboBox, DirDropTreeWidget
@@ -93,19 +93,10 @@ class PaneBuilderMixin:
         entry.historyEntryActivated.connect(lambda path, p=pane: self._on_history_entry_activated(p, path))
         # DEL on a dropdown entry removes it from the history.
         entry.historyEntryDeleted.connect(lambda path, p=pane: self._on_history_entry_deleted(p, path))
-        # Where a loaded snapshot came from (original path, root name); hidden
-        # for live folders -- see SnapshotOpsMixin._update_snapshot_label.
-        # Now a permanent upper status line (filled below, once the Hash /
-        # Rehash buttons exist): snapshot origin while a snapshot is loaded,
-        # else hash cache read/write messages.
-        snapshot_info_label = ElidedLabel("")
-        pane.snapshot_info_label = snapshot_info_label
-        self._update_snapshot_label(pane)
-        # The status line itself is not part of this pane's layout: it sits
-        # in the inner half of this pane's side of the bottom status line,
-        # where the progress bar shows while an operation runs (see
-        # UiBuilderMixin._build_status_line).
-        # Neither is the entry combo (2026-12-18): it sits in the Main tab's
+        # The pane's status messages (snapshot origin, hash cache messages)
+        # go to its side of the bottom status line (see
+        # SnapshotOpsMixin._update_snapshot_label).
+        # The entry combo is not part of this pane's layout either (2026-12-18): it sits in the Main tab's
         # top row, between this pane's "File List View" title and the mode
         # switch (see UiBuilderMixin._build_main_tab_top_row) -- one row
         # less above the File List View.
@@ -450,8 +441,7 @@ class PaneBuilderMixin:
             title.setFixedHeight(entry.sizeHint().height())
             # Takes the entry combo's place in the Main tab's top row (see
             # UiBuilderMixin._build_main_tab_top_row).
-            for widget in (snapshot_info_label, entry):
-                widget.setVisible(False)
+            entry.setVisible(False)
             pane.dup_title_label = title
 
         free_space_label = QLabel("")

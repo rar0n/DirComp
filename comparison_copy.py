@@ -521,36 +521,28 @@ class ComparisonCopyMixin:
         return SpinSlider(spin, width=groove_width, live=False)
 
     def _fill_quick_nice_bins(self):
-        """Compare folders mode: fills Quick Options' two slots -- Nice
-        bins, Binary sizes and Pane drag'n'drop (copies of the Settings
-        tab's) on row 1 (after Recursive Folder Selections), Bin count +
-        spin box + slider on row 2 (after Expand To Selection)."""
+        """Compare folders mode: fills Quick Options' two slots with copies
+        of the Settings tab's controls -- Binary sizes and Pane drag'n'drop
+        on row 1 (after Recursive Folder Selections); Nice bins, then
+        "Bin count:" and its spin box, on row 2 (after Expand To
+        Selection). No slider beside the spin box (2026-12-18): Quick
+        Options is narrower now, ending at the Both Panes group."""
         slots = getattr(self, "_quick_nice_bins_slots", None)
         if not slots:
             return
         row1_slot, row2_slot = slots
         nice_cb, label, spin = self._nice_bins_copy_widgets()
         row1_slot.addSpacing(16)
-        row1_slot.addWidget(nice_cb)
-        row1_slot.addSpacing(12)
         row1_slot.addWidget(self._mirror_checkbox(self.use_binary_sizes_cb, "Binary sizes"))
         row1_slot.addSpacing(12)
         row1_slot.addWidget(self._mirror_checkbox(self.pane_dnd_cb, "Pane drag'n'drop"))
         row1_slot.addStretch(1)
         row2_slot.addSpacing(16)
+        row2_slot.addWidget(nice_cb)
+        row2_slot.addSpacing(12)
         row2_slot.addWidget(label)
         row2_slot.addWidget(spin)
-        row2_slot.addSpacing(8)
-        # Narrowing the window squeezes the slider first (down to a stub,
-        # where it's hidden); past that the row is clipped like the rest
-        # of Quick Options. The big stretch factor gives it the spare
-        # room (up to its full width) ahead of the trailing stretch.
-        slider = SpinSlider(spin, live=False, min_width=24)
-        row2_slot.addWidget(slider, 1000)
         row2_slot.addStretch(1)
-        # Once squeezed to its stub it's no use: it vanishes rather than
-        # start pushing the Bin count spin box (see _HideWhenCramped).
-        _HideWhenCramped(self.global_options_group, self._quick_options_row2, slider)
 
     def _fill_comparison_copy_holder(self):
         """Fills the Duplicate Finder mode block at the lower right of the
@@ -573,9 +565,9 @@ class ComparisonCopyMixin:
         column_layout = QVBoxLayout(column)
         column_layout.setContentsMargins(0, 0, 0, 0)
         column_layout.setSpacing(_PANE_GAP)
-        # The cell reaches under the Both Panes group (CenterSplitLayout.
-        # extra_width), like the left one the Global File Filter sits in. The
-        # "Extra copies keep" group uses all of it. The excerpt above it
+        # The cell starts right of the Both Panes group, which reaches down
+        # to the bottom of the row (its Cancel row, 2026-12-18). The
+        # "Extra copies keep" group uses all of its width. The excerpt above it
         # starts at the mirror image of where the left pane's Clipboard group
         # ends (see _update_cmp_copy_offset) and stays against Quick Options:
         # the spacer before it gives way if the excerpt needs the room.
@@ -654,7 +646,10 @@ class ComparisonCopyMixin:
             # it starts level with that group's top).
             desired = (row.width() - clip_right) - holder_left
             row_layout = getattr(self, "_cluster_row_layout", None)
-            extra = row_layout.extra_width() if row_layout is not None else 0
+            # The block reaches under the Both Panes group only if its cell
+            # is widened (CenterSplitLayout.extend_right) -- not any more
+            # since that group got its Cancel row (2026-12-18).
+            extra = row_layout.extra_width() if row_layout is not None and row_layout.extend_right else 0
             column_w = holder.width() - self.global_options_group.width() - holder.layout().spacing()
             needs = self._excerpt_need_widths()
             # The densest-needed arrangement that fits right of the Both

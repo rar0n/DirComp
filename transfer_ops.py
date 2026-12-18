@@ -189,7 +189,7 @@ class TransferMixin:
         progress = _CancellableProgress(self._active_progress_bar, total=total, on_tick=self._update_live_count_label)
         self.active_transfer_progress = progress
         self._active_cancel_button.setEnabled(True)
-        self._schedule_progress_controls()
+        self._set_progress_direction(is_right_initiated)
         self._silent_operation = silent
         # Snapshot of whatever this side's status label was showing
         # right before this cycle's own label/live-tick counter start
@@ -466,7 +466,6 @@ class TransferMixin:
         cancel_button = getattr(self, "_active_cancel_button", None) or self.left_cancel_button
         cancel_button.setEnabled(False)
         self.active_transfer_progress = None
-        self._hide_progress_controls()
         self._set_operation_controls_enabled(True)
         silent = getattr(self, "_silent_operation", False)
         self._silent_operation = False
@@ -570,61 +569,19 @@ class TransferMixin:
         self._active_cancel_button = self.right_cancel_button if is_right else self.left_cancel_button
         progress._bar = self._active_progress_bar
         self._active_cancel_button.setEnabled(True)
-        if old_bar is not None and old_bar is not self._active_progress_bar:
-            # Already on screen: the new side's bar takes over at once.
-            try:
-                was_shown = not old_bar.isHidden()
-            except RuntimeError:
-                was_shown = False
-            if was_shown:
-                self._set_progress_controls(old_bar, False)
-                self._set_progress_controls(self._active_progress_bar, True)
+        self._set_progress_direction(is_right)
 
-    # How long an operation runs before its progress bar and Cancel are
-    # shown -- a quick one (most Select-group searches, a small listing)
-    # finishes before that, so they don't flash on and off.
-    _PROGRESS_SHOW_DELAY_MS = 250
-
-    def _schedule_progress_controls(self):
-        """Shows this cycle's progress bar and the Cancel button once the
-        operation has run for _PROGRESS_SHOW_DELAY_MS (status line: both
-        are hidden while nothing runs -- see ui_builder._build_status_line).
-        The timer only fires while the operation pumps events, which every
-        progress-shown one does as it ticks."""
-        timer = getattr(self, "_progress_show_timer", None)
-        if timer is None:
-            timer = QTimer(self)
-            timer.setSingleShot(True)
-            timer.timeout.connect(self._reveal_progress_controls)
-            self._progress_show_timer = timer
-        timer.start(self._PROGRESS_SHOW_DELAY_MS)
-
-    def _reveal_progress_controls(self):
-        if getattr(self, "active_transfer_progress", None) is None:
+    def _set_progress_direction(self, is_right: bool):
+        """The status line's one progress bar fills from the side of the pane
+        whose operation is running: a left-pane operation left-to-right, a
+        right-pane one right-to-left (ui_builder._build_status_line)."""
+        bar = getattr(self, "progress_bar", None)
+        if bar is None:
             return
-        self._set_progress_controls(getattr(self, "_active_progress_bar", None), True)
-
-    def _hide_progress_controls(self):
-        timer = getattr(self, "_progress_show_timer", None)
-        if timer is not None:
-            timer.stop()
-        for name in ("left_progress_bar", "right_progress_bar"):
-            self._set_progress_controls(getattr(self, name, None), False)
-
-    def _set_progress_controls(self, bar, visible: bool):
-        """Shows/hides `bar` together with the shared Cancel button, and
-        gives the pane's upper status line back its spot (or takes it away)."""
         try:
-            if bar is not None:
-                bar.setVisible(visible)
-            cancel = getattr(self, "cancel_button", None)
-            if cancel is not None:
-                cancel.setVisible(visible)
+            bar.setInvertedAppearance(bool(is_right))
         except RuntimeError:
-            return  # widgets from before a UI rebuild, already deleted
-        for pane in (getattr(self, "left", None), getattr(self, "right", None)):
-            if pane is not None:
-                self._refresh_upper_status_visibility(pane)
+            pass  # replaced by a UI rebuild
 
     def _update_listings_after_transfer(self, progress, **update_kwargs):
         """self.update_listings(), but not short-circuited by `progress`

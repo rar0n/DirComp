@@ -15,9 +15,13 @@ import sys
 
 from PySide6.QtCore import QEvent, QObject, QRectF, Qt
 from PySide6.QtGui import QColor, QFont, QPainter, QPalette, QPen
-from PySide6.QtWidgets import QApplication, QWidget
+from PySide6.QtWidgets import QApplication, QToolTip, QWidget
 
 from constants import IS_DIR_ROLE, PATH_ROLE, TAG_COLORS
+
+# Misc Colors -> "Tooltip" default (fg, bg): Qt's own tooltip colors (Fusion),
+# what every tooltip looked like before the setting existed.
+_DEFAULT_TOOLTIP_COLORS = ("#000000", "#FFFFDC")
 from custom_widgets import (
     SELECTION_HIGHLIGHT_COLOR, _DEFAULT_MAIN_BUTTON_COLORS, _DEFAULT_SELECT_COLORS,
     _DEFAULT_SCROLLBAR_HANDLE_OPACITY_PCT, _DEFAULT_SCROLLBAR_TRACK_OPACITY_PCT,
@@ -1110,6 +1114,37 @@ class ThemeOpsMixin:
         the next warning shown."""
         self._status_warning_color = hex_color
 
+    def _on_tooltip_color_changed(self, is_fg: bool, hex_color: str):
+        """Settings tab -> Misc Colors -> "Tooltip" (Fg / Bg): every tooltip
+        in the program."""
+        fg, bg = self._tooltip_colors
+        self._tooltip_colors = (hex_color, bg) if is_fg else (fg, hex_color)
+        self._apply_tooltip_colors()
+
+    def _apply_tooltip_colors(self):
+        """Puts self._tooltip_colors into the application palette's tooltip
+        roles and QToolTip's own palette -- that reaches every tooltip,
+        including those of widgets with stylesheets of their own (Fusion).
+        Rich-text tooltips with colors of their own (the status line's)
+        keep those."""
+        app = QApplication.instance()
+        if app is None:
+            return
+        fg, bg = getattr(self, "_tooltip_colors", _DEFAULT_TOOLTIP_COLORS)
+        palette = app.palette()
+        for group in (QPalette.Active, QPalette.Inactive, QPalette.Disabled):
+            palette.setColor(group, QPalette.ToolTipText, QColor(fg))
+            palette.setColor(group, QPalette.ToolTipBase, QColor(bg))
+        app.setPalette(palette)
+        tip_palette = QToolTip.palette()
+        for group in (QPalette.Active, QPalette.Inactive, QPalette.Disabled):
+            tip_palette.setColor(group, QPalette.ToolTipText, QColor(fg))
+            tip_palette.setColor(group, QPalette.ToolTipBase, QColor(bg))
+            # The tooltip label paints its text with these roles.
+            tip_palette.setColor(group, QPalette.WindowText, QColor(fg))
+            tip_palette.setColor(group, QPalette.Window, QColor(bg))
+        QToolTip.setPalette(tip_palette)
+
     def _on_group_border_color_changed(self, hex_color: str):
         """Settings tab -> Misc Colors -> "Group border": edge color of the
         Main tab's button groups."""
@@ -1292,6 +1327,9 @@ class ThemeOpsMixin:
             palette.setColor(QPalette.Disabled, role, disabled_text)
         app.setPalette(palette)
         self._theme_window_color = window
+        # The new palette has Qt's own tooltip roles: put the Tooltip
+        # colors (Misc Colors) back in.
+        self._apply_tooltip_colors()
         # By the actual window color rather than the theme name, so a
         # custom light-on-dark or dark-on-light GUI color still gets the
         # matching title bar.
@@ -1412,6 +1450,9 @@ class ThemeOpsMixin:
             # and snapshot (.fss) files. Fg only.
             "status_warning_color": "#C00000" if theme == "light" else "#FF5050",
             "group_border_color": "#5A5A5A" if theme == "light" else "#8C8C8C",
+            # Misc Colors -> "Tooltip" [fg, bg], for every tooltip: Qt's own
+            # tooltip look by default (2026-12-18).
+            "tooltip_colors": list(_DEFAULT_TOOLTIP_COLORS),
             # Drop-down list colors (see _apply_dropdown_colors): None =
             # the theme's own look.
             "dropdown_colors": _empty_dropdown_colors(),
@@ -1487,6 +1528,7 @@ class ThemeOpsMixin:
             "status_unselected_color": self._status_unselected_color,
             "status_warning_color": self._status_warning_color,
             "group_border_color": self._group_border_color,
+            "tooltip_colors": list(self._tooltip_colors),
             "dropdown_colors": {g: {part: (list(v) if v else None) for part, v in parts.items()}
                                 for g, parts in self._dropdown_colors.items()},
             "history_live_color": self._history_live_color,
@@ -1603,6 +1645,10 @@ class ThemeOpsMixin:
         self._status_unselected_color = cs.get("status_unselected_color")
         self._status_warning_color = cs.get("status_warning_color", "#FF5050")
         self._group_border_color = cs.get("group_border_color", "#8C8C8C")
+        tooltip = cs.get("tooltip_colors") or _DEFAULT_TOOLTIP_COLORS
+        self._tooltip_colors = (tooltip[0] or _DEFAULT_TOOLTIP_COLORS[0],
+                                tooltip[1] or _DEFAULT_TOOLTIP_COLORS[1])
+        self._apply_tooltip_colors()
         self._dropdown_colors = _empty_dropdown_colors()
         for group, parts in (cs.get("dropdown_colors") or {}).items():
             if group in self._dropdown_colors and isinstance(parts, dict):

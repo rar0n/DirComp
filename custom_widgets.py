@@ -18,6 +18,7 @@ as if they were still defined there.
 """
 
 import html
+import re
 import textwrap
 
 from PySide6.QtCore import Qt, QPoint, QPointF, QObject, QEvent, QRect, QSize
@@ -2852,18 +2853,38 @@ class StatusLabel(QLabel):
         self._secondary_color = color
         self._render()
 
+    def setStyleSheet(self, sheet: str):
+        super().setStyleSheet(sheet)
+        self._render()  # the tooltip follows the primary text's color
+
+    def _primary_color(self) -> "str | None":
+        """The primary status's text color, from the label's stylesheet
+        (the status-line colors are set there) -- None when it has none."""
+        match = re.search(r"(?:^|[;{\s])color\s*:\s*([^;}]+)", self.styleSheet() or "")
+        return match.group(1).strip() if match else None
+
     def _render(self):
-        if not self._secondary:
-            super().setText(self._base)
-            self.setToolTip(self._base)
-            return
         base = self._base if _QtGuiQt.mightBeRichText(self._base) else html.escape(self._base)
-        style = f' style="color:{self._secondary_color};"' if self._secondary_color else ""
-        secondary = f"<span{style}>{html.escape(self._secondary)}</span>"
-        line = base + self._SEPARATOR + secondary if base else secondary
-        super().setText(line)
-        # Rich text, so the tooltip shows both parts in their colors.
-        self.setToolTip(f"<p style='white-space:pre'>{line}</p>")
+        if self._secondary:
+            style = f' style="color:{self._secondary_color};"' if self._secondary_color else ""
+            secondary = f"<span{style}>{html.escape(self._secondary)}</span>"
+            line = base + self._SEPARATOR + secondary if base else secondary
+            super().setText(line)
+        else:
+            super().setText(self._base)
+        # The tooltip: the whole line, rich text so each part keeps its own
+        # color on the Tooltip background (Misc Colors) -- the primary part
+        # in the label's color, which the label's stylesheet does not carry
+        # over to a tooltip by itself.
+        if not self._base and not self._secondary:
+            self.setToolTip("")
+            return
+        primary_color = self._primary_color()
+        primary = f'<span style="color:{primary_color};">{base}</span>' if primary_color and base else base
+        tip = primary
+        if self._secondary:
+            tip = (primary + self._SEPARATOR if base else "") + secondary
+        self.setToolTip(f"<p style='white-space:pre'>{tip}</p>")
 
 
 class StatusLineLayout(QLayout):

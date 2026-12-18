@@ -513,6 +513,11 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             # ThemeOpsMixin._apply_dropdown_colors. Per theme.
             from theme_ops import _empty_dropdown_colors
             self._dropdown_colors = _empty_dropdown_colors()
+        if not hasattr(self, "_tooltip_colors"):
+            # Misc Colors -> "Tooltip" (fg, bg): every tooltip. Per theme
+            # (see _builtin_color_set); Qt's own tooltip colors by default.
+            from theme_ops import _DEFAULT_TOOLTIP_COLORS
+            self._tooltip_colors = tuple(_DEFAULT_TOOLTIP_COLORS)
         if not hasattr(self, "_group_border_color"):
             # Misc Colors -> "Group border": edge color of the Main tab's
             # button groups (Select/File Op/Clipboard/Both Panes/Quick

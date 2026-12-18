@@ -897,6 +897,11 @@ class SettingsTabMixin:
             ("Group border",
              lambda: self._group_border_color, None,
              self._on_group_border_color_changed, None),
+            # Every tooltip in the program (Fg = text, Bg = background).
+            ("Tooltip",
+             lambda: self._tooltip_colors[0], lambda: self._tooltip_colors[1],
+             lambda hexc: self._on_tooltip_color_changed(True, hexc),
+             lambda hexc: self._on_tooltip_color_changed(False, hexc)),
         ]
         default_colors_table = QTableWidget(len(_DEFAULT_COLOR_ROWS), 3)
         self._style_table_widget(default_colors_table, ["Item", "Fg", "Bg"])
@@ -924,6 +929,9 @@ class SettingsTabMixin:
             "Group border":
                 "Color of the edge around the Main tab's button groups (Select, File Op, "
                 "Clipboard, Both Panes, Quick Options, Global File Filter).",
+            "Tooltip":
+                "Text and background color of every tooltip. (The status line's tooltip "
+                "keeps its own text colors for the primary and secondary status.)",
         }
         for i, row in enumerate(_DEFAULT_COLOR_ROWS):
             tip = _default_color_tips.get(row[0])

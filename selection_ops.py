@@ -449,6 +449,8 @@ class SelectionMixin:
             # cleanup for the same fix applied to this label's initial
             # stylesheet).
             label.setStyleSheet(self._status_line_style(bool(selected_count)))
+        # The Select group's Hide / Unhide toggle follows the selection.
+        self._update_hide_button(pane)
 
     def _count_visible_types(self, pane: DirectoryPane):
         """Tally *currently visible/expanded on screen* items -- collapsed

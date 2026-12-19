@@ -167,6 +167,10 @@ _DEFAULT_SELECT_COLORS = {
     # Filter is ACTIVE": the view is incomplete).
     "hide_unsel": ("black", "#C8C8C8"),
     "hide_unsel_active": ("black", "#E68C14"),
+    # The same button as "Unhide" (nothing selected in its pane, items
+    # hidden; 2026-12-19). With nothing hidden either it is greyed out in
+    # the "Hide selected" colors. Amber, to tell it from Hide's orange.
+    "unhide_pane_active": ("black", "#F2C14E"),
 }
 
 # Clipboard/File Op buttons' original hardcoded (bg, fg) colors -- fixed
@@ -398,6 +402,13 @@ def _bevel_button_stylesheet(bg: str, fg: str) -> str:
         f" border-top-color: {dis_light}; border-left-color: {dis_light};"
         f" border-bottom-color: {dis_dark}; border-right-color: {dis_dark};"
         f" padding: 4px 8px;"
+        f"}}"
+        # Settings -> Panel buttons -> Compact buttons: no padding above
+        # or below the text, little at the sides (PanelButtonsMixin sets
+        # the property on the Main tab's panel buttons). Last, so it wins.
+        f"QPushButton[compact=\"true\"], QPushButton[compact=\"true\"]:checked,"
+        f" QPushButton[compact=\"true\"]:pressed, QPushButton[compact=\"true\"]:disabled {{"
+        f" padding: 0px 2px;"
         f"}}"
     )
 

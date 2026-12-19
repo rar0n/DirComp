@@ -14,13 +14,14 @@ dnd_widgets.py         - 1775 - drag-and-drop widgets: folder entry combo box, f
 duplicate_ops.py       -   696 - Duplicate Finder mode: duplicate groups, colors, the right-pane list (DuplicateFinderMixin)
 file_filter_tab.py     -   249 - File Filter List (Settings tab) behind the Global File Filter drop-down (FileFilterTabMixin)
 link_ops.py            -   270 - Linked folders: Link folders (Both Panes), following links on folder open, Settings tab table (LinkOpsMixin)
-hide_ops.py            -   310 - "Hide selected" (Select group) / "Unhide both" / "Show all" (Both Panes): per-pane hidden paths (HideOpsMixin)
+hide_ops.py            -   310 - "Hide selected" / "Unhide" toggle (Select group) / "Unhide both" / "Show all" (Both Panes): per-pane hidden paths (HideOpsMixin)
 hash_cache_store.py    -   384 - persistent hash cache: one SQLite file (HashCacheStore), no Qt
 hash_ops.py            -   693 - per-pane Hash button: hashing, RAM + persistent cache, progress (HashOpsMixin)
 listing_ops.py         -  1968 - populating, refreshing and sorting each pane's file list (ListingMixin)
 main.py                -   146 - entry point: composes the app from the mixins
 pane_builder.py        - 1490 - one pane's widgets, Statistics panel, splitter (PaneBuilderMixin)
 name_filter_ops.py     -   190 - Global File Filter matching: terms with * / ? wildcards, any part of a file/folder name, Invert, ignore case, filtered folder counts (NameFilterMixin)
+panel_button_ops.py    -   150 - Settings "Panel buttons": font size and Compact buttons for the Select/File Op/Clipboard/Both Panes buttons (PanelButtonsMixin)
 panes.py               -   169 - a plain state holder for DirectoryPane
 progress.py            -   187 - cancellable progress-bar helper
 responsive_layout.py   - 479 - resize-driven arrangement of the button groups (least height for the pane width) and date columns (ResponsiveLayoutMixin)

@@ -853,11 +853,14 @@ class PaneBuilderMixin:
         hide_button = QPushButton()
         hide_button.setToolTip(
             "Hide selected: hide the selected items (and everything inside selected folders) from lists, selections and Sync.")
-        hide_button.clicked.connect(lambda checked=False, p=pane: self.hide_selected(p))
+        # A toggle (2026-12-19): "Unhide" while nothing is selected in this
+        # pane -- see HideOpsMixin._on_hide_button / _update_hide_controls.
+        hide_button.clicked.connect(lambda checked=False, p=pane: self._on_hide_button(p))
         hide_button.setFixedSize(_select_button_width, _select_button_height)
         fg, bg = self._hide_button_colors(pane)
         hide_button.setStyleSheet(_bevel_button_stylesheet(bg, fg))
         hide_button.setText(fitting_button_text(hide_button, _select_button_width, "Hide selected", "Hide"))
+        hide_button._short_texts = ("Hide", "Unhide")  # see PanelButtonsMixin
         pane.hide_unsel_button = hide_button
 
         # Checkable, type-driven buttons -- pressing one selects every

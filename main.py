@@ -44,6 +44,7 @@ from file_filter_tab import FileFilterTabMixin
 from name_filter_ops import NameFilterMixin
 from hide_ops import HideOpsMixin
 from link_ops import LinkOpsMixin
+from panel_button_ops import PanelButtonsMixin
 from context_menu_ops import ContextMenuMixin
 from ui_builder import UiBuilderMixin, PANE_TIMELINE_HEIGHT
 from custom_widgets import install_spinbox_wheel_guard
@@ -75,6 +76,7 @@ class DirectoryComparisonApp(
     NameFilterMixin,
     HideOpsMixin,
     LinkOpsMixin,
+    PanelButtonsMixin,
     ContextMenuMixin,
     QMainWindow,
 ):

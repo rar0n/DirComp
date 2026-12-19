@@ -170,6 +170,9 @@ class SettingsMixin:
             "overview_font_size": getattr(self, "overview_font_size_spin", None),
             "file_list_indentation": getattr(self, "tree_indentation_spin", None),
             "flv_font_size": getattr(self, "flv_font_size_spin", None),
+            # Panel buttons (per theme, like the other font sizes).
+            "panel_button_font_size": getattr(self, "panel_button_font_size_spin", None),
+            "compact_panel_buttons": getattr(self, "compact_panel_buttons_cb", None),
             "file_list_history_limit": getattr(self, "file_list_history_limit_spin", None),
             # Sticky scroll: per theme (not in _SHARED_WIDGET_KEYS).
             "sticky_scroll": getattr(self, "sticky_scroll_cb", None),

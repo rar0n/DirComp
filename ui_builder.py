@@ -517,6 +517,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             # (LinkOpsMixin), whether a live folder or a snapshot file.
             self._history_linked_color = "#6CB4FF"
         self._init_link_state()
+        self._init_panel_button_state()
         if not hasattr(self, "_dropdown_colors"):
             # Drop-down list colors (Settings tab tables) -- see
             # ThemeOpsMixin._apply_dropdown_colors. Per theme.
@@ -607,6 +608,9 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
 
         self._apply_right_pane_drops()
         self._dup_update_expand_buttons()
+        # Settings -> Panel buttons: font size / Compact buttons, before the
+        # groups are measured and arranged below.
+        self._apply_panel_buttons()
 
         # Apply the right button-group arrangement and date-column
         # visibility for the window's actual current width --
@@ -966,6 +970,11 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         self.link_button = QPushButton()
         self.link_button.setFixedSize(uniform_w, uniform_h)
         self.link_button.clicked.connect(lambda checked=False: self._toggle_folder_link())
+        # The shortest labels these show, for Compact buttons' width
+        # (PanelButtonsMixin._panel_button_size).
+        self.link_button._short_texts = ("Link", "Unlink")
+        self.sync_button._short_texts = ("Sync",)
+        self.unhide_all_button._short_texts = ("Unhide",)
         self._both_panes_buttons = [self.sync_button, self.swap_pane_button, self.link_button, self.unhide_all_button,
                                     self.show_all_button, self.refresh_button, self.cancel_button]
         for row, button in enumerate(self._both_panes_buttons):
@@ -1041,6 +1050,9 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             self._build_ui()
             self.tabs.setCurrentIndex(current_tab)
             self._restore_ui_state(state)
+            # Settings -> Panel buttons, for whatever was rebuilt since the
+            # Main tab was finished (e.g. Symmetrical (ish) GUI toggled).
+            self._apply_panel_buttons(relayout=True)
         finally:
             self._rebuild_running = False
         if getattr(self, "_rebuild_pending", False):
@@ -1381,6 +1393,8 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         # freshly repopulated -- _restore_ui_state's own navigate call
         # doesn't know about this override on its own.
         self._recolor_all_items()
+        # Settings -> Panel buttons, for whatever the switch rebuilt since.
+        self._apply_panel_buttons(relayout=True)
 
     def _on_force_single_date_column_changed(self, checked):
         self._force_single_date_column = bool(checked)

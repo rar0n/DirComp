@@ -21,6 +21,7 @@ listing_ops.py         -  1968 - populating, refreshing and sorting each pane's 
 main.py                -   146 - entry point: composes the app from the mixins
 pane_builder.py        - 1490 - one pane's widgets, Statistics panel, splitter (PaneBuilderMixin)
 name_filter_ops.py     -   190 - Global File Filter matching: terms with * / ? wildcards, any part of a file/folder name, Invert, ignore case, filtered folder counts (NameFilterMixin)
+panel_button_ops.py    -   150 - Settings "Panel buttons": font size and Compact buttons for the Select/File Op/Clipboard/Both Panes buttons (PanelButtonsMixin)
 panes.py               -   169 - a plain state holder for DirectoryPane
 progress.py            -   187 - cancellable progress-bar helper
 responsive_layout.py   - 479 - resize-driven arrangement of the button groups (least height for the pane width) and date columns (ResponsiveLayoutMixin)

@@ -2727,21 +2727,46 @@ class SettingsTabMixin:
             },
         )
 
-        self._startup_step("Settings tab: Panel Button Colors")
+        self._startup_step("Settings tab: Panel buttons")
 
-        # "Panel Button Colors" is one section whose frame holds the
+        # General (2026-12-19): the panel buttons' font size (their size
+        # follows it) and Compact buttons -- see PanelButtonsMixin.
+        panel_general_group = QGroupBox("")
+        panel_general_layout = QVBoxLayout(panel_general_group)
+        self.panel_button_font_size_spin = SliderSpinBox()
+        self.panel_button_font_size_spin.setRange(6, 32)
+        self.panel_button_font_size_spin.setValue(self._panel_button_font_pt)
+        font_tip = ("Font size: point size of the Select, File Op, Clipboard and Both Panes buttons; "
+                    "the buttons' size follows it.")
+        self.panel_button_font_size_spin.setToolTip(font_tip)
+        self.panel_button_font_size_spin.valueChanged.connect(self._on_panel_button_font_size_changed)
+        self.panel_button_font_size_label = QLabel("Font size:")
+        self.panel_button_font_size_label.setToolTip(font_tip)
+        panel_general_layout.addWidget(spin_slider_inline(
+            self.panel_button_font_size_label, self.panel_button_font_size_spin,
+            SpinSlider(self.panel_button_font_size_spin, live=False)))
+        self._aligned_option_rows.append((self.panel_button_font_size_label, self.panel_button_font_size_spin))
+        self.compact_panel_buttons_cb = QCheckBox("Compact buttons")
+        self.compact_panel_buttons_cb.setChecked(self._compact_panel_buttons)
+        self.compact_panel_buttons_cb.setToolTip(
+            "Compact buttons: no padding above or below the text, and narrower buttons that still fit their labels.")
+        self.compact_panel_buttons_cb.toggled.connect(self._on_compact_panel_buttons_changed)
+        panel_general_layout.addWidget(self.compact_panel_buttons_cb)
+
+        # "Panel buttons" (was "Panel Button Colors") is one section whose frame holds the
         # tables side by side, each with its own Level 2 title (see
         # _settings_subsection) since together they form one section
         # rather than three independent ones.
         buttons_group = QGroupBox("")
         buttons_group_outer = QVBoxLayout(buttons_group)
         buttons_group_outer.addLayout(self._settings_subsection_flow(
+            self._l2_block("General", panel_general_group, "half"),
             self._l2_block("Select Buttons", select_colors_group, "third"),
             self._l2_block("Clipboard Buttons", clipboard_colors_group, "third"),
             self._l2_block("File Op Buttons", file_op_colors_group, "third"),
             self._l2_block("Both Panes Buttons", both_panes_colors_group, "third"),
         ))
-        outer.addWidget(self._settings_section("Panel Button Colors", buttons_group))
+        outer.addWidget(self._settings_section("Panel buttons", buttons_group))
 
         # ---- Line up every collected "[option label][spin box][slider]"
         # row's slider at the same x, however far apart the rows

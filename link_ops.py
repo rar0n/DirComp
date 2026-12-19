@@ -182,7 +182,8 @@ class LinkOpsMixin:
             # Long labels only if both fit, so the button doesn't switch
             # between "Link folders" and a bare "Unlink".
             w = button.width()
-            long_fits = fitting_button_text(button, w, "Unlink folders", "") == "Unlink folders"
+            long_fits = fitting_button_text(button, w, "Unlink folders", "",
+                                            margin=self._panel_text_margin()) == "Unlink folders"
             if linked:
                 button.setText("Unlink folders" if long_fits else "Unlink")
                 button.setToolTip("Unlink folders: remove the link between the two loaded folders.")

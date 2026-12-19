@@ -403,6 +403,13 @@ def _bevel_button_stylesheet(bg: str, fg: str) -> str:
         f" border-bottom-color: {dis_dark}; border-right-color: {dis_dark};"
         f" padding: 4px 8px;"
         f"}}"
+        # Settings -> Panel buttons -> Compact buttons: no padding above
+        # or below the text, little at the sides (PanelButtonsMixin sets
+        # the property on the Main tab's panel buttons). Last, so it wins.
+        f"QPushButton[compact=\"true\"], QPushButton[compact=\"true\"]:checked,"
+        f" QPushButton[compact=\"true\"]:pressed, QPushButton[compact=\"true\"]:disabled {{"
+        f" padding: 0px 2px;"
+        f"}}"
     )
 
 

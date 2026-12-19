@@ -860,6 +860,7 @@ class PaneBuilderMixin:
         fg, bg = self._hide_button_colors(pane)
         hide_button.setStyleSheet(_bevel_button_stylesheet(bg, fg))
         hide_button.setText(fitting_button_text(hide_button, _select_button_width, "Hide selected", "Hide"))
+        hide_button._short_texts = ("Hide", "Unhide")  # see PanelButtonsMixin
         pane.hide_unsel_button = hide_button
 
         # Checkable, type-driven buttons -- pressing one selects every

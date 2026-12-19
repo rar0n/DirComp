@@ -331,7 +331,8 @@ class HideOpsMixin:
             fg, bg = self._hide_button_colors(pane)
             selected = self._pane_has_selection(pane)
             if selected:
-                text = fitting_button_text(btn, btn.width(), "Hide selected", "Hide")
+                text = fitting_button_text(btn, btn.width(), "Hide selected", "Hide",
+                                           margin=self._panel_text_margin())
                 tip = ("Hide selected: hide the selected items (and everything inside selected "
                        "folders) from lists, selections and Sync.")
             else:

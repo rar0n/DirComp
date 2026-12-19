@@ -2187,7 +2187,7 @@ class FlowLayout(QLayout):
     # Above this many items only the original order is tried (still with
     # the gap-filling placement); below it the orders are searched with
     # pruning (_search), which is fast in practice.
-    _MAX_REORDER_ITEMS = 12
+    _MAX_REORDER_ITEMS = 16
     # Seconds the order search (_search) may run for one width before it
     # settles for the best arrangement found so far.
     _SEARCH_BUDGET = 0.03

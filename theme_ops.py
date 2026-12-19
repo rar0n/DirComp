@@ -1208,9 +1208,13 @@ class ThemeOpsMixin:
         self._apply_title_style()
 
     def _on_title_font_size_changed(self, value):
-        """Title and overview counts -> Title font size."""
+        """GUI Accessibility -> Level 2 title font size: the Main tab's
+        titles at once, this tab's Level 2 titles by a rebuild."""
+        if int(value) == self._title_font_pt:
+            return
         self._title_font_pt = int(value)
         self._apply_title_style()
+        self._schedule_gui_rebuild()
 
     def _on_overview_font_size_changed(self, value):
         """Title and overview counts -> Overview count font size."""
@@ -1268,6 +1272,9 @@ class ThemeOpsMixin:
         self._theme = theme
         self._load_color_set_into_live(self._color_sets[theme])
         self._apply_theme_palette(theme)
+        # GUI Accessibility sizes of the incoming theme, before the rebuild
+        # (which is then built with them).
+        self._preload_gui_access(self._color_sets[theme].get("widgets", {}))
         self._rebuild_ui()
         # The rebuild recreated the per-theme widgets (carrying over the
         # outgoing theme's values); now the incoming theme's go on top.
@@ -1804,6 +1811,8 @@ class ThemeOpsMixin:
         self._load_color_set_into_live(new_set)
         self._apply_theme_palette(self._theme)
         widget_values = new_set.get("widgets") or self._widget_defaults
+        # GUI Accessibility sizes the defaults file lacks: the built-in ones.
+        widget_values = {**self._gui_access_defaults(), **widget_values}
         # Only rebuild the whole window if the custom GUI/default-button
         # colors actually changed (same cases settings_ops.
         # _apply_raw_settings_state rebuilds for, and for the same
@@ -1819,6 +1828,9 @@ class ThemeOpsMixin:
         # setters, after any rebuild so they're the live ones, and
         # before the bulk refresh so it sees what their handlers set.
         if needs_rebuild:
+            # The default GUI Accessibility sizes go in before the rebuild,
+            # which is then built with them (one rebuild, not two).
+            self._preload_gui_access(widget_values)
             self._rebuild_ui()
             self._apply_theme_widget_values(widget_values)
         else:

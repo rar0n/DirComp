@@ -70,7 +70,10 @@ class PanelButtonsMixin:
         buttons/drop-downs: normal -- as built, grown or shrunk by what the
         font change does to their text; compact (buttons) -- the text's own
         size plus the bevel border."""
-        app_fm = QFontMetrics(self.font())
+        # The area's buttons were built at the other buttons' size (GUI
+        # Accessibility -> Other buttons), so changes are measured from it.
+        app_fm = QFontMetrics(self._other_button_font())
+        built_compact = self._compact_other_buttons
         fm = QFontMetrics(font)
         dh = fm.height() - app_fm.height()
         compact = self._compact_panel_buttons
@@ -104,7 +107,9 @@ class PanelButtonsMixin:
                     h = fm.height() + 6
                     w = None
                 else:
-                    h = base_h + dh
+                    # Built compact (Other buttons) but shown normal: the
+                    # padding back.
+                    h = base_h + dh + (6 if built_compact and is_button else 0)
                     w = None if base_w is None else (
                         base_w + fm.horizontalAdvance(text) - app_fm.horizontalAdvance(text))
                 widget.setFixedHeight(max(1, h))
@@ -178,9 +183,27 @@ class PanelButtonsMixin:
             return
         font = self._panel_button_font()
         compact = "true" if self._compact_panel_buttons else "false"
+        # Compact buttons: no gap between the buttons either (2026-12-19).
+        spacing = 0 if self._compact_panel_buttons else -1
         for group in self._panel_groups():
             group.setFont(font)  # its title too
+            grid = group.layout()
+            if grid is not None and hasattr(grid, "setHorizontalSpacing"):
+                grid.setHorizontalSpacing(spacing)
+                grid.setVerticalSpacing(spacing)
         self._apply_area_group_fonts(font)
+        # Compact buttons: the groups' bottom margin down to their side
+        # one (3 px) -- the top keeps its room for the title (2026-12-19).
+        for group in self._panel_groups() + self._panel_area_groups():
+            layout = group.layout()
+            if layout is None:
+                continue
+            if not hasattr(group, "_base_bottom_margin"):
+                group._base_bottom_margin = layout.contentsMargins().bottom()
+            m = layout.contentsMargins()
+            bottom = min(3, group._base_bottom_margin) if self._compact_panel_buttons else group._base_bottom_margin
+            if m.bottom() != bottom:
+                layout.setContentsMargins(m.left(), m.top(), m.right(), bottom)
         for btn in uniform + own_width:
             btn.setFont(font)
             if btn.property("compact") != compact:

@@ -85,15 +85,10 @@ _COLOR_SET_KEYS = (
 )
 
 
-def read_startup_colors() -> dict:
-    """The colors the startup splash (splash.py) is drawn in, read straight
-    from the settings file before the app exists: the saved theme's GUI
-    text/background (Misc Colors -> GUI, else the theme's defaults), its
-    group border color and its progress bar colors. Same file choice as
-    load_settings' startup load: the saved settings, or default_settings.
-    json on a first run. Anything missing or unreadable falls back to the
-    Dark theme's defaults -- this must never stop the app from starting.
-    Keys: fg, bg, border, bar, bar_bg."""
+def _read_startup_raw() -> tuple:
+    """(theme, raw): the saved theme and the "_raw" part of the settings
+    file, read before the app exists -- the saved settings, or
+    default_settings.json on a first run ({} if neither can be read)."""
     theme = "dark"
     raw = {}
     program_dir = os.path.dirname(os.path.abspath(__file__))
@@ -111,6 +106,31 @@ def read_startup_colors() -> dict:
         raw = {}
     if raw.get("theme") in _THEMES:
         theme = raw["theme"]
+    return theme, raw
+
+
+def read_startup_widget_values() -> dict:
+    """The saved theme's per-theme widget values (its color set's
+    "widgets"), read before the app exists -- for the GUI Accessibility
+    sizes the window has to be built at (see gui_access_ops)."""
+    theme, raw = _read_startup_raw()
+    try:
+        values = ((raw.get("color_sets") or {}).get(theme) or {}).get("widgets") or {}
+    except AttributeError:
+        return {}
+    return values if isinstance(values, dict) else {}
+
+
+def read_startup_colors() -> dict:
+    """The colors the startup splash (splash.py) is drawn in, read straight
+    from the settings file before the app exists: the saved theme's GUI
+    text/background (Misc Colors -> GUI, else the theme's defaults), its
+    group border color and its progress bar colors. Same file choice as
+    load_settings' startup load: the saved settings, or default_settings.
+    json on a first run. Anything missing or unreadable falls back to the
+    Dark theme's defaults -- this must never stop the app from starting.
+    Keys: fg, bg, border, bar, bar_bg."""
+    theme, raw = _read_startup_raw()
     defaults = _THEME_DEFAULTS[theme]
     colors = {
         "fg": defaults["gui_fg"], "bg": defaults["gui_bg"], "border": "#8C8C8C",
@@ -147,6 +167,13 @@ class SettingsMixin:
         # out of this dict entirely -- see the comment above
         # _SHARED_WIDGET_KEYS -- so they're never saved at all.
         widgets = {
+            # GUI Accessibility (per theme). The GUI font size comes first:
+            # the sizes that follow it get their own values after it.
+            "gui_font_size": getattr(self, "gui_font_size_spin", None),
+            "l1_title_size": getattr(self, "l1_title_size_spin", None),
+            "diff_counts_font_size": getattr(self, "diff_counts_font_size_spin", None),
+            "other_button_font_size": getattr(self, "other_button_font_size_spin", None),
+            "compact_other_buttons": getattr(self, "compact_other_buttons_cb", None),
             "recursive_folder_contents": getattr(self, "recursive_folder_contents_cb", None),
             "expand_matching": getattr(self, "expand_matching_cb", None),
             "list_directories": getattr(self, "list_directories_cb", None),
@@ -300,7 +327,11 @@ class SettingsMixin:
         """Puts a set's per-theme widget values onto the live widgets.
         Called after anything that rebuilds the UI (a rebuild recreates
         these widgets at their defaults, or at the previous theme's
-        values), so it always has real widgets to write to."""
+        values), so it always has real widgets to write to. GUI
+        Accessibility's rebuild-affecting sizes go into the state first,
+        so a change among them rebuilds the window once."""
+        if self._preload_gui_access(values):
+            self._schedule_gui_rebuild()
         for name, widget in self._per_theme_widgets().items():
             if name in values:
                 self._set_widget_value(widget, values[name])

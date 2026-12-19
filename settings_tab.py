@@ -10,13 +10,14 @@ Split out of ui_builder.py unchanged -- same methods, still reached as
 `self._...` because UiBuilderMixin inherits this class.
 """
 
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import Qt, QTimer, QObject, QEvent
 from shiboken6 import isValid as shiboken_is_valid
 from PySide6.QtGui import QColor, QFont, QFontMetrics
 from PySide6.QtWidgets import (
     QApplication, QAbstractItemView, QAbstractScrollArea, QButtonGroup, QCheckBox, QColorDialog, QComboBox,
     QFrame, QGridLayout, QGroupBox, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QPushButton, QRadioButton,
     QScrollArea, QSizePolicy, QSpinBox, QStyle, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
+    QProgressBar,
 )
 
 from constants import (
@@ -37,6 +38,19 @@ from custom_widgets import (
 )
 from statistics_widget import DEFAULT_BIN_COUNT, DEFAULT_LABEL_FONT_PT, TICK_LABEL_ANGLE_DEG
 from theme_ops import _THEMES
+
+
+class _ResizeCallback(QObject):
+    """Event filter calling `callback` when the watched widget resizes."""
+
+    def __init__(self, callback, parent=None):
+        super().__init__(parent)
+        self._callback = callback
+
+    def eventFilter(self, obj, event):
+        if event.type() == QEvent.Resize:
+            self._callback()
+        return False
 
 
 def _focus_html_field(dialog: QColorDialog):
@@ -383,9 +397,9 @@ class SettingsTabMixin:
         global_settings_outer = QVBoxLayout(global_settings_group)
         global_settings_flow = self._settings_subsection_flow()
         global_settings_outer.addLayout(global_settings_flow)
-        # Reload Defaults sits at the right end of the "Global Settings"
-        # title's line (inside the scroll area); Save / Load Settings
-        # stay at the bottom of the tab -- see _build_save_load_row.
+        # Reload Defaults sits in the tab's bottom row, after Save / Load
+        # Settings (2026-12-19; it used to be at the right end of the
+        # "Global Settings" title's line) -- see _build_save_load_row.
         self.reset_settings_button = self._build_reload_defaults_button(
             "Reload Defaults", self._reset_to_defaults,
             "Reset the current theme's settings (colors, opacities, line options, sizes, GUI "
@@ -393,8 +407,7 @@ class SettingsTabMixin:
             "are left alone, and the saved settings file isn't touched; Save Settings "
             "afterward if you want the reset to stick.",
         )
-        outer.addWidget(self._settings_section("Global Settings", global_settings_group, space_above=False,
-                                               header_right=self.reset_settings_button))
+        outer.addWidget(self._settings_section("Global Settings", global_settings_group, space_above=False))
         global_settings_flow.addWidget(self._l2_block("Theme", theme_group, "two_thirds"))
 
         # ---- Global Options (Level 2 of Global Settings; synced with
@@ -2559,15 +2572,15 @@ class SettingsTabMixin:
         stats_options_outer.addLayout(stats_subgrid_row)
 
         stats_footer_row = QHBoxLayout()
-        self.mirror_statistics_buttons_cb = QCheckBox("Include footer buttons/options in Symmetrical (ish) GUI")
+        self.mirror_statistics_buttons_cb = QCheckBox("Include plot axis and footer buttons in Symmetrical (ish) GUI")
         self.mirror_statistics_buttons_cb.setToolTip(
             "Only while the main Symmetrical (ish) GUI setting is also on: mirror the right "
-            "pane's Statistics View footer -- the buttons/options row(s) below the "
-            "chart -- and its hover/selection text, horizontally -- same left/right "
-            "mirroring Symmetrical (ish) GUI already applies to the Select/Clipboard/File Op "
-            "groups. The Statistics View's own title line (above the chart) mirrors "
-            "whenever Symmetrical (ish) GUI is on, regardless of this setting. The axis and "
-            "bins themselves are never mirrored, on either pane."
+            "pane's Statistics View horizontally -- its y-axis and y-axis labels move to "
+            "the plot's right side, the hover/selection/bin info text swaps sides, angled "
+            "x-axis labels lean the other way (ending under their bins), and the footer "
+            "buttons/options row(s) below the chart mirror too. The x-axis still increases "
+            "to the right. The Statistics View's own title line (above the chart) mirrors "
+            "whenever Symmetrical (ish) GUI is on, regardless of this setting."
         )
         self.mirror_statistics_buttons_cb.setChecked(self._mirror_statistics_buttons)
         self.mirror_statistics_buttons_cb.toggled.connect(self._on_mirror_statistics_buttons_changed)
@@ -2990,8 +3003,28 @@ class SettingsTabMixin:
         tab_layout = QVBoxLayout(tab_container)
         tab_layout.setContentsMargins(0, 0, 0, 0)
         tab_layout.addWidget(scroll, stretch=1)
-        tab_layout.addLayout(save_load_row)
+        tab_layout.addWidget(save_load_row)
         return tab_container
+
+    def _build_settings_progress_bar(self) -> QProgressBar:
+        """The Settings tab's progress bar (right end of its bottom row,
+        2026-12-19), so a setting that takes a while (a rebuild, a
+        recount) shows that something is happening. It is a copy, driven
+        by the Main tab's status-line bar (see
+        custom_widgets.MirroredProgressBar)."""
+        bar = QProgressBar()
+        bar.setTextVisible(False)
+        bar.setFixedHeight(20)
+        bar.setRange(0, 1)
+        bar.setValue(0)
+        self.settings_progress_bar = bar
+        main_bar = getattr(self, "progress_bar", None)
+        if main_bar is not None and hasattr(main_bar, "add_mirror"):
+            try:
+                main_bar.add_mirror(bar)
+            except RuntimeError:
+                pass  # the Main tab's bar is being rebuilt; it re-attaches
+        return bar
 
     def _build_title_settings_group(self) -> QGroupBox:
         """File List View / Statistics View (both views) -> "Title and
@@ -3687,17 +3720,19 @@ class SettingsTabMixin:
                 timeline.set_drag_tolerance(self._drag_tolerance)
 
     def _build_save_load_row(self, status_label: QLabel):
-        """The Settings tab's bottom row: Save Settings at the left edge,
-        `status_label` (save/load/reset messages) right after it, taking
-        the room up to Load Settings at the right edge. Both act on the one
-        settings file for the whole program (the File Filter List
-        included). Colors: Global Settings -> Misc Buttons ("Save
-        Settings" / "Load Settings"). Returns (the row layout, (save, load
-        buttons))."""
+        """The Settings tab's one row outside its scroll area (2026-12-19):
+        Save Settings, Load Settings and Reload Defaults at the left, then
+        `status_label` (save/load/reset messages), and at the right end
+        the progress bar (as wide as the Main tab's: a quarter of the
+        row). Save / Load act on the one settings file for the whole
+        program (the File Filter List included). Colors: Global Settings
+        -> Misc Buttons ("Save Settings" / "Load Settings" / "Reload
+        Defaults"). Returns (the row widget, (save, load buttons))."""
         uniform_w, uniform_h = self._uniform_button_size()
         status_btn_w = uniform_w + QFontMetrics(self.font()).horizontalAdvance("M")
 
-        row = QHBoxLayout()
+        row_widget = QWidget()
+        row = QHBoxLayout(row_widget)
         row.setContentsMargins(4, 2, 4, 2)
 
         save_button = QPushButton("Save Settings")
@@ -3707,16 +3742,32 @@ class SettingsTabMixin:
         save_button.clicked.connect(self.save_settings)
         row.addWidget(save_button)
 
-        status_label.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
-        row.addWidget(status_label, 1)
-
         load_button = QPushButton("Load Settings")
         load_button.setFixedSize(status_btn_w, uniform_h)
         load_button.setStyleSheet(_bevel_button_stylesheet(*self._main_button_color_for("settings_load")))
         load_button.setToolTip("Reload every option and spinbox on this GUI from disk.")
         load_button.clicked.connect(lambda checked=False: self.load_settings())
         row.addWidget(load_button)
-        return row, (save_button, load_button)
+
+        row.addWidget(self.reset_settings_button)
+
+        status_label.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        row.addWidget(status_label, 1)
+
+        bar = self._build_settings_progress_bar()
+        row.addWidget(bar, 0, Qt.AlignVCenter)
+
+        def fit_bar(row_widget=row_widget, bar=bar):
+            try:
+                # Same width as the Main tab's bar: a quarter of its page,
+                # which is inset 10 px each side.
+                bar.setFixedWidth(max(40, (row_widget.width() - 20) // 4))
+            except RuntimeError:
+                pass  # replaced by a UI rebuild
+        self._settings_row_watcher = _ResizeCallback(fit_bar, row_widget)
+        row_widget.installEventFilter(self._settings_row_watcher)
+        fit_bar()
+        return row_widget, (save_button, load_button)
 
     def _build_reload_defaults_button(self, text: str, handler, tooltip: str) -> QPushButton:
         """Reload Defaults, at the right end of the Global Settings title's

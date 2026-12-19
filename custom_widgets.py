@@ -31,7 +31,7 @@ from PySide6.QtWidgets import (
     QAbstractSpinBox, QApplication, QAbstractItemView, QComboBox, QPushButton, QScrollBar, QStyle, QProxyStyle,
     QStyledItemDelegate, QStyleOptionViewItem, QStyleOptionSlider, QStylePainter, QToolTip, QWidget,
     QDoubleSpinBox, QHBoxLayout, QLabel, QLayout, QSizePolicy, QSlider, QSpinBox, QToolButton, QVBoxLayout,
-    QWidgetItem,
+    QWidgetItem, QProgressBar,
 )
 
 import os
@@ -2995,6 +2995,78 @@ class StatusLineLayout(QLayout):
         place("bar", bx0, bx1)
         place("left_label", inner.x(), bx0 - sp)
         place("right_label", bx1 + sp, inner.right() + 1)
+
+
+class MirroredProgressBar(QProgressBar):
+    """The Main tab's status-line progress bar, which also drives copies
+    of itself elsewhere (the Settings tab's bar, 2026-12-19): every range,
+    value, fill direction, "busy" property and stylesheet change made to
+    it is repeated on each mirror, so code driving the one bar (progress.
+    _CancellableProgress, TransferMixin) shows up on all of them. Mirrors
+    whose widget is gone (a rebuilt tab) are dropped."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._mirrors = []
+
+    def add_mirror(self, bar: QProgressBar):
+        self._mirrors = [m for m in self._mirrors if self._alive(m)]
+        if bar not in self._mirrors:
+            self._mirrors.append(bar)
+        self._copy_to(bar)
+
+    @staticmethod
+    def _alive(bar) -> bool:
+        try:
+            bar.objectName()
+            return True
+        except RuntimeError:
+            return False
+
+    def _each_mirror(self, fn):
+        alive = []
+        for bar in self._mirrors:
+            try:
+                fn(bar)
+                alive.append(bar)
+            except RuntimeError:
+                pass  # its tab was rebuilt
+        self._mirrors = alive
+
+    def _copy_to(self, bar):
+        bar.setStyleSheet(self.styleSheet())
+        bar.setInvertedAppearance(self.invertedAppearance())
+        bar.setProperty("busy", self.property("busy"))
+        bar.style().unpolish(bar)
+        bar.style().polish(bar)
+        bar.setRange(self.minimum(), self.maximum())
+        bar.setValue(self.value())
+
+    def setRange(self, lo, hi):
+        super().setRange(lo, hi)
+        self._each_mirror(lambda bar: bar.setRange(lo, hi))
+
+    def setValue(self, value):
+        super().setValue(value)
+        self._each_mirror(lambda bar: bar.setValue(value))
+
+    def setInvertedAppearance(self, inverted):
+        super().setInvertedAppearance(inverted)
+        self._each_mirror(lambda bar: bar.setInvertedAppearance(inverted))
+
+    def setStyleSheet(self, sheet):
+        super().setStyleSheet(sheet)
+        self._each_mirror(lambda bar: bar.setStyleSheet(sheet))
+
+    def setProperty(self, name, value):
+        result = super().setProperty(name, value)
+        if name == "busy":
+            def apply(bar):
+                bar.setProperty(name, value)
+                bar.style().unpolish(bar)
+                bar.style().polish(bar)
+            self._each_mirror(apply)
+        return result
 
 
 class EqualSplitLayout(QLayout):

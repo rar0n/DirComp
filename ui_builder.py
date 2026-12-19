@@ -57,7 +57,7 @@ from custom_widgets import (
     _DEFAULT_MAIN_BUTTON_COLORS, _MAIN_BUTTON_ICON_KINDS,
     _STATS_BUTTON_KEYS, _THEME_DEFAULT_MAIN_BUTTON_KEYS,
     _press_blend, _darken_hex, _bevel_edge_colors, _bevel_button_stylesheet, _mode_button_stylesheet,
-    fitting_button_text, PaneTitleRowLayout,
+    fitting_button_text, PaneTitleRowLayout, MirroredProgressBar,
     InvertButton, WidthMatchedComboBox, _SelectionColorDelegate, _ThemedScrollBar, _SelectionMarkerScrollBar,
     install_wrapped_tooltips, set_unnatural_scrolling, is_unnatural_scrolling_enabled,
 )
@@ -559,6 +559,11 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         # Sticky scroll's "Room for up to N pinned rows" (Settings tab):
         # the lists may have been resized while the Settings tab was shown.
         self.tabs.currentChanged.connect(lambda _i: self._update_sticky_room_label())
+        # Switching to the Settings tab can take a moment (its sections
+        # re-arrange for the current width before it shows): the Main
+        # tab's bar goes busy and is painted before the switch, and back
+        # to idle once things settle (see _show_layout_busy).
+        self.tabs.tabBarClicked.connect(self._on_tab_bar_clicked)
         # The Main tab's page is a plain holder, so the mode switch can swap
         # what's inside it without touching the tab widget itself (see
         # _rebuild_main_tab).
@@ -1000,12 +1005,102 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         update_listings()/_recount_all_panes() can pump enough events to
         actually repaint the freshly built tab 0 on screen, so doing it
         after would show that flash of the Main tab before flipping back
-        to whichever tab was really active."""
-        state = self._capture_ui_state()
-        current_tab = self.tabs.currentIndex() if getattr(self, "tabs", None) else 0
-        self._build_ui()
-        self.tabs.setCurrentIndex(current_tab)
-        self._restore_ui_state(state)
+        to whichever tab was really active.
+
+        Not re-entrant: _restore_ui_state's recount pumps events, so a
+        second quick toggle could start another rebuild in the middle of
+        this one and delete the widgets (e.g. the progress bar) it is
+        still using. Such a request is held and run once this rebuild
+        is done -- the setting itself already changed, so that rebuild
+        picks up its latest value (2026-12-19)."""
+        if getattr(self, "_rebuild_running", False):
+            self._rebuild_pending = True
+            return
+        self._rebuild_running = True
+        try:
+            # Something visible while the (blocking) rebuild runs: the
+            # status-line bar (and its Settings tab copy) in busy mode,
+            # painted before the build starts. The new bars start idle;
+            # a recount afterwards drives them as usual.
+            self._show_busy_bar_now()
+            state = self._capture_ui_state()
+            current_tab = self.tabs.currentIndex() if getattr(self, "tabs", None) else 0
+            self._build_ui()
+            self.tabs.setCurrentIndex(current_tab)
+            self._restore_ui_state(state)
+        finally:
+            self._rebuild_running = False
+        if getattr(self, "_rebuild_pending", False):
+            self._rebuild_pending = False
+            QTimer.singleShot(0, self._rebuild_ui)
+
+    def _show_busy_bar_now(self):
+        """Puts the status-line progress bar (and so the Settings tab's
+        copy) into busy mode and paints it right away -- for blocking work
+        with no progress of its own to report (see _rebuild_ui). Left
+        alone while an operation already drives the bar."""
+        bar = getattr(self, "progress_bar", None)
+        if bar is None or getattr(self, "active_transfer_progress", None) is not None:
+            return
+        try:
+            bar.setProperty("busy", True)
+            bar.style().unpolish(bar)
+            bar.style().polish(bar)
+            bar.setRange(0, 0)
+            for widget in [bar] + list(getattr(bar, "_mirrors", [])):
+                widget.repaint()
+        except RuntimeError:
+            return  # replaced by a UI rebuild
+
+    def _on_tab_bar_clicked(self, index: int):
+        tabs = getattr(self, "tabs", None)
+        if tabs is None or index == tabs.currentIndex() or index != 1:
+            return
+        self._show_layout_busy(paint_now=True)
+
+    def _show_layout_busy(self, paint_now: bool = False):
+        """While the Settings tab re-arranges its sections (the window
+        resized while it is showing, or switching to it -- see
+        _on_tab_bar_clicked), the status-line bar and its Settings tab
+        copy show busy; they go back to idle once nothing has asked for
+        a moment (the timer only fires when the event loop is idle again,
+        i.e. after the relayout work is done). `paint_now` paints the
+        bar right away, before blocking work starts. Left alone while an
+        operation drives the bar (2026-12-19)."""
+        bar = getattr(self, "progress_bar", None)
+        if bar is None or getattr(self, "active_transfer_progress", None) is not None:
+            return
+        try:
+            if not bar.property("busy"):
+                bar.setProperty("busy", True)
+                bar.style().unpolish(bar)
+                bar.style().polish(bar)
+                bar.setRange(0, 0)
+            if paint_now:
+                bar.repaint()
+        except RuntimeError:
+            return  # replaced by a UI rebuild
+        timer = getattr(self, "_layout_busy_timer", None)
+        if timer is None:
+            timer = QTimer(self)
+            timer.setSingleShot(True)
+            timer.setInterval(300)
+            timer.timeout.connect(self._clear_layout_busy)
+            self._layout_busy_timer = timer
+        timer.start()
+
+    def _clear_layout_busy(self):
+        bar = getattr(self, "progress_bar", None)
+        if bar is None or getattr(self, "active_transfer_progress", None) is not None:
+            return
+        try:
+            bar.setProperty("busy", False)
+            bar.style().unpolish(bar)
+            bar.style().polish(bar)
+            bar.setRange(0, 1)
+            bar.setValue(0)
+        except RuntimeError:
+            pass  # replaced by a UI rebuild
 
     def _capture_ui_state(self) -> dict:
         return {
@@ -1762,7 +1857,9 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         this one bar, so code that picks "this side's bar" still works.
         The Cancel button lives in the Both Panes group (see
         _build_both_panes_group)."""
-        self.progress_bar = QProgressBar()
+        # Mirrored on the Settings tab's own bar (see
+        # SettingsTabMixin._build_settings_progress_row).
+        self.progress_bar = MirroredProgressBar()
         self.progress_bar.setTextVisible(False)
         self.progress_bar.setFixedHeight(20)
         self.progress_bar.setRange(0, 1)
@@ -1820,6 +1917,9 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         layout.set_widget("left_label", self.left_selection_label)
         layout.set_widget("bar", self.progress_bar)
         layout.set_widget("right_label", self.right_selection_label)
+        settings_bar = getattr(self, "settings_progress_bar", None)
+        if settings_bar is not None and MirroredProgressBar._alive(settings_bar):
+            self.progress_bar.add_mirror(settings_bar)
         # Each pane's standing message, attached after its status text.
         for pane in (self.left, self.right):
             self._update_secondary_status(pane)

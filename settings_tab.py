@@ -3149,6 +3149,10 @@ class SettingsTabMixin:
         spins = page.findChildren(SliderSpinBox) + page.findChildren(SliderDoubleSpinBox)
         if spins:
             reference = SliderSpinBox(page)
+            # Never shown (it lingered top-left of the page as "0%" until
+            # deleted).
+            reference.setAttribute(Qt.WA_DontShowOnScreen, True)
+            reference.hide()
             reference.setRange(0, 100)
             reference.setSuffix("%")
             reference.ensurePolished()

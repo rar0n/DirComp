@@ -111,3 +111,6 @@ Earlier entries have dates only. Dates before 2026-11-07 are approximate
              Settings tab), Level 1/2 title sizes (Level 3 = normal bold), overview,
              File List View, diff totals and Statistics View font sizes, Panel and
              Other buttons font size + Compact. Window rebuild with a progress bar.
+2026.12.19.11 Compact panel buttons: no gap between buttons. Settings tab: Global
+             Settings blocks fill open areas again (13 blocks were past the
+             re-order limit); stray "0%" box at the page's top-left removed.

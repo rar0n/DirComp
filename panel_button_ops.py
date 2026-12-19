@@ -183,8 +183,14 @@ class PanelButtonsMixin:
             return
         font = self._panel_button_font()
         compact = "true" if self._compact_panel_buttons else "false"
+        # Compact buttons: no gap between the buttons either (2026-12-19).
+        spacing = 0 if self._compact_panel_buttons else -1
         for group in self._panel_groups():
             group.setFont(font)  # its title too
+            grid = group.layout()
+            if grid is not None and hasattr(grid, "setHorizontalSpacing"):
+                grid.setHorizontalSpacing(spacing)
+                grid.setVerticalSpacing(spacing)
         self._apply_area_group_fonts(font)
         for btn in uniform + own_width:
             btn.setFont(font)

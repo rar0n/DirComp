@@ -1862,13 +1862,13 @@ class TimelineWidget(QWidget):
         bottom = self._display_min_count()
         labeled_ticks = [v for v in ticks if v != 0.0 and v != bottom]
         keep = self._y_axis_label_positions(labeled_ticks, rect, label_h)
-        # Labels inside a y-axis band selection (y_band) are pulled toward
-        # selection_color by selection_opacity -- as the x-axis labels are
-        # inside an x range (_x_label_color), 2026-12-19.
+        # Labels inside a y-axis band selection (y_band) are in
+        # selection_color -- as a selected bin's x-axis label is (see
+        # _x_label_color), whether or not any bar reaches them (2026-12-19).
         band = None
         if self.y_band:
             band = (min(self.y_band), max(self.y_band))
-        in_band_color = self._mix(QColor(self.axis_label_color), self.selection_color, self.selection_opacity / 100)
+        in_band_color = QColor(self.selection_color)
         for v in labeled_ticks:
             if v not in keep:
                 continue

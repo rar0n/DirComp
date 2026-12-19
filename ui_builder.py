@@ -1988,8 +1988,6 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         group = QGroupBox("Quick Options")
         self.global_options_group = group
         outer = QVBoxLayout(group)
-        row1 = QHBoxLayout()
-        row2 = QHBoxLayout()
 
         # Not shown on the Main tab any more (the mode switch buttons above
         # the panes replace it -- see _build_main_tab_top_row), but still the
@@ -2102,7 +2100,6 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         self.symmetrical_buttons_cb.setStyleSheet(_DISABLED_CHECKBOX_STYLE)
         self.symmetrical_buttons_cb.stateChanged.connect(self._on_symmetrical_buttons_changed)
         if not one_line:
-            row2.addWidget(self.symmetrical_buttons_cb)
             # Slots for copies of Settings tab controls: Pane drag'n'drop
             # in row 1 (after Recursive Folder Selections); Binary sizes
             # after Expand To Selection and, at the right end, Nice bins +
@@ -2113,7 +2110,6 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             nice_bins_row1_slot.setContentsMargins(0, 0, 0, 0)
             nice_bins_row2_slot = QHBoxLayout()
             nice_bins_row2_slot.setContentsMargins(0, 0, 0, 0)
-            row2.addLayout(nice_bins_row2_slot, 1)
             self._quick_nice_bins_slots = (nice_bins_row1_slot, nice_bins_row2_slot)
         else:
             self._quick_nice_bins_slots = None
@@ -2138,57 +2134,64 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             # of its checkboxes) -- see ComparisonCopyMixin.
             self._quick_options_outer = outer
         else:
-            # Two columns lined up across both rows:
+            # A grid, so the columns line up across both rows:
             #   Synchronize Views     | Recursive Folder Selections | Pane drag'n'drop ...   Comparison type
             #   Symmetrical (ish) GUI |    Expand To Selection      | Binary sizes ... Nice bins Bin count
             # Expand To Selection stays indented under Recursive Folder
-            # Selections (its dependent). Each column is as wide as its
-            # wider line, so the next column starts at the same x in both
-            # rows.
+            # Selections (its dependent), in a holder with a 20 px lead.
+            # When Quick Options is short of room, each checkbox shrinks
+            # and clips its own text, down to its check box -- never
+            # drawn over by its neighbour (2026-12-19).
+            # Symmetrical GUI off (2026-12-19): mirrored -- the columns in
+            # reverse order and the last column's contents right to left
+            # (see also ComparisonCopyMixin._fill_quick_nice_bins); each
+            # widget, and the indent inside Expand To Selection's holder,
+            # unchanged.
             expand_indent = 20
-            col1_w = max(self.synchronize_views_cb.sizeHint().width(),
-                         self.symmetrical_buttons_cb.sizeHint().width())
-            col2_w = max(self.recursive_folder_contents_cb.sizeHint().width(),
-                         expand_indent + self.expand_matching_cb.sizeHint().width())
-            # Fixed widths (not minimums), so the two columns never get
-            # squeezed when Quick Options is short of room -- the slots
-            # give way instead -- and Expand To Selection always sits
-            # indented under Recursive Folder Selections, in its own
-            # column-wide holder (20 px lead, then the checkbox), mirrored
-            # or not.
-            self.synchronize_views_cb.setFixedWidth(col1_w)
-            self.symmetrical_buttons_cb.setFixedWidth(col1_w)
-            self.recursive_folder_contents_cb.setFixedWidth(col2_w)
+            box_min = 22  # about a check box and its margin
+            for cb in (self.synchronize_views_cb, self.symmetrical_buttons_cb,
+                       self.recursive_folder_contents_cb, self.expand_matching_cb):
+                cb.setMinimumWidth(box_min)
             expand_holder = QWidget(group)
-            expand_holder.setFixedWidth(col2_w)
             expand_layout = QHBoxLayout(expand_holder)
             expand_layout.setContentsMargins(0, 0, 0, 0)
             expand_layout.setSpacing(0)
             expand_layout.addSpacing(expand_indent)
             expand_layout.addWidget(self.expand_matching_cb)
             expand_layout.addStretch(1)
-            # (No stretch: the slot stretches instead -- see above. Refresh
-            # moved to the Both Panes group, 2026-12-19; no trailing gap, so
-            # the Bin count spin box ends level with the drop-down above.)
-            row2.insertWidget(1, expand_holder)
-            # Symmetrical GUI off (2026-12-19): Quick Options is mirrored --
-            # both rows (and their slots, see ComparisonCopyMixin.
-            # _fill_quick_nice_bins) run right to left; each widget, and
-            # the indent inside Expand To Selection's holder, unchanged.
+
             mirrored = not self._symmetrical_buttons
             self._quick_options_mirrored = mirrored
+            row1_slot, row2_slot = self._quick_nice_bins_slots
+            # Row 1's tail: the slot stretches up to the combo (no
+            # trailing gap, so the Bin count spin box at row 2's end lines
+            # up with the drop-down above).
+            row1_tail = QHBoxLayout()
+            row1_tail.setContentsMargins(0, 0, 0, 0)
+            row1_tail.addLayout(row1_slot, 1)
+            row1_tail.addWidget(self.main_comparison_type_combo)
             if mirrored:
-                for layout in (row1, row2) + tuple(self._quick_nice_bins_slots):
+                for layout in (row1_tail, row1_slot, row2_slot):
                     layout.setDirection(QBoxLayout.RightToLeft)
 
-            row1.addWidget(self.synchronize_views_cb)
-            row1.addWidget(self.recursive_folder_contents_cb)
-            # Stretches (in place of a plain stretch) up to the combo.
-            row1.addLayout(self._quick_nice_bins_slots[0], 1)
-            row1.addWidget(self.main_comparison_type_combo)
-
-            outer.addLayout(row1)
-            outer.addLayout(row2)
+            grid = QGridLayout()
+            grid.setContentsMargins(0, 0, 0, 0)
+            grid.setVerticalSpacing(outer.spacing() if outer.spacing() >= 0 else 6)
+            columns = [
+                (self.synchronize_views_cb, self.symmetrical_buttons_cb, 0),
+                (self.recursive_folder_contents_cb, expand_holder, 0),
+                (row1_tail, row2_slot, 1),
+            ]
+            if mirrored:
+                columns.reverse()
+            for col, (top, bottom, stretch) in enumerate(columns):
+                for row_i, item in ((0, top), (1, bottom)):
+                    if isinstance(item, QWidget):
+                        grid.addWidget(item, row_i, col, Qt.AlignVCenter)
+                    else:
+                        grid.addLayout(item, row_i, col)
+                grid.setColumnStretch(col, stretch)
+            outer.addLayout(grid)
 
         # ---- Not shown on the Main tab, but still real/live -- see
         # this method's docstring. ----

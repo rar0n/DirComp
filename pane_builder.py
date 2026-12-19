@@ -1255,6 +1255,10 @@ class PaneBuilderMixin:
         # existed -- see _build_directory_widgets. Wire their clicks up
         # now that it does (the +/- zoom buttons are wired further down).
         pane.tl_reset_button.clicked.connect(timeline.reset_view)
+        # Reset view also turns Auto Range back on (2026-12-19).
+        pane.tl_reset_button.clicked.connect(
+            lambda checked=False, p=pane: p.tl_auto_vrange_cb.setChecked(True)
+            if getattr(p, "tl_auto_vrange_cb", None) is not None else None)
 
         # Same "open this folder" contract as the entry field and tree
         # (see their own directoryDropped wiring above) -- and the same

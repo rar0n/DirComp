@@ -528,7 +528,11 @@ class SettingsMixin:
             self._file_filter_commit()
         data["file_filter_types"] = list(self._file_filter_types)
         # Linked folders (LinkOpsMixin): shared, not per theme.
-        data["folder_links"] = [list(pair) for pair in getattr(self, "_folder_links", [])]
+        # A removed link reaches the file only on an explicit Save Settings
+        # (see LinkOpsMixin); automatic saves write the saved copy.
+        if not quiet:
+            self._saved_folder_links = [list(pair) for pair in getattr(self, "_folder_links", [])]
+        data["folder_links"] = [list(pair) for pair in getattr(self, "_saved_folder_links", [])]
         data["_raw"] = self._raw_settings_state()
         path = self._settings_path()
         try:

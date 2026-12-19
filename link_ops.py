@@ -12,8 +12,10 @@ Rules (agreed with Ragnar, 2026-12-19):
 - One link per folder: linking a folder again replaces its old link.
 - The other pane is replaced without asking.
 - Compare Folders mode only.
-- Stored in the settings file ("folder_links", shared, not per theme) and
-  saved right away, like folder history.
+- Stored in the settings file ("folder_links", shared, not per theme). A
+  new link is saved right away; a removed one (Unlink, Delete) only on an
+  explicit Save Settings, so Load Settings brings it back -- the same rule
+  as folder history's DEL (self._saved_folder_links is the on-disk copy).
 - Shown by the Link/Unlink button's state, and in the folder history
   drop-downs by a link symbol plus the "Linked folder or snapshot" color
   (File List View -> Folder history drop-down colors).
@@ -23,7 +25,7 @@ Rules (agreed with Ragnar, 2026-12-19):
 
 import os
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QEvent, QObject, Qt
 from PySide6.QtWidgets import (
     QAbstractItemView, QHBoxLayout, QHeaderView, QPushButton, QSizePolicy, QTableWidget,
     QTableWidgetItem, QVBoxLayout, QWidget,
@@ -42,6 +44,20 @@ def link_key(path: str) -> str:
     return os.path.normcase(os.path.normpath(os.path.abspath(path)))
 
 
+class _DeleteKeyFilter(QObject):
+    """Runs `handler` for the Delete key pressed in the watched widget."""
+
+    def __init__(self, parent, handler):
+        super().__init__(parent)
+        self._handler = handler
+
+    def eventFilter(self, obj, event):
+        if event.type() == QEvent.KeyPress and event.key() == Qt.Key_Delete:
+            self._handler()
+            return True
+        return False
+
+
 class LinkOpsMixin:
     # ------------------------------------------------------------ The links
 
@@ -49,6 +65,9 @@ class LinkOpsMixin:
         if not hasattr(self, "_folder_links"):
             # [[path_a, path_b], ...] -- normalized absolute paths.
             self._folder_links = []
+            # What every automatic save writes: removals only reach it on
+            # an explicit Save Settings (see save_settings).
+            self._saved_folder_links = []
 
     def _set_folder_links(self, links):
         """Replace every link (Load Settings)."""
@@ -64,6 +83,7 @@ class LinkOpsMixin:
             seen.update((ka, kb))
             clean.append([a, b])
         self._folder_links = clean
+        self._saved_folder_links = [list(pair) for pair in clean]
         self._after_links_changed(save=False)
 
     def _linked_keys(self) -> set:
@@ -104,10 +124,16 @@ class LinkOpsMixin:
         other = self._linked_folder_for(left)
         return other is not None and link_key(other) == link_key(right)
 
-    def _remove_links_with(self, *paths):
+    def _remove_links_with(self, *paths, saved: bool = False):
+        """Drop every link of `paths`; from the on-disk copy too only if
+        `saved` (a new link replacing old ones)."""
         keys = {link_key(p) for p in paths}
-        self._folder_links = [pair for pair in self._folder_links
-                              if link_key(pair[0]) not in keys and link_key(pair[1]) not in keys]
+
+        def keep(pair):
+            return link_key(pair[0]) not in keys and link_key(pair[1]) not in keys
+        self._folder_links = [pair for pair in self._folder_links if keep(pair)]
+        if saved:
+            self._saved_folder_links = [pair for pair in self._saved_folder_links if keep(pair)]
 
     def _after_links_changed(self, save: bool = True):
         if save:
@@ -129,16 +155,20 @@ class LinkOpsMixin:
         if not left or not right or link_key(left) == link_key(right):
             return
         if self._current_pair_linked():
+            # Not saved until Save Settings (Load Settings undoes it).
             self._remove_links_with(left)
             message = "Folders unlinked"
+            save = False
         else:
             replaced = [p for p in (self._linked_folder_for(left), self._linked_folder_for(right)) if p]
-            self._remove_links_with(left, right)
+            self._remove_links_with(left, right, saved=True)
             self._folder_links.append([left, right])
+            self._saved_folder_links.append([left, right])
             message = "Folders linked"
             if replaced:
                 message = "Folders linked (replaced an earlier link)"
-        self._after_links_changed()
+            save = True
+        self._after_links_changed(save=save)
         for pane in (self.left, self.right):
             self._set_secondary_status(pane, message)
 
@@ -222,13 +252,17 @@ class LinkOpsMixin:
         table.setMaximumHeight(160)
         table.setToolTip("Linked folders: opening one folder of a pair also opens the other in the other pane.")
         set_wheel_needs_focus(table)
+        # The Delete key does what the Delete button does, while the
+        # table has focus.
+        table._delete_key_filter = _DeleteKeyFilter(table, self._delete_selected_links)
+        table.installEventFilter(table._delete_key_filter)
         column.addWidget(table, 1)
         buttons = QHBoxLayout()
         uniform_w, uniform_h = self._uniform_button_size()
         delete = QPushButton("Delete")
         delete.setFixedSize(uniform_w, uniform_h)
         delete.setStyleSheet(_bevel_button_stylesheet(*self._default_button_colors()))
-        delete.setToolTip("Delete: remove the selected links (the folders themselves are not touched).")
+        delete.setToolTip("Delete: remove the selected links (kept on disk until Save Settings).")
         delete.clicked.connect(lambda checked=False: self._delete_selected_links())
         buttons.addWidget(delete)
         buttons.addStretch(1)
@@ -264,4 +298,5 @@ class LinkOpsMixin:
         for r in rows:
             if 0 <= r < len(self._folder_links):
                 del self._folder_links[r]
-        self._after_links_changed()
+        # Not saved until Save Settings (Load Settings undoes it).
+        self._after_links_changed(save=False)

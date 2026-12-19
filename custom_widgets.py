@@ -165,8 +165,8 @@ _DEFAULT_SELECT_COLORS = {
     # Hide selected (HideOpsMixin) -- normally, and highlighted while its
     # pane has hidden items (the same orange as the Sync dialog's "File
     # Filter is ACTIVE": the view is incomplete).
+    # (Its "items hidden" highlight moved to the Unhide state below.)
     "hide_unsel": ("black", "#C8C8C8"),
-    "hide_unsel_active": ("black", "#E68C14"),
     # The same button as "Unhide" (nothing selected in its pane, 2026-12-19):
     # greyed out while nothing is hidden, highlighted while something is.
     "unhide_pane": ("black", "#C8C8C8"),

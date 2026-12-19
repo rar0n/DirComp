@@ -198,11 +198,12 @@ class LinkOpsMixin:
     # ------------------------------------------ Settings tab: Linked folders
 
     def _build_links_table_block(self) -> QWidget:
-        """Settings tab -> Global Options -> "Linked folders": every link,
-        one per row, and a Delete button for the selected rows."""
+        """Settings tab -> Global Settings -> "Linked folders and history":
+        every link, one per row, and below them a Delete button for the
+        selected rows."""
         holder = QWidget()
-        row = QHBoxLayout(holder)
-        row.setContentsMargins(0, 0, 0, 0)
+        column = QVBoxLayout(holder)
+        column.setContentsMargins(0, 0, 0, 0)
         table = QTableWidget(0, 2)
         table.setHorizontalHeaderLabels(["Folder", "Linked folder"])
         table.setEditTriggers(QAbstractItemView.NoEditTriggers)
@@ -221,8 +222,8 @@ class LinkOpsMixin:
         table.setMaximumHeight(160)
         table.setToolTip("Linked folders: opening one folder of a pair also opens the other in the other pane.")
         set_wheel_needs_focus(table)
-        row.addWidget(table, 1)
-        buttons = QVBoxLayout()
+        column.addWidget(table, 1)
+        buttons = QHBoxLayout()
         uniform_w, uniform_h = self._uniform_button_size()
         delete = QPushButton("Delete")
         delete.setFixedSize(uniform_w, uniform_h)
@@ -231,7 +232,7 @@ class LinkOpsMixin:
         delete.clicked.connect(lambda checked=False: self._delete_selected_links())
         buttons.addWidget(delete)
         buttons.addStretch(1)
-        row.addLayout(buttons)
+        column.addLayout(buttons)
         self.links_table = table
         self._fill_links_table()
         return holder

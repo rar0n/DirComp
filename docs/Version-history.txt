@@ -90,4 +90,5 @@ Earlier entries have dates only. Dates before 2026-11-07 are approximate
 2026.12.19.1 Linked folders: Link folders / Unlink button in Both Panes (after
              Swap); opening a linked folder opens its partner in the other pane;
              link symbol + "Linked folder or snapshot" color in the history
-             drop-downs; Linked folders table in Settings -> Options.
+             drop-downs; Linked folders table in Settings -> Global Settings ->
+             "Linked folders and history" (with File List View History).

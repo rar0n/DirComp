@@ -558,6 +558,11 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         # Sticky scroll's "Room for up to N pinned rows" (Settings tab):
         # the lists may have been resized while the Settings tab was shown.
         self.tabs.currentChanged.connect(lambda _i: self._update_sticky_room_label())
+        # Switching to the Settings tab can take a moment (its sections
+        # re-arrange for the current width before it shows): the Main
+        # tab's bar goes busy and is painted before the switch, and back
+        # to idle once things settle (see _show_layout_busy).
+        self.tabs.tabBarClicked.connect(self._on_tab_bar_clicked)
         # The Main tab's page is a plain holder, so the mode switch can swap
         # what's inside it without touching the tab widget itself (see
         # _rebuild_main_tab).
@@ -1022,13 +1027,21 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         except RuntimeError:
             return  # replaced by a UI rebuild
 
-    def _show_layout_busy(self):
-        """While the window is being resized (button groups and Settings
-        sections re-arranging), the status-line bar -- and its Settings
-        tab copy -- shows busy; it goes back to idle once no resize has
-        come in for a moment (the timer only fires when the event loop is
-        idle again, i.e. after the relayout work is done). Left alone
-        while an operation drives the bar (2026-12-19)."""
+    def _on_tab_bar_clicked(self, index: int):
+        tabs = getattr(self, "tabs", None)
+        if tabs is None or index == tabs.currentIndex() or index != 1:
+            return
+        self._show_layout_busy(paint_now=True)
+
+    def _show_layout_busy(self, paint_now: bool = False):
+        """While the Settings tab re-arranges its sections (the window
+        resized while it is showing, or switching to it -- see
+        _on_tab_bar_clicked), the status-line bar and its Settings tab
+        copy show busy; they go back to idle once nothing has asked for
+        a moment (the timer only fires when the event loop is idle again,
+        i.e. after the relayout work is done). `paint_now` paints the
+        bar right away, before blocking work starts. Left alone while an
+        operation drives the bar (2026-12-19)."""
         bar = getattr(self, "progress_bar", None)
         if bar is None or getattr(self, "active_transfer_progress", None) is not None:
             return
@@ -1038,6 +1051,8 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
                 bar.style().unpolish(bar)
                 bar.style().polish(bar)
                 bar.setRange(0, 0)
+            if paint_now:
+                bar.repaint()
         except RuntimeError:
             return  # replaced by a UI rebuild
         timer = getattr(self, "_layout_busy_timer", None)

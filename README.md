@@ -5,7 +5,7 @@ Python app for Windows and Linux (Tested Windows 10 and Linux Mint 21.3)
 - Compare Folders
 - Duplicate Finder
 
-WIP! (Work in progress)
+**WIP! (Work in progress)**
 
 ## **IMPORTANT NOTE !**
 **Use this at your own risk!**
@@ -33,10 +33,16 @@ Back up your files! (And also your folders!)
 
 ### Mainly
 - **Compare folders** (side-by-side)
-  - Now more file explorer-like
 - **Duplicate Finder** (within a folder)
-- Color coded at-a-glance visual comparison
-- Statistics View histograms
+- Color coded for at-a-glance visual comparison
+- Both modes base comparisons on either
+  - Name, size and date
+  - Name and size
+  - Name only (as in filename)
+    - The 3 above also may ignore file extension(s)
+  - Fingerprint (MD5, SHA-1, SHA-256 or BLAKE2b)
+  - Hash value  (MD5, SHA-1, SHA-256 or BLAKE2b)
+- Statistics View histograms with range/band selection
   - Timeline
   - Filesize
   - Filename filter (filename extensions etc.)
@@ -102,8 +108,8 @@ Back up your files! (And also your folders!)
 - Multiple ways to select and filter for what you want
   - The usual Shift / Ctrl + mouse click / drag in the treeview (File List View)
   - Statistics View range selections
-    - Horizontal and vertical range possible
-    - Selection rectangle
+    - Horizontal and / or vertical range
+    - Selection rectangle (basically same as above)
     - Clicking outside a selection deselects all for that type of items (Which is, files OR folders)
       - Switch view to the other type to (de-)select those, or just click "Clear" in the Select button group
   - Select button groups with different selection criteria, some based on comparison with the other side (pane)

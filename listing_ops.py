@@ -297,6 +297,7 @@ class ListingMixin:
             self._update_listings_impl(initiating_pane, rescan_disk, rescan_panes)
         finally:
             self._update_listings_pending = False
+        self._update_link_button()  # Link folders follows what is loaded
 
     def _update_listings_impl(self, initiating_pane: "DirectoryPane | None", rescan_disk: bool, rescan_panes=None):
         self._update_free_space_label(self.left)

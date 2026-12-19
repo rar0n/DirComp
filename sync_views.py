@@ -21,7 +21,8 @@ from snapshot_ops import is_snapshot_file_name
 
 
 class SyncMixin:
-    def _navigate_pane(self, pane: DirectoryPane, path, reset_sync=True, refresh=True, record_history=True):
+    def _navigate_pane(self, pane: DirectoryPane, path, reset_sync=True, refresh=True, record_history=True,
+                       follow_link=True):
         """Navigate `pane` to `path`. `reset_sync` (the default) marks this
         as a deliberate, independent choice of root -- e.g. the user
         picking a folder via Select Directory, or dropping one onto the
@@ -54,7 +55,12 @@ class SyncMixin:
         "up one folder" (browsing within an already-open comparison, not
         "opening" a new one) and for _restore_ui_state's replay of a prior
         session's roots across a cosmetic rebuild (already recorded when
-        each was originally opened)."""
+        each was originally opened).
+
+        `follow_link` (the default) also opens `path`'s linked folder, if
+        it has one, in the other pane -- only for a deliberate open (the
+        same calls that record history). See LinkOpsMixin._follow_folder_link;
+        it passes False for the other pane so a link is followed once."""
         if (is_snapshot_file_name(path) and os.path.isfile(path)
                 and getattr(pane, "snapshot_file", None) != os.path.normpath(os.path.abspath(path))):
             if not self._load_snapshot_into_pane(pane, path):
@@ -67,6 +73,7 @@ class SyncMixin:
         pane.entry.setText(path)
         if record_history:
             self._record_folder_history(pane, path)
+        linked_pane = self._follow_folder_link(pane, path) if (record_history and follow_link) else None
         if reset_sync:
             pane.sync_anchor = None
             other_pane = self.right if pane is self.left else self.left
@@ -74,6 +81,8 @@ class SyncMixin:
         if refresh:
             self.update_listings(initiating_pane=pane)
             self._recount_pane_items_with_indicator(pane)
+            if linked_pane is not None:
+                self._recount_pane_items_with_indicator(linked_pane)
             warning = getattr(self, "_pending_snapshot_warning", None)
             if warning:
                 self._pending_snapshot_warning = None

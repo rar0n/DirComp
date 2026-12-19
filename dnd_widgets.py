@@ -531,14 +531,16 @@ class DirDropComboBox(QComboBox):
         self._current_valid_text = value or ""
         self.setEditText(self._current_valid_text)
 
-    def set_history_colors(self, live_color, snapshot_color):
+    def set_history_colors(self, live_color, snapshot_color, linked_color=None):
         """Text colors of the dropdown entries: `snapshot_color` for
-        folder-snapshot files (.fss), `live_color` for live folders.
+        folder-snapshot files (.fss), `live_color` for live folders, and
+        `linked_color` for either kind with a folder link (LinkOpsMixin).
         Applied by the next set_history()."""
         self._history_live_color = live_color
         self._history_snapshot_color = snapshot_color
+        self._history_linked_color = linked_color
 
-    def set_history(self, paths):
+    def set_history(self, paths, linked_keys=()):
         """Repopulate the dropdown list from `paths` (most-recent-first),
         leaving the box's own displayed text untouched. Signals are
         blocked on both this widget and its internal line edit for the
@@ -553,15 +555,24 @@ class DirDropComboBox(QComboBox):
         self.clear()
         live = getattr(self, "_history_live_color", None)
         snap = getattr(self, "_history_snapshot_color", None)
+        linked_color = getattr(self, "_history_linked_color", None)
         for i, path in enumerate(paths):
             # The real path lives in the item's user data (that is what a
             # pick or DEL acts on); a snapshot file shows just its file
-            # name, the full path as tooltip.
+            # name, the full path as tooltip. A linked entry gets the link
+            # symbol in front and the "Linked folder or snapshot" color.
             is_snapshot = path.lower().endswith(".fss")
-            self.addItem(os.path.basename(path) if is_snapshot else path, path)
+            is_linked = bool(linked_keys) and (
+                os.path.normcase(os.path.normpath(os.path.abspath(path))) in linked_keys)
+            shown = os.path.basename(path) if is_snapshot else path
+            if is_linked:
+                shown = "\U0001F517 " + shown
+            self.addItem(shown, path)
             if is_snapshot:
                 self.setItemData(i, path, Qt.ToolTipRole)
             color = snap if is_snapshot else live
+            if is_linked and linked_color:
+                color = linked_color
             if color:
                 self.setItemData(i, QBrush(QColor(color)), Qt.ForegroundRole)
         self.setEditText(current)

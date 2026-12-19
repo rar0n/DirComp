@@ -103,6 +103,7 @@ class SwapOpsMixin:
             self._update_free_space_label(pane)
             self.update_selection_count(pane.tree, pane)
         self._update_hash_buttons_enabled()
+        self._update_link_button()
         if duplicate_mode:
             self._recolor_all_items()
         # Histories changed (and are persisted like any folder-open).

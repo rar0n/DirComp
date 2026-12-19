@@ -207,6 +207,9 @@ _DEFAULT_MAIN_BUTTON_COLORS = {
     "filter_clear_active": ["#E68C14", "black"],
     "unhide_all_active": ["#E68C14", "black"],
     "show_all_active": ["#E68C14", "black"],
+    # Both Panes -> Link folders while the two loaded folders are linked
+    # (it reads "Unlink folders" then) -- LinkOpsMixin.
+    "link_active": ["#2F6DB5", "#F5F5F5"],
     # Duplicate Finder mode's "Prefer names" Clear button while it holds text.
     "prefer_clear_active": ["#E68C14", "black"],
 }
@@ -234,7 +237,7 @@ _THEME_DEFAULT_MAIN_BUTTON_KEYS = (
     "rename", "copy_across", "move_across", "refresh",
     "up", "select_dir", "clear_view", "expand_all", "collapse_all", "hash", "pane_refresh", "save_snapshot",
     "mode_unpressed", "swap_pane", "sync", "dup_list_unpressed",
-    "filter_clear", "filter_apply", "unhide_all", "show_all", "prefer_clear",
+    "filter_clear", "filter_apply", "unhide_all", "show_all", "prefer_clear", "link",
     "cancel_continue",
 )
 

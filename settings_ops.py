@@ -527,6 +527,8 @@ class SettingsMixin:
         if not quiet:
             self._file_filter_commit()
         data["file_filter_types"] = list(self._file_filter_types)
+        # Linked folders (LinkOpsMixin): shared, not per theme.
+        data["folder_links"] = [list(pair) for pair in getattr(self, "_folder_links", [])]
         data["_raw"] = self._raw_settings_state()
         path = self._settings_path()
         try:
@@ -582,6 +584,8 @@ class SettingsMixin:
                 self._refresh_history_combo(pane)
         if "file_filter_types" in data:
             self._file_filter_set(data["file_filter_types"])
+        if "folder_links" in data:
+            self._set_folder_links(data["folder_links"])
         if "_raw" in data:
             self._apply_raw_settings_state(data["_raw"], data)
         else:
@@ -622,8 +626,9 @@ class SettingsMixin:
         current folder_history -- see DirDropComboBox.set_history, which
         leaves whatever path the box is currently displaying untouched."""
         if pane.entry is not None:
-            pane.entry.set_history_colors(self._history_live_color, self._history_snapshot_color)
-            pane.entry.set_history(pane.folder_history)
+            pane.entry.set_history_colors(self._history_live_color, self._history_snapshot_color,
+                                          getattr(self, "_history_linked_color", None))
+            pane.entry.set_history(pane.folder_history, self._linked_keys())
 
     def _on_history_entry_deleted(self, pane, path: str):
         """DEL on a single entry in `pane`'s history dropdown (see

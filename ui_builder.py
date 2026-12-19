@@ -512,6 +512,11 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             # file" (Fg only): drop-down text colors of the entry combos.
             self._history_live_color = "#FFFFFF"
             self._history_snapshot_color = "#C8C8C8"
+        if not hasattr(self, "_history_linked_color"):
+            # ... -> "Linked folder or snapshot": entries with a folder link
+            # (LinkOpsMixin), whether a live folder or a snapshot file.
+            self._history_linked_color = "#6CB4FF"
+        self._init_link_state()
         if not hasattr(self, "_dropdown_colors"):
             # Drop-down list colors (Settings tab tables) -- see
             # ThemeOpsMixin._apply_dropdown_colors. Per theme.
@@ -948,12 +953,19 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         # Code that picks "this side's Cancel" still works: both are this one.
         self.left_cancel_button = self.cancel_button
         self.right_cancel_button = self.cancel_button
-        self._both_panes_buttons = [self.sync_button, self.swap_pane_button, self.unhide_all_button,
+        # Link folders (LinkOpsMixin, 2026-12-19): links the two loaded
+        # folders, so opening one opens the other in the other pane; reads
+        # "Unlink folders" (highlighted) while they are linked.
+        self.link_button = QPushButton()
+        self.link_button.setFixedSize(uniform_w, uniform_h)
+        self.link_button.clicked.connect(lambda checked=False: self._toggle_folder_link())
+        self._both_panes_buttons = [self.sync_button, self.swap_pane_button, self.link_button, self.unhide_all_button,
                                     self.show_all_button, self.refresh_button, self.cancel_button]
         for row, button in enumerate(self._both_panes_buttons):
             grid.addWidget(button, row, 0, alignment=Qt.AlignHCenter)
         self.both_panes_group = group
         self._update_hide_controls()
+        self._update_link_button()
         return group
 
     def _apply_mode_button_colors(self):
@@ -1664,6 +1676,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         # The File Filter's Clear, Unhide both, Show all and both Hide selected buttons:
         # their colors depend on whether anything is filtered/hidden.
         self._update_hide_controls()
+        self._update_link_button()
         for pane in (self.left, self.right):
             across = getattr(pane, "_across_buttons", {})
             buttons = {

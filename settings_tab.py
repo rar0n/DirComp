@@ -619,6 +619,17 @@ class SettingsTabMixin:
         self._aligned_option_rows.append((history_label, self.file_list_history_limit_spin))
         global_grid.addLayout(history_row, 8, 0, 1, 7)
 
+        # Rows 9-10: Linked folders (LinkOpsMixin) -- every link, with a
+        # Delete button, so a link can go without loading its folders.
+        links_gap = QWidget()
+        links_gap.setFixedHeight(6)
+        global_grid.addWidget(links_gap, 9, 0, 1, 7)
+        links_box = QVBoxLayout()
+        links_box.setContentsMargins(0, 0, 0, 0)
+        links_box.addWidget(QLabel("Linked folders:"))
+        links_box.addWidget(self._build_links_table_block())
+        global_grid.addLayout(links_box, 10, 0, 1, 7)
+
         # Rows 11-14: how two files are judged "the same" (see
         # DiffEngineMixin._comparison_key). Shared by both panes, no
         # Main-tab primary. The state lives in self._cmp_* (so it
@@ -2068,6 +2079,9 @@ class SettingsTabMixin:
                     ("Snapshot file entries", lambda: self._history_snapshot_color,
                      lambda hexc: self._on_history_color_changed(True, hexc),
                      "Text color of folder-snapshot (.fss) entries in the open list."),
+                    ("Linked folder or snapshot", lambda: self._history_linked_color,
+                     self._on_history_linked_color_changed,
+                     "Text color of entries with a folder link (marked with the link symbol) in the open list."),
                 ]),
             "third")
 
@@ -2694,9 +2708,12 @@ class SettingsTabMixin:
         # Unhide both / Show all moved here from Misc Buttons too.
         both_panes_colors_group = self._main_button_color_table(
             [("sync", "2-way Sync"), ("swap_pane", "Swap"),
+             ("link", "Link folders"), ("link_active", "Unlink folders (linked)"),
              ("unhide_all", "Unhide both"), ("unhide_all_active", "Unhide both (items hidden)"),
              ("show_all", "Show all"), ("show_all_active", "Show all (filtering active)")],
             tooltips={
+                "link": "The Both Panes group's Link folders button, while the loaded folders are not linked.",
+                "link_active": "The same button while the two loaded folders are linked (it reads Unlink folders).",
                 "unhide_all": "The Both Panes group's Unhide both button, while "
                               "nothing is hidden (it is greyed out then).",
                 "unhide_all_active": "Unhide both while \"Hide selected\" has hidden items in "
@@ -3229,6 +3246,8 @@ class SettingsTabMixin:
             width = widths[width_class]
             block.setFixedWidth(width)
             for table in group.findChildren(QTableWidget):
+                if table.property("dircomp_own_width"):
+                    continue  # not a swatch table (e.g. Linked folders): sized by its layout
                 # A table inside a nested registered block (e.g. the two
                 # tables of "Duplicate Finder Misc Colors") is fitted to
                 # that block, not to this container.

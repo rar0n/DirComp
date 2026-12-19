@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
     QApplication, QAbstractItemView, QAbstractScrollArea, QButtonGroup, QCheckBox, QColorDialog, QComboBox,
     QFrame, QGridLayout, QGroupBox, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QPushButton, QRadioButton,
     QScrollArea, QSizePolicy, QSpinBox, QStyle, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
+    QProgressBar,
 )
 
 from constants import (
@@ -25,7 +26,7 @@ from constants import (
     DUP_SUMMARY_TYPES, TAG_COLORS, _DISABLED_CHECKBOX_STYLE, _DISABLED_SPINBOX_STYLE,
     _MAX_TREE_INDENTATION, _MIN_TREE_INDENTATION, _SECTION_HEADER_PT, _SECTION_HEADER_STYLE,
     _SUBSECTION_GAP, _SUBSUBTITLE_PT, _SUBSUBTITLE_STYLE, _SUBTITLE_PT, _SUBTITLE_STYLE,
-    _TABLE_HEADER_STYLE,
+    _TABLE_HEADER_STYLE, _PANE_SIDE_MARGIN,
 )
 import dateformat
 from custom_widgets import (
@@ -33,7 +34,7 @@ from custom_widgets import (
     _SCROLLBAR_STYLE, FlowLayout,
     _SELECT_KEY_TO_TAG_COLOR_KEYS, _bevel_button_stylesheet, _press_blend,
     SliderDoubleSpinBox, SliderSpinBox, SpinSlider,
-    spin_slider_inline, set_wheel_needs_focus,
+    spin_slider_inline, set_wheel_needs_focus, StatusLineLayout,
 )
 from statistics_widget import DEFAULT_BIN_COUNT, DEFAULT_LABEL_FONT_PT, TICK_LABEL_ANGLE_DEG
 from theme_ops import _THEMES
@@ -2991,7 +2992,49 @@ class SettingsTabMixin:
         tab_layout.setContentsMargins(0, 0, 0, 0)
         tab_layout.addWidget(scroll, stretch=1)
         tab_layout.addLayout(save_load_row)
+        tab_layout.addWidget(self._build_settings_progress_row())
         return tab_container
+
+    def _build_settings_progress_row(self) -> QWidget:
+        """A progress bar at the bottom of the Settings tab, in the same
+        place and size as the Main tab's status-line bar (2026-12-19), so
+        a setting that takes a while (a rebuild, a recount) shows that
+        something is happening. It is a copy, driven by the Main tab's
+        bar (see custom_widgets.MirroredProgressBar)."""
+        bar = QProgressBar()
+        bar.setTextVisible(False)
+        bar.setFixedHeight(20)
+        bar.setRange(0, 1)
+        bar.setValue(0)
+        self.settings_progress_bar = bar
+        # The Main tab's page margins (see _build_main_tab's main_layout:
+        # 10 px at the sides, 6 px at the bottom) around a row like its
+        # status line, so the two bars line up exactly.
+        outer = QWidget()
+        outer_layout = QVBoxLayout(outer)
+        main_margins = getattr(self, "_main_layout", None)
+        m = main_margins.contentsMargins() if main_margins is not None else None
+        side = m.left() if m is not None else 10
+        bottom = m.bottom() if m is not None else 6
+        outer_layout.setContentsMargins(side, 0, m.right() if m is not None else side, bottom)
+        container = QWidget()
+        layout = StatusLineLayout(container)
+        layout.setContentsMargins(_PANE_SIDE_MARGIN, 0, _PANE_SIDE_MARGIN, 0)
+        layout.set_widget("bar", bar)
+        main_row = getattr(self, "_status_line_layout", None)
+        try:
+            row_h = main_row.sizeHint().height() if main_row is not None else 24
+        except RuntimeError:
+            row_h = 24
+        container.setFixedHeight(row_h)
+        outer_layout.addWidget(container)
+        main_bar = getattr(self, "progress_bar", None)
+        if main_bar is not None and hasattr(main_bar, "add_mirror"):
+            try:
+                main_bar.add_mirror(bar)
+            except RuntimeError:
+                pass  # the Main tab's bar is being rebuilt; it re-attaches
+        return outer
 
     def _build_title_settings_group(self) -> QGroupBox:
         """File List View / Statistics View (both views) -> "Title and

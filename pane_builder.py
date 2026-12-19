@@ -108,8 +108,9 @@ class PaneBuilderMixin:
         # already-persisted history -- pane.folder_history itself is
         # plain pane-level state that survives a _rebuild_ui, but each
         # rebuild hands this widget a brand new, empty-dropdown instance.
-        entry.set_history_colors(self._history_live_color, self._history_snapshot_color)
-        entry.set_history(pane.folder_history)
+        entry.set_history_colors(self._history_live_color, self._history_snapshot_color,
+                                 getattr(self, "_history_linked_color", None))
+        entry.set_history(pane.folder_history, self._linked_keys())
         # Global File Filter is only available once at least one pane
         # has a folder set -- see _sync_global_filter_enabled.
         entry.textChanged.connect(lambda _text: self._sync_global_filter_enabled())
@@ -371,8 +372,7 @@ class PaneBuilderMixin:
 
         save_snapshot_button = QPushButton("Save Snapshot")
         save_snapshot_button.setToolTip(
-            "Save what this pane shows (names, sizes, dates and, if hashed, hashes) "
-            "to a snapshot file (.fss) that can be loaded later and compared against a folder."
+            "Save Snapshot: save this pane's listing (names, sizes, dates, hashes) to a .fss file to compare against later."
         )
         save_snapshot_button.setFixedHeight(uniform_h)
         save_snapshot_button.setStyleSheet(_bevel_button_stylesheet(*self._main_button_color_for("save_snapshot")))
@@ -397,11 +397,7 @@ class PaneBuilderMixin:
         # the toolbar row, next to this pane's Refresh.
         hash_button = QPushButton("Hash new")
         hash_button.setToolTip(
-            "Hash only the files that are not hashed yet (new or changed ones); files "
-            "already hashed -- or found in the hash cache -- are skipped. Refresh is what "
-            "hashes everything again. Hash value / Fingerprint comparison types only. "
-            "With Recursive Folder Selections on, every file is considered; otherwise only "
-            "the visible ones."
+            "Hash new: hash only files not hashed yet (Hash value / Fingerprint comparison types)."
         )
         hash_button.setFixedHeight(uniform_h)
         hash_button.setStyleSheet(_bevel_button_stylesheet(*self._main_button_color_for("hash")))
@@ -414,12 +410,7 @@ class PaneBuilderMixin:
         # see HashOpsMixin._refresh_pane.
         pane_refresh_button = QPushButton("Refresh")
         pane_refresh_button.setToolTip(
-            "Re-read this pane's folder from disk (the other pane is left alone).\n"
-            "With Hash value / Fingerprint selected it also discards the stored hashes "
-            "(every algorithm) of this pane's files and hashes them again, after a "
-            "confirmation: every file with Recursive Folder Selections on, otherwise only "
-            "the visible ones. Files whose hash changed although size and date did not "
-            "are reported."
+            "Refresh: re-read this pane's folder from disk; with Hash value / Fingerprint it also re-hashes after asking."
         )
         pane_refresh_button.setFixedHeight(uniform_h)
         pane_refresh_button.setStyleSheet(_bevel_button_stylesheet(*self._main_button_color_for("pane_refresh")))
@@ -516,8 +507,7 @@ class PaneBuilderMixin:
                 ("In folders", False,
                  "List every copy of every duplicate, in its folder."),
                 ("In file sets", True,
-                 "List one file per group of duplicates (the copy \"Extra copies keep\" "
-                 "leaves alone), no folders, with a Count column of how many copies it has."),
+                 "In file sets: list one file per set of duplicates, with a Count column."),
             ):
                 button = QPushButton(text)
                 button.setCheckable(True)
@@ -843,10 +833,7 @@ class PaneBuilderMixin:
             btn.setStyleSheet(_bevel_button_stylesheet(bg, fg))
             if text == "Select All":
                 btn.setToolTip(
-                    "Select everything in this pane. With Recursive Folder "
-                    "Selections on, a full recursive filesystem search of "
-                    "the whole tree; off, just what's already "
-                    "visible/expanded on screen."
+                    "Select All: select everything in this pane (only what is visible with Recursive Folder Selections off)."
                 )
             pane.select_plain_buttons[key] = btn
 
@@ -865,12 +852,7 @@ class PaneBuilderMixin:
         # it fits the button, else "Hide".
         hide_button = QPushButton()
         hide_button.setToolTip(
-            "Hide selected: hide what is selected in this pane -- a selected folder "
-            "with everything inside it, selected or not. Hidden items are left out of "
-            "every later selection, the Statistics View and the Sync button. Press "
-            "again to hide more; \"Unhide both\" or \"Show all\" (Both Panes) show "
-            "everything again. With Synchronize Views on, the other pane hides the "
-            "same items too.")
+            "Hide selected: hide the selected items (and everything inside selected folders) from lists, selections and Sync.")
         hide_button.clicked.connect(lambda checked=False, p=pane: self.hide_selected(p))
         hide_button.setFixedSize(_select_button_width, _select_button_height)
         fg, bg = self._hide_button_colors(pane)
@@ -916,19 +898,11 @@ class PaneBuilderMixin:
             ("Duplicates", "dup_all",
              "Select every file that has an identical copy (the whole set of each group)."),
             ("Extra copies", "dup_extra",
-             "Select all copies but one in each group of identical files -- the one "
-             "left alone is set under Settings -> Options -> \"Extra copies keep\". "
-             "With a name-based comparison type, \"identical\" means what that type "
-             "compares, so check the selection before deleting."),
+             "Extra copies: select all copies but one in each set of duplicates (see Extra copies keep)."),
             ("Sel. dups", "dup_sel",
-             "Duplicates of selection: of the files already selected (a selected folder "
-             "counts for the files in it), select every copy in their groups of identical "
-             "files -- the whole set of each group, same as \"Duplicates\"."),
+             "Sel. dups: select every copy of the duplicates among the selected files."),
             ("Sel. extras", "dup_sel_extra",
-             "Extra copies of selection: for the groups of identical files the current "
-             "selection touches, select all copies but one -- the one left alone is the "
-             "same as for \"Extra copies\" (Settings -> Options -> \"Extra copies keep\") "
-             "and ends up unselected even if it was selected before."),
+             "Sel. extras: select all copies but one in each set of duplicates the selection touches."),
         ):
             btn = QPushButton(text)
             btn.setCheckable(True)
@@ -945,6 +919,7 @@ class PaneBuilderMixin:
         diff_folders_button.toggled.connect(
             lambda checked, p=pane: self.select_diff_folders(p, select=checked)
         )
+        diff_folders_button.setToolTip("Diff Items: select the folders whose contents differ from their counterpart's.")
         diff_folders_button.setFixedSize(_select_button_width, _select_button_height)
         fg, bg = self._select_colors["diff_folders"]
         diff_folders_button.setStyleSheet(_bevel_button_stylesheet(bg, fg))
@@ -956,10 +931,7 @@ class PaneBuilderMixin:
         # running at once anyway, so one shared bar/Cancel does for both.
         select_parents_button = QPushButton("Item Parent")
         select_parents_button.setToolTip(
-            "Add the parent folder of every currently selected item "
-            "(files and folders), one level up. The current selection "
-            "stays; press again to climb another level. Works regardless "
-            "of the Recursive Folder Selections setting."
+            "Item Parent: add the parent folder of every selected item, one level up per press."
         )
         select_parents_button.clicked.connect(lambda checked=False, p=pane: self.select_file_parents(p))
         select_parents_button.setFixedSize(_select_button_width, _select_button_height)
@@ -977,9 +949,7 @@ class PaneBuilderMixin:
         # vs. all levels -- rather than needing the tooltip to explain it.
         folder_parents_button = QPushButton("All Parents")
         folder_parents_button.setToolTip(
-            "Select every currently selected item's entire ancestor "
-            "chain, up to this pane's root -- files and folders alike -- "
-            "regardless of the \"Recursive Folder Selections\" setting."
+            "All Parents: select every selected item's parent folders, up to the pane's root."
         )
         folder_parents_button.clicked.connect(lambda checked=False, p=pane: self.select_folder_parents(p))
         folder_parents_button.setFixedSize(_select_button_width, _select_button_height)
@@ -993,11 +963,7 @@ class PaneBuilderMixin:
         # the File Filter, like the file list itself.
         item_childs_button = QPushButton("Item Childs")
         item_childs_button.setToolTip(
-            "Add the items one level down from every currently selected folder "
-            "(its own files and folders, as listed -- List Directories/Files and "
-            "the File Filter apply). The current selection stays; press again to "
-            "go another level down. Works regardless of the Recursive Folder "
-            "Selections setting."
+            "Item Childs: add the items one level down from every selected folder, one level per press."
         )
         item_childs_button.clicked.connect(lambda checked=False, p=pane: self.select_item_childs(p))
         item_childs_button.setFixedSize(_select_button_width, _select_button_height)
@@ -1007,9 +973,7 @@ class PaneBuilderMixin:
 
         all_childs_button = QPushButton("All Childs")
         all_childs_button.setToolTip(
-            "Select everything inside every currently selected folder, at all "
-            "levels down (List Directories/Files and the File Filter apply) -- "
-            "regardless of the \"Recursive Folder Selections\" setting."
+            "All Childs: select everything inside every selected folder, at all levels."
         )
         all_childs_button.clicked.connect(lambda checked=False, p=pane: self.select_all_childs(p))
         all_childs_button.setFixedSize(_select_button_width, _select_button_height)
@@ -1053,6 +1017,7 @@ class PaneBuilderMixin:
 
         delete_button = QPushButton("Delete")
         delete_button.clicked.connect(lambda checked=False, p=pane: self.delete_selected(p))
+        delete_button.setToolTip("Delete: move the selected items to the trash, in this pane only (even with Synchronize Views on).")
         delete_button.setIconSize(QSize(14, 14))
         delete_button.setFixedSize(uniform_w, uniform_h)
         delete_bg, delete_fg = self._main_button_color_for("delete")
@@ -1107,9 +1072,6 @@ class PaneBuilderMixin:
         # Paste: as in a file explorer -- every item directly into this
         # pane's folder, by name (asks first if a name is taken there).
         paste_button = QPushButton("Paste")
-        paste_button.setToolTip(
-            "Paste the items directly into this pane's folder, as a file explorer does\n"
-            "(asks first if an item with the same name is already there).")
         paste_button.clicked.connect(lambda checked=False, p=pane: self.paste_from_clipboard(p, keep_path=False))
         paste_button.setIconSize(QSize(14, 14))
         paste_button.setFixedSize(uniform_w, uniform_h)
@@ -1119,8 +1081,7 @@ class PaneBuilderMixin:
         # the uniform width, like Paste Folders.
         relative_paste_button = QPushButton("Relative Paste")
         relative_paste_button.setToolTip(
-            "Paste each item at the same place relative to the folder it was copied from\n"
-            "(subfolders are created as needed).")
+            "Relative Paste: paste each item at the same place relative to the folder it was copied from.")
         relative_paste_button.clicked.connect(lambda checked=False, p=pane: self.paste_from_clipboard(p, keep_path=True))
         relative_paste_button.setIconSize(QSize(14, 14))
         relative_paste_button.setFixedHeight(uniform_h)
@@ -1135,6 +1096,7 @@ class PaneBuilderMixin:
         # wider than its first, in the wide/grid arrangement.
         paste_folders_button = QPushButton("Paste Folders")
         paste_folders_button.clicked.connect(lambda checked=False, p=pane: self.paste_folders_from_clipboard(p))
+        paste_folders_button.setToolTip("Paste Folders: recreate only the copied folders (empty, no files) in this pane's folder.")
         paste_folders_button.setIconSize(QSize(14, 14))
         paste_folders_button.setFixedHeight(uniform_h)
 
@@ -1142,6 +1104,7 @@ class PaneBuilderMixin:
         # TransferMixin.copy_flat_to_clipboard).
         copy_flat_button = QPushButton("Copy flat")
         copy_flat_button.clicked.connect(lambda checked=False, p=pane: self.copy_flat_to_clipboard(p))
+        copy_flat_button.setToolTip("Copy flat: copy the selected items without their folder structure, so they all paste into one folder.")
         copy_flat_button.setIconSize(QSize(14, 14))
         copy_flat_button.setFixedSize(uniform_w, uniform_h)
 
@@ -1246,15 +1209,15 @@ class PaneBuilderMixin:
         itself is built), this method's own footer -- row1, the single
         row of buttons/options below the chart -- normally isn't
         mirrored left/right for the right pane: same order both sides.
-        The Settings tab's "Include footer buttons and options in
+        The Settings tab's "Include plot axis and footer buttons in
         Symmetrical GUI" option (Statistics View section) opts back into
         mirroring here too, when it and Symmetrical GUI are both on:
         row1's own RightToLeft direction flip (rather than rebuilding it
         in reverse) mirrors the widgets' visual order while every
         reference (pane.tl_auto_vrange_cb etc.) still points at the same
         real widget either way. set_mirrored on the TimelineWidget
-        itself does the same for its own hover/selection text -- axis
-        and bins are never mirrored, by design.
+        itself does the same for its own hover/selection text, y-axis
+        and angled x-axis labels (the x-axis still runs left to right).
 
         The behavior these widgets trigger (data feed, selection sync,
         scrollbar<->view-range sync) all lives in TimelineOpsMixin;
@@ -1293,6 +1256,10 @@ class PaneBuilderMixin:
         # existed -- see _build_directory_widgets. Wire their clicks up
         # now that it does (the +/- zoom buttons are wired further down).
         pane.tl_reset_button.clicked.connect(timeline.reset_view)
+        # Reset view also turns Auto Range back on (2026-12-19).
+        pane.tl_reset_button.clicked.connect(
+            lambda checked=False, p=pane: p.tl_auto_vrange_cb.setChecked(True)
+            if getattr(p, "tl_auto_vrange_cb", None) is not None else None)
 
         # Same "open this folder" contract as the entry field and tree
         # (see their own directoryDropped wiring above) -- and the same
@@ -1353,9 +1320,7 @@ class PaneBuilderMixin:
         auto_vrange_cb = QCheckBox("Auto Range")
         auto_vrange_cb.setChecked(True)
         auto_vrange_cb.setToolTip(
-            "On: the chart's max count always tracks the tallest bin "
-            "currently visible. Off: the max count is fixed at whatever it "
-            "was last automatically determined to be."
+            "Auto Range: the chart's height follows the tallest visible bin; off keeps it fixed."
         )
         pane.tl_auto_vrange_cb = auto_vrange_cb
         auto_vrange_cb.toggled.connect(timeline.set_auto_vrange)
@@ -1454,12 +1419,7 @@ class PaneBuilderMixin:
         # changes. See TimelineWidget.set_log_size_axis / SizeAxis.log_mode.
         log_size_axis_cb = QCheckBox("Log size")
         log_size_axis_cb.setToolTip(
-            "Only for the File Size metric. Bin edges land on powers of "
-            "ten (or finer) instead of equal-width steps, so a view "
-            "spanning KB to GB shows every scale at once instead of "
-            "small files being crushed flat by the large end's width.\n"
-            "Bin width then varies by position -- hover a bin to see its "
-            "actual range."
+            "Log size: File Size bins on powers of the Log base instead of equal widths, so small and large files both show."
         )
         pane.tl_log_size_axis_cb = log_size_axis_cb
         log_size_axis_cb.toggled.connect(timeline.set_log_size_axis)

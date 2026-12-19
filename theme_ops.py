@@ -1162,6 +1162,13 @@ class ThemeOpsMixin:
         for pane in (self.left, self.right):
             self._refresh_history_combo(pane)
 
+    def _on_history_linked_color_changed(self, hex_color: str):
+        """... -> Folder history drop-down colors -> "Linked folder or
+        snapshot": text color of entries with a folder link."""
+        self._history_linked_color = hex_color
+        for pane in (self.left, self.right):
+            self._refresh_history_combo(pane)
+
     def _on_title_numeric_bold_changed(self, checked: bool):
         self._title_numeric_bold = checked
         self._refresh_title_numeric_labels()
@@ -1458,6 +1465,7 @@ class ThemeOpsMixin:
             "dropdown_colors": _empty_dropdown_colors(),
             "history_live_color": "#000000" if theme == "light" else "#FFFFFF",
             "history_snapshot_color": "#707070" if theme == "light" else "#C8C8C8",
+            "history_linked_color": "#1F5FA8" if theme == "light" else "#6CB4FF",
             "indent_line_color1": "#909090" if theme == "light" else "#A0A0A0",
             "indent_line_color2": "#2E6BC6" if theme == "light" else "#4682DC",
             "indent_hover_color": "#000000" if theme == "light" else SELECTION_HIGHLIGHT_COLOR,
@@ -1533,6 +1541,7 @@ class ThemeOpsMixin:
                                 for g, parts in self._dropdown_colors.items()},
             "history_live_color": self._history_live_color,
             "history_snapshot_color": self._history_snapshot_color,
+            "history_linked_color": self._history_linked_color,
             "indent_line_color1": self._indent_line_color1,
             "indent_line_color2": self._indent_line_color2,
             "indent_hover_color": self._indent_hover_color,
@@ -1657,6 +1666,7 @@ class ThemeOpsMixin:
                         self._dropdown_colors[group][part] = list(value) if value else None
         self._history_live_color = cs.get("history_live_color", "#FFFFFF")
         self._history_snapshot_color = cs.get("history_snapshot_color", "#C8C8C8")
+        self._history_linked_color = cs.get("history_linked_color", "#6CB4FF")
         self._indent_line_color1 = cs["indent_line_color1"]
         self._indent_line_color2 = cs["indent_line_color2"]
         self._indent_hover_color = cs["indent_hover_color"]

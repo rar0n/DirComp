@@ -36,7 +36,8 @@ from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QColor, QFont, QPalette, QFontMetrics
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QLabel, QLineEdit, QPushButton, QCheckBox,
-    QComboBox, QGroupBox, QSplitter, QFileDialog, QProgressBar, QSpinBox, QTabWidget, QButtonGroup, QSizePolicy,
+    QComboBox, QGroupBox, QStyle, QSplitter, QFileDialog, QProgressBar, QSpinBox, QTabWidget, QButtonGroup, QSizePolicy,
+    QBoxLayout,
     QApplication,
 )
 
@@ -56,7 +57,7 @@ from custom_widgets import (
     _DEFAULT_MAIN_BUTTON_COLORS, _MAIN_BUTTON_ICON_KINDS,
     _STATS_BUTTON_KEYS, _THEME_DEFAULT_MAIN_BUTTON_KEYS,
     _press_blend, _darken_hex, _bevel_edge_colors, _bevel_button_stylesheet, _mode_button_stylesheet,
-    fitting_button_text, PaneTitleRowLayout,
+    fitting_button_text, PaneTitleRowLayout, MirroredProgressBar,
     InvertButton, WidthMatchedComboBox, _SelectionColorDelegate, _ThemedScrollBar, _SelectionMarkerScrollBar,
     install_wrapped_tooltips, set_unnatural_scrolling, is_unnatural_scrolling_enabled,
 )
@@ -320,6 +321,9 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             # DirDropTreeWidget._internal_drop_plan): off = items dropped
             # on the file lists are ignored.
             self._pane_dnd = False
+            # Settings tab -> Global Options -> "Tooltips" (see
+            # custom_widgets.set_tooltips_enabled).
+            self._tooltips_enabled = True
             # Settings tab -> Sync Settings (see FolderSyncMixin._sync_mismatch).
             self._sync_warn_enabled = True
             self._sync_warn_percent = 50
@@ -508,6 +512,11 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             # file" (Fg only): drop-down text colors of the entry combos.
             self._history_live_color = "#FFFFFF"
             self._history_snapshot_color = "#C8C8C8"
+        if not hasattr(self, "_history_linked_color"):
+            # ... -> "Linked folder or snapshot": entries with a folder link
+            # (LinkOpsMixin), whether a live folder or a snapshot file.
+            self._history_linked_color = "#6CB4FF"
+        self._init_link_state()
         if not hasattr(self, "_dropdown_colors"):
             # Drop-down list colors (Settings tab tables) -- see
             # ThemeOpsMixin._apply_dropdown_colors. Per theme.
@@ -558,6 +567,11 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         # Sticky scroll's "Room for up to N pinned rows" (Settings tab):
         # the lists may have been resized while the Settings tab was shown.
         self.tabs.currentChanged.connect(lambda _i: self._update_sticky_room_label())
+        # Switching to the Settings tab can take a moment (its sections
+        # re-arrange for the current width before it shows): the Main
+        # tab's bar goes busy and is painted before the switch, and back
+        # to idle once things settle (see _show_layout_busy).
+        self.tabs.tabBarClicked.connect(self._on_tab_bar_clicked)
         # The Main tab's page is a plain holder, so the mode switch can swap
         # what's inside it without touching the tab widget itself (see
         # _rebuild_main_tab).
@@ -779,6 +793,20 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
 
         self._apply_mode_button_colors()
 
+        # Compare Folders mode with Symmetrical GUI off: no centered mode
+        # switch -- each pane's row reads the same (title, entry, button),
+        # with Compare Folders at the left pane's end and Duplicate Finder at
+        # the right edge (2026-12-19). See PaneTitleRowLayout.
+        split_switch = self._dual_pane_enabled and not self._symmetrical_buttons
+        if split_switch:
+            for button in (self.mode_compare_button, self.mode_duplicate_button):
+                cluster_layout.removeWidget(button)
+                button.setParent(row)
+            row_layout.set_widget("left_button", self.mode_compare_button)
+            row_layout.set_widget("right_button", self.mode_duplicate_button)
+            cluster.setParent(row)
+            cluster.hide()
+
         # Each pane's "File List View" title: the left one at the left edge,
         # the right one at the right edge with Symmetrical GUI on, else just
         # right of the mode switch; each pane's folder entry combo (history
@@ -801,14 +829,15 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
                 entry.setVisible(True)  # setParent hides a widget; show it again
                 row_layout.set_widget(f"{side}_entry", entry)
             row_layout.set_widget(f"{side}_title", title)
-        row_layout.set_widget("center", cluster)
+        if not split_switch:
+            row_layout.set_widget("center", cluster)
         self._apply_title_style()
         return row
 
     def _build_cluster_row(self, filter_frame, global_options) -> QWidget:
         """The row under both panes: the left pane's button cluster, the
         central "Both Panes" group (Sync, Swap, Unhide both, Show all,
-        Cancel), and the right pane's cluster. The two clusters share the
+        Refresh, Cancel), and the right pane's cluster. The two clusters share the
         width the central group leaves over equally (see CenterSplitLayout
         and ResponsiveLayoutMixin._cluster_available_width), so they
         re-arrange their buttons for that narrower width. Not mirrored by
@@ -835,6 +864,9 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         # the right does not: the Both Panes group reaches down to the
         # bottom of the row there.
         layout.extend_right = self._dual_pane_enabled and bool(self._symmetrical_buttons)
+        # Duplicate Finder mode: in a narrow window, the File Filter and the
+        # block's "Extra copies keep" meet under the Both Panes group.
+        layout.meet_right_cell = not self._dual_pane_enabled
         layout.addWidget(self.left.cluster_container)
         layout.addWidget(self._build_both_panes_group())
         if self._dual_pane_enabled:
@@ -871,15 +903,14 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         group = QGroupBox("Both Panes")
         grid = QGridLayout(group)
         margins = grid.contentsMargins()
-        grid.setContentsMargins(_CLUSTER_GROUP_PAD, margins.top(), _CLUSTER_GROUP_PAD, margins.bottom())
+        # Top/bottom as in the side clusters' groups (their layouts get 9 px
+        # from the style, this grid got 11), so Cancel sits as close to the
+        # lower edge as their last buttons do (2026-12-19).
+        grid.setContentsMargins(_CLUSTER_GROUP_PAD, min(margins.top(), 9), _CLUSTER_GROUP_PAD,
+                                min(margins.bottom(), 9))
         group.setAlignment(Qt.AlignHCenter)
 
         self.swap_pane_button = QPushButton("Swap")
-        self.swap_pane_button.setToolTip(
-            "Swap the two panes: their folders and folder histories (and what is expanded "
-            "and selected in them). In Duplicate Finder mode the left pane swaps with the "
-            "folder the right pane has in Compare Folders mode."
-        )
         self.swap_pane_button.setFixedSize(uniform_w, uniform_h)
         self.swap_pane_button.clicked.connect(lambda checked=False: self._swap_panes())
         # One row tall like the rest of the group, always (the group keeps
@@ -897,8 +928,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         self.unhide_all_button.setStyleSheet(_bevel_button_stylesheet(*self._main_button_color_for("unhide_all")))
         self.unhide_all_button.setText(fitting_button_text(self.unhide_all_button, uniform_w, "Unhide both", "Unhide"))
         self.unhide_all_button.setToolTip(
-            "Unhide both: show every item \"Hide selected\" hid, in both panes (what "
-            "the File Filter leaves out stays out). Highlighted while anything is hidden.")
+            "Unhide both: show every item \"Hide selected\" hid, in both panes.")
         self.unhide_all_button.setFixedSize(uniform_w, uniform_h)
         self.unhide_all_button.clicked.connect(self.unhide_all)
         # Show all (HideOpsMixin.show_all): removes every kind of filtering
@@ -906,30 +936,43 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         # while there is.
         self.show_all_button = QPushButton("Show all")
         self.show_all_button.setToolTip(
-            "Show all: remove all filtering -- unhide both panes, clear the File "
-            "Filter, and turn Recursive Folder Selections on (Expand To Selection "
-            "is left as it is). Highlighted while any of these is in effect.")
+            "Show all: remove all filtering (unhide, clear the File Filter, turn on Recursive Folder Selections).")
         self.show_all_button.setFixedSize(uniform_w, uniform_h)
         self.show_all_button.clicked.connect(self.show_all)
-        # Cancel (5th row, 2026-12-18; it used to sit beside the progress
+        # Refresh (moved here from Quick Options, 2026-12-19): re-reads
+        # both panes. Same size as the group's other buttons.
+        self.refresh_button = QPushButton("Refresh")
+        self.refresh_button.setToolTip("Re-read both panes' listings from disk.")
+        self.refresh_button.setFixedSize(uniform_w, uniform_h)
+        # Settings tab -> Global Settings -> Misc Colors -> "Refresh button"
+        # (the theme's default button colors until one is picked).
+        self.refresh_button.setStyleSheet(_bevel_button_stylesheet(*self._main_button_color_for("refresh")))
+        self.refresh_button.clicked.connect(lambda checked=False: self._refresh_all())
+        # Cancel (last row, 2026-12-18; it used to sit beside the progress
         # bars in the status line): stops whatever operation is running, on
         # either pane -- only one ever runs at once. Disabled while nothing
         # runs (TransferMixin enables it per operation).
         self.cancel_button = QPushButton("Cancel")
         self.cancel_button.setFixedSize(uniform_w, uniform_h)
         self.cancel_button.setStyleSheet(self._cancel_button_stylesheet())
-        self.cancel_button.setToolTip("Stop the current operation (either pane's)")
         self.cancel_button.clicked.connect(self._on_cancel_button_clicked)
         self.cancel_button.setEnabled(False)
         # Code that picks "this side's Cancel" still works: both are this one.
         self.left_cancel_button = self.cancel_button
         self.right_cancel_button = self.cancel_button
-        self._both_panes_buttons = [self.sync_button, self.swap_pane_button, self.unhide_all_button,
-                                    self.show_all_button, self.cancel_button]
+        # Link folders (LinkOpsMixin, 2026-12-19): links the two loaded
+        # folders, so opening one opens the other in the other pane; reads
+        # "Unlink folders" (highlighted) while they are linked.
+        self.link_button = QPushButton()
+        self.link_button.setFixedSize(uniform_w, uniform_h)
+        self.link_button.clicked.connect(lambda checked=False: self._toggle_folder_link())
+        self._both_panes_buttons = [self.sync_button, self.swap_pane_button, self.link_button, self.unhide_all_button,
+                                    self.show_all_button, self.refresh_button, self.cancel_button]
         for row, button in enumerate(self._both_panes_buttons):
             grid.addWidget(button, row, 0, alignment=Qt.AlignHCenter)
         self.both_panes_group = group
         self._update_hide_controls()
+        self._update_link_button()
         return group
 
     def _apply_mode_button_colors(self):
@@ -975,12 +1018,102 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         update_listings()/_recount_all_panes() can pump enough events to
         actually repaint the freshly built tab 0 on screen, so doing it
         after would show that flash of the Main tab before flipping back
-        to whichever tab was really active."""
-        state = self._capture_ui_state()
-        current_tab = self.tabs.currentIndex() if getattr(self, "tabs", None) else 0
-        self._build_ui()
-        self.tabs.setCurrentIndex(current_tab)
-        self._restore_ui_state(state)
+        to whichever tab was really active.
+
+        Not re-entrant: _restore_ui_state's recount pumps events, so a
+        second quick toggle could start another rebuild in the middle of
+        this one and delete the widgets (e.g. the progress bar) it is
+        still using. Such a request is held and run once this rebuild
+        is done -- the setting itself already changed, so that rebuild
+        picks up its latest value (2026-12-19)."""
+        if getattr(self, "_rebuild_running", False):
+            self._rebuild_pending = True
+            return
+        self._rebuild_running = True
+        try:
+            # Something visible while the (blocking) rebuild runs: the
+            # status-line bar (and its Settings tab copy) in busy mode,
+            # painted before the build starts. The new bars start idle;
+            # a recount afterwards drives them as usual.
+            self._show_busy_bar_now()
+            state = self._capture_ui_state()
+            current_tab = self.tabs.currentIndex() if getattr(self, "tabs", None) else 0
+            self._build_ui()
+            self.tabs.setCurrentIndex(current_tab)
+            self._restore_ui_state(state)
+        finally:
+            self._rebuild_running = False
+        if getattr(self, "_rebuild_pending", False):
+            self._rebuild_pending = False
+            QTimer.singleShot(0, self._rebuild_ui)
+
+    def _show_busy_bar_now(self):
+        """Puts the status-line progress bar (and so the Settings tab's
+        copy) into busy mode and paints it right away -- for blocking work
+        with no progress of its own to report (see _rebuild_ui). Left
+        alone while an operation already drives the bar."""
+        bar = getattr(self, "progress_bar", None)
+        if bar is None or getattr(self, "active_transfer_progress", None) is not None:
+            return
+        try:
+            bar.setProperty("busy", True)
+            bar.style().unpolish(bar)
+            bar.style().polish(bar)
+            bar.setRange(0, 0)
+            for widget in [bar] + list(getattr(bar, "_mirrors", [])):
+                widget.repaint()
+        except RuntimeError:
+            return  # replaced by a UI rebuild
+
+    def _on_tab_bar_clicked(self, index: int):
+        tabs = getattr(self, "tabs", None)
+        if tabs is None or index == tabs.currentIndex() or index != 1:
+            return
+        self._show_layout_busy(paint_now=True)
+
+    def _show_layout_busy(self, paint_now: bool = False):
+        """While the Settings tab re-arranges its sections (the window
+        resized while it is showing, or switching to it -- see
+        _on_tab_bar_clicked), the status-line bar and its Settings tab
+        copy show busy; they go back to idle once nothing has asked for
+        a moment (the timer only fires when the event loop is idle again,
+        i.e. after the relayout work is done). `paint_now` paints the
+        bar right away, before blocking work starts. Left alone while an
+        operation drives the bar (2026-12-19)."""
+        bar = getattr(self, "progress_bar", None)
+        if bar is None or getattr(self, "active_transfer_progress", None) is not None:
+            return
+        try:
+            if not bar.property("busy"):
+                bar.setProperty("busy", True)
+                bar.style().unpolish(bar)
+                bar.style().polish(bar)
+                bar.setRange(0, 0)
+            if paint_now:
+                bar.repaint()
+        except RuntimeError:
+            return  # replaced by a UI rebuild
+        timer = getattr(self, "_layout_busy_timer", None)
+        if timer is None:
+            timer = QTimer(self)
+            timer.setSingleShot(True)
+            timer.setInterval(300)
+            timer.timeout.connect(self._clear_layout_busy)
+            self._layout_busy_timer = timer
+        timer.start()
+
+    def _clear_layout_busy(self):
+        bar = getattr(self, "progress_bar", None)
+        if bar is None or getattr(self, "active_transfer_progress", None) is not None:
+            return
+        try:
+            bar.setProperty("busy", False)
+            bar.style().unpolish(bar)
+            bar.style().polish(bar)
+            bar.setRange(0, 1)
+            bar.setValue(0)
+        except RuntimeError:
+            pass  # replaced by a UI rebuild
 
     def _capture_ui_state(self) -> dict:
         return {
@@ -1550,6 +1683,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         # The File Filter's Clear, Unhide both, Show all and both Hide selected buttons:
         # their colors depend on whether anything is filtered/hidden.
         self._update_hide_controls()
+        self._update_link_button()
         for pane in (self.left, self.right):
             across = getattr(pane, "_across_buttons", {})
             buttons = {
@@ -1737,7 +1871,9 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         this one bar, so code that picks "this side's bar" still works.
         The Cancel button lives in the Both Panes group (see
         _build_both_panes_group)."""
-        self.progress_bar = QProgressBar()
+        # Mirrored on the Settings tab's own bar (see
+        # SettingsTabMixin._build_settings_progress_row).
+        self.progress_bar = MirroredProgressBar()
         self.progress_bar.setTextVisible(False)
         self.progress_bar.setFixedHeight(20)
         self.progress_bar.setRange(0, 1)
@@ -1795,6 +1931,9 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         layout.set_widget("left_label", self.left_selection_label)
         layout.set_widget("bar", self.progress_bar)
         layout.set_widget("right_label", self.right_selection_label)
+        settings_bar = getattr(self, "settings_progress_bar", None)
+        if settings_bar is not None and MirroredProgressBar._alive(settings_bar):
+            self.progress_bar.add_mirror(settings_bar)
         # Each pane's standing message, attached after its status text.
         for pane in (self.left, self.right):
             self._update_secondary_status(pane)
@@ -1820,9 +1959,6 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         self.clear_filter_button.setFixedSize(*self._refresh_button_size())
         self.clear_filter_button.setStyleSheet(_bevel_button_stylesheet(*self._main_button_color_for("filter_clear")))
         self.clear_filter_button.clicked.connect(self.clear_filter)
-        self.clear_filter_button.setToolTip(
-            "Clear the filter text and Invert. Highlighted while a filter is active "
-            "(Settings -> Misc Buttons -> \"File Filter: Clear (active)\").")
         # Lower left corner of the group, under the dropdown.
         grid.addWidget(self.clear_filter_button, 1, 0, Qt.AlignLeft | Qt.AlignVCenter)
 
@@ -1837,10 +1973,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         # that grows/narrows with the window.
         self.file_filter_entry.setMinimumWidth(40)
         self.file_filter_entry.setToolTip(
-            f"Search terms, separated by {FILTER_SEPARATOR}  (a name that matches any "
-            "of them is shown). A plain term matches anywhere in a file or folder "
-            "name; * (any characters) and ? (one character) make it match the "
-            "whole name, e.g. *.txt or rep?rt*.")
+            f"File Filter: show only names matching one of these terms (separated by {FILTER_SEPARATOR}; * and ? are wildcards).")
         self.file_filter_entry.returnPressed.connect(self.apply_filter)
         grid.addWidget(self.file_filter_entry, 0, 1)
         grid.setColumnStretch(1, 1)
@@ -1868,6 +2001,14 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         invert_apply_row.addWidget(self.ignore_case_filter_cb)
         invert_apply_row.addStretch(1)
         invert_apply_row.addWidget(self.apply_filter_button)
+        # In a narrow window the two checkboxes' texts are clipped (never
+        # their boxes) instead of pushing Apply past the group's right edge.
+        indicator = self.style().pixelMetric(QStyle.PM_IndicatorWidth) + 4
+        for cb in (self.invert_filter_cb, self.ignore_case_filter_cb):
+            cb.setMinimumWidth(indicator)
+            cb.setSizePolicy(QSizePolicy.Preferred, cb.sizePolicy().verticalPolicy())
+        if not self.invert_filter_cb.toolTip():
+            self.invert_filter_cb.setToolTip("Invert: show only the names that do not match the filter.")
         grid.addLayout(invert_apply_row, 1, 1)
 
         self._sync_global_filter_enabled()
@@ -1944,7 +2085,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         """Global Options group: a handful of quick-access toggles next
         to the File Filter, in two rows -- row 1 is options that either
         stand alone or decide another option's enabled state (Dual Pane,
-        Recursive Folder Selections) plus the Refresh action; row 2,
+        Recursive Folder Selections); row 2,
         indented, is the options whose enabled state actually depends on
         one of those (Synchronize Views/Symmetrical GUI on Dual Pane,
         Expand To Selection on Recursive Folder Selections). Recursive
@@ -1963,8 +2104,6 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         group = QGroupBox("Quick Options")
         self.global_options_group = group
         outer = QVBoxLayout(group)
-        row1 = QHBoxLayout()
-        row2 = QHBoxLayout()
 
         # Not shown on the Main tab any more (the mode switch buttons above
         # the panes replace it -- see _build_main_tab_top_row), but still the
@@ -1972,10 +2111,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         # is linked to it, and so are the mode buttons.
         self.dual_pane_cb = QCheckBox("Compare folders", group)
         self.dual_pane_cb.setToolTip(
-            "On: both panes shown side by side and compared, as normal. Off: Duplicate "
-            "Finder mode -- only the left pane is shown, and files are no longer "
-            "compared with the other pane. The window's width halves when you turn "
-            "this off, and doubles back when you turn it on again."
+            "Compare folders: show and compare both panes; off is Duplicate Finder mode."
         )
         self.dual_pane_cb.blockSignals(True)
         self.dual_pane_cb.setChecked(self._dual_pane_enabled)
@@ -1987,46 +2123,32 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         self.dual_pane_cb.setStyleSheet(_DISABLED_CHECKBOX_STYLE)
         self.dual_pane_cb.hide()
 
-        # Recursive Folder Selections and Refresh aren't added to row1
-        # yet -- both are constructed here (so their own signal wiring
+        # Recursive Folder Selections isn't added to row1
+        # yet -- it is constructed here (so their own signal wiring
         # happens in the usual place/order), but the actual
         # row1.addWidget calls for them are deferred to the end of this
         # method, once Synchronize Views/Symmetrical GUI exist for
         # _global_options_row_indents to measure against.
         self.recursive_folder_contents_cb = QCheckBox("Recursive Folder Selections")
         self.recursive_folder_contents_cb.setToolTip(
-            "Compare folders -- and the Select group's searches and \"Total items\" "
-            "breakdown -- by their actual contents, at any depth, even before you expand "
-            "them. When off, an unexpanded folder is compared by its immediate item count "
-            "and modified date only, and both searches and totals are scoped to whatever's "
-            "currently visible/expanded on screen instead (faster on very large trees)."
+            "Recursive Folder Selections: compare, search and count folders by their full contents, even unexpanded."
         )
         self.recursive_folder_contents_cb.setChecked(True)
         self.recursive_folder_contents_cb.stateChanged.connect(self._on_recursive_folder_contents_changed)
         # Same reason as dual_pane_cb above.
         self.recursive_folder_contents_cb.setStyleSheet(_DISABLED_CHECKBOX_STYLE)
 
-        self.refresh_button = QPushButton("Refresh")
-        self.refresh_button.setToolTip("Re-read both panes' listings from disk.")
-        self.refresh_button.setFixedSize(*self._refresh_button_size())
-        # Settings tab -> Global Settings -> Misc Colors -> "Refresh button"
-        # (the theme's default button colors until one is picked).
-        self.refresh_button.setStyleSheet(_bevel_button_stylesheet(*self._main_button_color_for("refresh")))
-        self.refresh_button.clicked.connect(lambda checked=False: self._refresh_all())
-
         # A copy of the Settings tab's "Comparison type" drop-down (kept in
         # step both ways; algorithm and chunk sizes stay in the Settings
-        # tab). Sits before Refresh.
+        # tab). Sits at the end of row 1.
         self.main_comparison_type_combo = QComboBox()
         for type_id, label in COMPARISON_TYPE_ITEMS:
             self.main_comparison_type_combo.addItem(label, type_id)
         self.main_comparison_type_combo.setCurrentIndex(
             max(0, self.main_comparison_type_combo.findData(getattr(self, "_cmp_type", 0))))
-        self.main_comparison_type_combo.setFixedHeight(self.refresh_button.height())
+        self.main_comparison_type_combo.setFixedHeight(self._refresh_button_size()[1])
         self.main_comparison_type_combo.setToolTip(
-            "How a file is judged to match its counterpart in the other pane "
-            "(same setting as Settings > Options > Comparison type, where the "
-            "hash algorithm and fingerprint chunk sizes are also set)."
+            "Comparison type: how a file is judged to match its counterpart (also in Settings)."
         )
         self.main_comparison_type_combo.activated.connect(self._on_main_comparison_type_activated)
 
@@ -2038,12 +2160,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
 
         self.synchronize_views_cb = QCheckBox("Synchronize Views")
         self.synchronize_views_cb.setToolTip(
-            "Keep the two panes in step with each other -- scrolling, selection, and "
-            "expanded/collapsed folders -- and make \"Make New Folder\" create the new "
-            "folder in both locations at once. Items with no counterpart on the other "
-            "side are simply left alone. The two panes' own root folders are never "
-            "affected by this. With Compare folders off (Duplicate Finder), it keeps the "
-            "left pane's selection and view in step with the right pane's list of duplicates."
+            "Synchronize Views: keep the two panes' scrolling, selection and expanded folders in step."
         )
         if one_line:
             self.synchronize_views_cb.setParent(group)
@@ -2070,12 +2187,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         # the layout is only symmetrical-ish there.
         self.symmetrical_buttons_cb = QCheckBox("Symmetrical (ish) GUI")
         self.symmetrical_buttons_cb.setToolTip(
-            "When on, the right pane's Select/Clipboard groups and surrounding buttons "
-            "mirror the left pane's around the vertical center, and the right pane's "
-            "Statistics View title line mirrors too (title right-aligned, Files/Folders "
-            "swapped). When off, the right pane uses the same left-to-right order as the "
-            "left pane instead. Disabled with Compare folders off, since there's no right pane "
-            "to mirror against."
+            "Symmetrical (ish) GUI: mirror the right pane's button groups and titles around the center."
         )
         self.symmetrical_buttons_cb.blockSignals(True)
         self.symmetrical_buttons_cb.setChecked(self._symmetrical_buttons)
@@ -2085,29 +2197,23 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         self.symmetrical_buttons_cb.setStyleSheet(_DISABLED_CHECKBOX_STYLE)
         self.symmetrical_buttons_cb.stateChanged.connect(self._on_symmetrical_buttons_changed)
         if not one_line:
-            row2.addWidget(self.symmetrical_buttons_cb)
-            # Copy of the Settings tab's Statistics View "Nice bins / Bin
-            # count" line, split over both rows: Nice bins after Expand To
-            # Selection (row 1, slot added below), Bin count + slider right
-            # after Symmetrical GUI. Empty here: filled once the Settings
+            # Slots for copies of Settings tab controls: Pane drag'n'drop
+            # in row 1 (after Recursive Folder Selections); Binary sizes
+            # after Expand To Selection and, at the right end, Nice bins +
+            # Bin count in row 2. Empty here: filled once the Settings
             # tab (the real controls) exists -- see
             # ComparisonCopyMixin._fill_quick_nice_bins.
             nice_bins_row1_slot = QHBoxLayout()
             nice_bins_row1_slot.setContentsMargins(0, 0, 0, 0)
             nice_bins_row2_slot = QHBoxLayout()
             nice_bins_row2_slot.setContentsMargins(0, 0, 0, 0)
-            row2.addLayout(nice_bins_row2_slot, 1)
             self._quick_nice_bins_slots = (nice_bins_row1_slot, nice_bins_row2_slot)
         else:
             self._quick_nice_bins_slots = None
 
         self.expand_matching_cb = QCheckBox("Expand To Selection")
         self.expand_matching_cb.setToolTip(
-            "When Missing/Smaller/Larger/Newer/Older/Diff Folders are clicked, also "
-            "auto-expand folders (at any depth) to visually reveal their actual matches. "
-            "When off, the same full search still runs and selects everything it finds -- "
-            "it just leaves folders as they are rather than expanding them open. Requires "
-            "Recursive Folder Selections."
+            "Expand To Selection: expand folders to reveal the items the Select buttons find."
         )
         self.expand_matching_cb.setChecked(True)
         self.expand_matching_cb.setEnabled(self.recursive_folder_contents_cb.isChecked())
@@ -2121,38 +2227,64 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             # of its checkboxes) -- see ComparisonCopyMixin.
             self._quick_options_outer = outer
         else:
-            # Two columns lined up across both rows:
-            #   Synchronize Views     | Recursive Folder Selections | Nice bins ...
-            #   Symmetrical (ish) GUI |    Expand To Selection      | Bin count ...
+            # A grid, so the columns line up across both rows:
+            #   Synchronize Views     | Recursive Folder Selections | Pane drag'n'drop ...   Comparison type
+            #   Symmetrical (ish) GUI |    Expand To Selection      | Binary sizes ... Nice bins Bin count
             # Expand To Selection stays indented under Recursive Folder
-            # Selections (its dependent). Each column is as wide as its
-            # wider line, so the next column starts at the same x in both
-            # rows.
+            # Selections (its dependent), in a holder with a 20 px lead.
+            # When Quick Options is short of room, each checkbox shrinks
+            # and clips its own text, down to its check box -- never
+            # drawn over by its neighbour (2026-12-19).
+            # Symmetrical GUI off (2026-12-19): mirrored -- the columns in
+            # reverse order and the last column's contents right to left
+            # (see also ComparisonCopyMixin._fill_quick_nice_bins); each
+            # widget, and the indent inside Expand To Selection's holder,
+            # unchanged.
             expand_indent = 20
-            col1_w = max(self.synchronize_views_cb.sizeHint().width(),
-                         self.symmetrical_buttons_cb.sizeHint().width())
-            col2_w = max(self.recursive_folder_contents_cb.sizeHint().width(),
-                         expand_indent + self.expand_matching_cb.sizeHint().width())
-            self.synchronize_views_cb.setMinimumWidth(col1_w)
-            self.symmetrical_buttons_cb.setMinimumWidth(col1_w)
-            self.recursive_folder_contents_cb.setMinimumWidth(col2_w)
-            self.expand_matching_cb.setMinimumWidth(col2_w - expand_indent)
-            _recursive_indent, expand_extra_indent = self._global_options_row_indents(row1, row2)
-            row2.addSpacing(expand_extra_indent)
-            # (No stretch: the Bin count slot stretches instead -- see above.)
-            row2.addWidget(self.refresh_button)
-            # Expand To Selection right after Symmetrical GUI, indented.
-            row2.insertSpacing(1, expand_indent)
-            row2.insertWidget(2, self.expand_matching_cb)
+            box_min = 22  # about a check box and its margin
+            for cb in (self.synchronize_views_cb, self.symmetrical_buttons_cb,
+                       self.recursive_folder_contents_cb, self.expand_matching_cb):
+                cb.setMinimumWidth(box_min)
+            expand_holder = QWidget(group)
+            expand_layout = QHBoxLayout(expand_holder)
+            expand_layout.setContentsMargins(0, 0, 0, 0)
+            expand_layout.setSpacing(0)
+            expand_layout.addSpacing(expand_indent)
+            expand_layout.addWidget(self.expand_matching_cb)
+            expand_layout.addStretch(1)
 
-            row1.addWidget(self.synchronize_views_cb)
-            row1.addWidget(self.recursive_folder_contents_cb)
-            # Stretches (in place of a plain stretch) up to the combo.
-            row1.addLayout(self._quick_nice_bins_slots[0], 1)
-            row1.addWidget(self.main_comparison_type_combo)
+            mirrored = not self._symmetrical_buttons
+            self._quick_options_mirrored = mirrored
+            row1_slot, row2_slot = self._quick_nice_bins_slots
+            # Row 1's tail: the slot stretches up to the combo (no
+            # trailing gap, so the Bin count spin box at row 2's end lines
+            # up with the drop-down above).
+            row1_tail = QHBoxLayout()
+            row1_tail.setContentsMargins(0, 0, 0, 0)
+            row1_tail.addLayout(row1_slot, 1)
+            row1_tail.addWidget(self.main_comparison_type_combo)
+            if mirrored:
+                for layout in (row1_tail, row1_slot, row2_slot):
+                    layout.setDirection(QBoxLayout.RightToLeft)
 
-            outer.addLayout(row1)
-            outer.addLayout(row2)
+            grid = QGridLayout()
+            grid.setContentsMargins(0, 0, 0, 0)
+            grid.setVerticalSpacing(outer.spacing() if outer.spacing() >= 0 else 6)
+            columns = [
+                (self.synchronize_views_cb, self.symmetrical_buttons_cb, 0),
+                (self.recursive_folder_contents_cb, expand_holder, 0),
+                (row1_tail, row2_slot, 1),
+            ]
+            if mirrored:
+                columns.reverse()
+            for col, (top, bottom, stretch) in enumerate(columns):
+                for row_i, item in ((0, top), (1, bottom)):
+                    if isinstance(item, QWidget):
+                        grid.addWidget(item, row_i, col, Qt.AlignVCenter)
+                    else:
+                        grid.addLayout(item, row_i, col)
+                grid.setColumnStretch(col, stretch)
+            outer.addLayout(grid)
 
         # ---- Not shown on the Main tab, but still real/live -- see
         # this method's docstring. ----
@@ -2205,12 +2337,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         # no natural place for it in the Main tab's quick-access row.
         self.unnatural_scrolling_cb = QCheckBox("Unnatural scrolling", group)
         self.unnatural_scrolling_cb.setToolTip(
-            "Reverses the mouse wheel's scroll direction everywhere in the app -- "
-            "file lists, the Settings tab, and anywhere else you can scroll with "
-            "the wheel. Independent of \"Invert scrollwheel zoom direction\" next "
-            "to it, which only affects zooming in Statistics View -- so the two "
-            "can be combined to cancel out for zooming while scrolling stays "
-            "reversed, or vice versa."
+            "Unnatural scrolling: reverse the mouse wheel's scroll direction everywhere in the app."
         )
         self.unnatural_scrolling_cb.blockSignals(True)
         self.unnatural_scrolling_cb.setChecked(is_unnatural_scrolling_enabled())
@@ -2229,10 +2356,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         # survives a rebuild.
         self.invert_statistics_zoom_cb = QCheckBox("Invert scrollwheel zoom direction", group)
         self.invert_statistics_zoom_cb.setToolTip(
-            "Reverses which way the mouse wheel zooms the Statistics View: scroll "
-            "up to zoom out and down to zoom in, instead of the default. Only "
-            "affects zooming there -- see \"Unnatural scrolling\" for scrolling "
-            "lists and everything else."
+            "Invert scrollwheel zoom direction: reverse which way the mouse wheel zooms the Statistics View."
         )
         self.invert_statistics_zoom_cb.stateChanged.connect(self._on_invert_statistics_zoom_changed)
         self.invert_statistics_zoom_cb.hide()

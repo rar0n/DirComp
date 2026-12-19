@@ -31,7 +31,7 @@ from PySide6.QtWidgets import (
     QAbstractSpinBox, QApplication, QAbstractItemView, QComboBox, QPushButton, QScrollBar, QStyle, QProxyStyle,
     QStyledItemDelegate, QStyleOptionViewItem, QStyleOptionSlider, QStylePainter, QToolTip, QWidget,
     QDoubleSpinBox, QHBoxLayout, QLabel, QLayout, QSizePolicy, QSlider, QSpinBox, QToolButton, QVBoxLayout,
-    QWidgetItem,
+    QWidgetItem, QProgressBar, QGroupBox, QStyleOptionGroupBox,
 )
 
 import os
@@ -207,6 +207,9 @@ _DEFAULT_MAIN_BUTTON_COLORS = {
     "filter_clear_active": ["#E68C14", "black"],
     "unhide_all_active": ["#E68C14", "black"],
     "show_all_active": ["#E68C14", "black"],
+    # Both Panes -> Link folders while the two loaded folders are linked
+    # (it reads "Unlink folders" then) -- LinkOpsMixin.
+    "link_active": ["#2F6DB5", "#F5F5F5"],
     # Duplicate Finder mode's "Prefer names" Clear button while it holds text.
     "prefer_clear_active": ["#E68C14", "black"],
 }
@@ -234,7 +237,7 @@ _THEME_DEFAULT_MAIN_BUTTON_KEYS = (
     "rename", "copy_across", "move_across", "refresh",
     "up", "select_dir", "clear_view", "expand_all", "collapse_all", "hash", "pane_refresh", "save_snapshot",
     "mode_unpressed", "swap_pane", "sync", "dup_list_unpressed",
-    "filter_clear", "filter_apply", "unhide_all", "show_all", "prefer_clear",
+    "filter_clear", "filter_apply", "unhide_all", "show_all", "prefer_clear", "link",
     "cancel_continue",
 )
 
@@ -1791,6 +1794,10 @@ class _WrappedToolTipFilter(QObject):
     def eventFilter(self, obj, event):
         if event.type() != QEvent.ToolTip or not isinstance(obj, QWidget):
             return False
+        if not _tooltips_enabled:
+            # Settings > Global Options > "Tooltips" off: none anywhere.
+            QToolTip.hideText()
+            return True
         text = obj.toolTip()
         duration = obj.toolTipDuration()
         rect = QRect()
@@ -1810,6 +1817,16 @@ class _WrappedToolTipFilter(QObject):
 
 
 _tooltip_filter = None
+_tooltips_enabled = True
+
+
+def set_tooltips_enabled(enabled: bool):
+    """Settings > Global Options > "Tooltips": off hides every tooltip in
+    the app (see _WrappedToolTipFilter)."""
+    global _tooltips_enabled
+    _tooltips_enabled = bool(enabled)
+    if not _tooltips_enabled:
+        QToolTip.hideText()
 
 
 class _SpinBoxWheelGuard(QObject):
@@ -2711,7 +2728,13 @@ class PaneTitleRowLayout(QLayout):
     edge, its entry after it, up to the mode switch. The right title
     follows Symmetrical GUI (`mirrored`): on, it sits at the right edge
     with its entry between the mode switch and it; off, it sits just right
-    of the mode switch (like the left side) with its entry after it."""
+    of the mode switch (like the left side) with its entry after it.
+
+    Split mode switch (`left_button` / `right_button` set instead of
+    `center`; Compare Folders mode with Symmetrical GUI off, 2026-12-19):
+    both panes' rows read the same -- title, entry, then that pane's mode
+    button at the pane's inner/right end: the left one ends where the left
+    pane ends, the right one at the right edge."""
 
     def __init__(self, parent, pane_gap: int, spacing: int = 6, mirrored: bool = True):
         super().__init__(parent)
@@ -2722,8 +2745,9 @@ class PaneTitleRowLayout(QLayout):
         self._order = []
 
     def set_widget(self, name: str, widget):
-        """name: "left_entry", "left_title", "center", "right_title" or
-        "right_entry"."""
+        """name: "left_entry", "left_title", "center", "right_title",
+        "right_entry", or (split mode switch) "left_button" /
+        "right_button"."""
         self.addChildWidget(widget)
         item = QWidgetItem(widget)
         self._slots[name] = item
@@ -2760,7 +2784,7 @@ class PaneTitleRowLayout(QLayout):
         return item.sizeHint()
 
     def sizeHint(self):
-        names = ("left_title", "center", "right_title")
+        names = ("left_title", "center", "right_title", "left_button", "right_button")
         width = sum(self._hint(n).width() for n in names) + 4 * self._spacing
         height = max([self._hint(n).height() for n in self._slots] or [0])
         m = self.contentsMargins()
@@ -2788,6 +2812,20 @@ class PaneTitleRowLayout(QLayout):
         # usual spacing, so the entry never looks glued to a title.
         gap = 3 * sp
         left_edge, right_edge = inner.x(), inner.right() + 1
+        if "left_button" in self._slots or "right_button" in self._slots:
+            # Split mode switch: each pane's row is title, entry, button.
+            mid = rect.x() + rect.width() // 2
+            left_end = mid - self._gap // 2
+            right_begin = left_end + self._gap
+            for side, start, end in (("left", left_edge, left_end), ("right", right_begin, right_edge)):
+                title_w = self._hint(f"{side}_title").width()
+                button_w = self._hint(f"{side}_button").width()
+                place(f"{side}_title", start, title_w)
+                place(f"{side}_button", end - button_w, button_w)
+                entry_start = start + title_w + gap if title_w else start
+                entry_end = end - button_w - sp if button_w else end
+                place(f"{side}_entry", entry_start, entry_end - entry_start)
+            return
         center = self._hint("center")
         cx0 = rect.x() + (rect.width() - center.width()) // 2
         place("center", cx0, center.width())
@@ -2976,6 +3014,78 @@ class StatusLineLayout(QLayout):
         place("right_label", bx1 + sp, inner.right() + 1)
 
 
+class MirroredProgressBar(QProgressBar):
+    """The Main tab's status-line progress bar, which also drives copies
+    of itself elsewhere (the Settings tab's bar, 2026-12-19): every range,
+    value, fill direction, "busy" property and stylesheet change made to
+    it is repeated on each mirror, so code driving the one bar (progress.
+    _CancellableProgress, TransferMixin) shows up on all of them. Mirrors
+    whose widget is gone (a rebuilt tab) are dropped."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._mirrors = []
+
+    def add_mirror(self, bar: QProgressBar):
+        self._mirrors = [m for m in self._mirrors if self._alive(m)]
+        if bar not in self._mirrors:
+            self._mirrors.append(bar)
+        self._copy_to(bar)
+
+    @staticmethod
+    def _alive(bar) -> bool:
+        try:
+            bar.objectName()
+            return True
+        except RuntimeError:
+            return False
+
+    def _each_mirror(self, fn):
+        alive = []
+        for bar in self._mirrors:
+            try:
+                fn(bar)
+                alive.append(bar)
+            except RuntimeError:
+                pass  # its tab was rebuilt
+        self._mirrors = alive
+
+    def _copy_to(self, bar):
+        bar.setStyleSheet(self.styleSheet())
+        bar.setInvertedAppearance(self.invertedAppearance())
+        bar.setProperty("busy", self.property("busy"))
+        bar.style().unpolish(bar)
+        bar.style().polish(bar)
+        bar.setRange(self.minimum(), self.maximum())
+        bar.setValue(self.value())
+
+    def setRange(self, lo, hi):
+        super().setRange(lo, hi)
+        self._each_mirror(lambda bar: bar.setRange(lo, hi))
+
+    def setValue(self, value):
+        super().setValue(value)
+        self._each_mirror(lambda bar: bar.setValue(value))
+
+    def setInvertedAppearance(self, inverted):
+        super().setInvertedAppearance(inverted)
+        self._each_mirror(lambda bar: bar.setInvertedAppearance(inverted))
+
+    def setStyleSheet(self, sheet):
+        super().setStyleSheet(sheet)
+        self._each_mirror(lambda bar: bar.setStyleSheet(sheet))
+
+    def setProperty(self, name, value):
+        result = super().setProperty(name, value)
+        if name == "busy":
+            def apply(bar):
+                bar.setProperty(name, value)
+                bar.style().unpolish(bar)
+                bar.style().polish(bar)
+            self._each_mirror(apply)
+        return result
+
+
 class EqualSplitLayout(QLayout):
     """Gives each of its visible items exactly the same width (and the full
     height), whatever their own size hints or minimum widths are -- a plain
@@ -3065,7 +3175,9 @@ class CenterSplitLayout(QLayout):
     item, so the center item (Both
     Panes) can reach down beside them; the side cell above shrinks by the
     bottom row's height plus the gap. Both bottom cells get the taller
-    one's height, so their frames line up."""
+    one's height, so their frames line up. Once the center item ends above
+    them (the side clusters grew taller in a narrow window), the two bottom
+    cells reach in under it and meet in the middle instead."""
 
     def __init__(self, parent=None, spacing: int = 6, bottom_gap: int = 0):
         super().__init__(parent)
@@ -3083,6 +3195,14 @@ class CenterSplitLayout(QLayout):
         # only where its content is anchored to its right edge.
         self.extend_left = True
         self.extend_right = True
+        # Duplicate Finder mode (no right bottom cell, the right cell is one
+        # block whose lowest group is level with the left bottom cell): once
+        # the center item ends above the left bottom cell, the right cell is
+        # widened toward the middle too, and the left bottom cell meets it
+        # there (2026-12-19). right_cell_extended says whether it is now.
+        self.meet_right_cell = False
+        self.right_cell_extended = False
+        self.bottoms_meet = False
         self.setContentsMargins(0, 0, 0, 0)
 
     def addItem(self, item):
@@ -3150,6 +3270,18 @@ class CenterSplitLayout(QLayout):
         item = self._bottoms.get(side)
         return None if item is None or item.isEmpty() else item
 
+    @staticmethod
+    def _frame_top(item) -> int:
+        """How far below its top a group box's frame line is drawn (0 for
+        anything else)."""
+        widget = item.widget() if item is not None else None
+        if not isinstance(widget, QGroupBox):
+            return 0
+        opt = QStyleOptionGroupBox()
+        widget.initStyleOption(opt)
+        return max(0, widget.style().subControlRect(
+            QStyle.CC_GroupBox, opt, QStyle.SC_GroupBoxFrame, widget).y())
+
     def _bottom_height(self, size_of) -> int:
         return max((size_of(item).height() for item in self._bottoms.values() if not item.isEmpty()),
                    default=0)
@@ -3202,14 +3334,34 @@ class CenterSplitLayout(QLayout):
         bottom_h = self._bottom_height(lambda item: item.sizeHint())
         bottom_y = area.y() + area.height() - bottom_h
         left_h = right_h = area.height()
+        # The center item ends at least a gap above the bottom cells (a
+        # narrow window, where the side clusters grow taller): they reach in
+        # under it and meet in the middle, a gap apart (2026-12-19) -- both
+        # bottom cells, or the left one and the widened right cell (see
+        # meet_right_cell).
+        left_end = center_x - self._bottom_gap
+        right_start = center_x + center_w + self._bottom_gap
+        center_bottom = area.y() + min(area.height(), center.sizeHint().height())
+        # Measured to the bottom cell's frame line, not its top (a titled
+        # group's frame starts half a title lower).
+        below = (self._bottom("left") is not None
+                 and center_bottom + self._gap <= bottom_y + self._frame_top(self._bottom("left")))
+        self.bottoms_meet = below and self._bottom("right") is not None
+        self.right_cell_extended = below and self.meet_right_cell and self._bottom("right") is None
+        if self.bottoms_meet:
+            middle = center_x + center_w // 2
+            left_end = middle - self._gap // 2
+            right_start = left_end + self._gap
+        elif self.right_cell_extended:
+            extra_r = extra
+            left_end = right_x - extra_r - self._gap
         if self._bottom("left") is not None:
             left_h = max(0, area.height() - bottom_h - self._gap)
-            self._bottom("left").setGeometry(
-                QRect(area.x(), bottom_y, center_x - self._bottom_gap - area.x(), bottom_h))
+            self._bottom("left").setGeometry(QRect(area.x(), bottom_y, left_end - area.x(), bottom_h))
         if self._bottom("right") is not None:
             right_h = max(0, area.height() - bottom_h - self._gap)
-            bx = center_x + center_w + self._bottom_gap
-            self._bottom("right").setGeometry(QRect(bx, bottom_y, area.x() + area.width() - bx, bottom_h))
+            self._bottom("right").setGeometry(
+                QRect(right_start, bottom_y, area.x() + area.width() - right_start, bottom_h))
         left.setGeometry(QRect(area.x(), area.y(), side + extra_l, left_h))
         center.setGeometry(QRect(center_x, area.y(), center_w, min(area.height(), center.sizeHint().height())))
         right.setGeometry(QRect(right_x - extra_r, area.y(), side + extra_r, right_h))

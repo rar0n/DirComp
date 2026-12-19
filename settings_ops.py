@@ -63,7 +63,7 @@ _SHARED_WIDGET_KEYS = frozenset({
     "ignore_file_extensions", "first_name_only",
     "cache_hashed_folders",
     "folder_counts_include_subfolders", "compact_settings_layout",
-    "binary_sizes", "pane_drag_and_drop", "context_menu_separator", "context_menu_column_spaces", "context_menu_indent_spaces",
+    "binary_sizes", "pane_drag_and_drop", "tooltips", "context_menu_separator", "context_menu_column_spaces", "context_menu_indent_spaces",
     "context_menu_nice_format",
     "sync_warn_enabled", "sync_warn_percent", "sync_min_enabled", "sync_min_files", "sync_overwrite",
     "mouse_drag_tolerance", "date_format", "date_format_custom",
@@ -199,6 +199,7 @@ class SettingsMixin:
             "compact_settings_layout": getattr(self, "compact_settings_layout_cb", None),
             "binary_sizes": getattr(self, "use_binary_sizes_cb", None),
             "pane_drag_and_drop": getattr(self, "pane_dnd_cb", None),
+            "tooltips": getattr(self, "tooltips_cb", None),
             "context_menu_separator": getattr(self, "ctx_separator_group", None),
             "context_menu_column_spaces": getattr(self, "ctx_col_spaces_spin", None),
             "context_menu_indent_spaces": getattr(self, "ctx_indent_spaces_spin", None),
@@ -526,6 +527,12 @@ class SettingsMixin:
         if not quiet:
             self._file_filter_commit()
         data["file_filter_types"] = list(self._file_filter_types)
+        # Linked folders (LinkOpsMixin): shared, not per theme.
+        # A removed link reaches the file only on an explicit Save Settings
+        # (see LinkOpsMixin); automatic saves write the saved copy.
+        if not quiet:
+            self._saved_folder_links = [list(pair) for pair in getattr(self, "_folder_links", [])]
+        data["folder_links"] = [list(pair) for pair in getattr(self, "_saved_folder_links", [])]
         data["_raw"] = self._raw_settings_state()
         path = self._settings_path()
         try:
@@ -581,6 +588,8 @@ class SettingsMixin:
                 self._refresh_history_combo(pane)
         if "file_filter_types" in data:
             self._file_filter_set(data["file_filter_types"])
+        if "folder_links" in data:
+            self._set_folder_links(data["folder_links"])
         if "_raw" in data:
             self._apply_raw_settings_state(data["_raw"], data)
         else:
@@ -621,8 +630,9 @@ class SettingsMixin:
         current folder_history -- see DirDropComboBox.set_history, which
         leaves whatever path the box is currently displaying untouched."""
         if pane.entry is not None:
-            pane.entry.set_history_colors(self._history_live_color, self._history_snapshot_color)
-            pane.entry.set_history(pane.folder_history)
+            pane.entry.set_history_colors(self._history_live_color, self._history_snapshot_color,
+                                          getattr(self, "_history_linked_color", None))
+            pane.entry.set_history(pane.folder_history, self._linked_keys())
 
     def _on_history_entry_deleted(self, pane, path: str):
         """DEL on a single entry in `pane`'s history dropdown (see

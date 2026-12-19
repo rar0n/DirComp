@@ -121,6 +121,11 @@ class ResponsiveLayoutMixin:
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
+        # Busy bar while the Settings tab re-arranges (see
+        # _show_layout_busy); the Main tab needs none.
+        tabs = getattr(self, "tabs", None)
+        if self.isVisible() and tabs is not None and tabs.currentIndex() == 1:
+            self._show_layout_busy()
         self._update_responsive_layout()
 
     def showEvent(self, event):

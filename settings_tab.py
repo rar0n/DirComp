@@ -10,13 +10,14 @@ Split out of ui_builder.py unchanged -- same methods, still reached as
 `self._...` because UiBuilderMixin inherits this class.
 """
 
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import Qt, QTimer, QObject, QEvent
 from shiboken6 import isValid as shiboken_is_valid
 from PySide6.QtGui import QColor, QFont, QFontMetrics
 from PySide6.QtWidgets import (
     QApplication, QAbstractItemView, QAbstractScrollArea, QButtonGroup, QCheckBox, QColorDialog, QComboBox,
     QFrame, QGridLayout, QGroupBox, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QPushButton, QRadioButton,
     QScrollArea, QSizePolicy, QSpinBox, QStyle, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
+    QProgressBar,
 )
 
 from constants import (
@@ -33,10 +34,23 @@ from custom_widgets import (
     _SCROLLBAR_STYLE, FlowLayout,
     _SELECT_KEY_TO_TAG_COLOR_KEYS, _bevel_button_stylesheet, _press_blend,
     SliderDoubleSpinBox, SliderSpinBox, SpinSlider,
-    spin_slider_inline, set_wheel_needs_focus,
+    spin_slider_inline, set_wheel_needs_focus, set_tooltips_enabled,
 )
 from statistics_widget import DEFAULT_BIN_COUNT, DEFAULT_LABEL_FONT_PT, TICK_LABEL_ANGLE_DEG
 from theme_ops import _THEMES
+
+
+class _ResizeCallback(QObject):
+    """Event filter calling `callback` when the watched widget resizes."""
+
+    def __init__(self, callback, parent=None):
+        super().__init__(parent)
+        self._callback = callback
+
+    def eventFilter(self, obj, event):
+        if event.type() == QEvent.Resize:
+            self._callback()
+        return False
 
 
 def _focus_html_field(dialog: QColorDialog):
@@ -383,18 +397,14 @@ class SettingsTabMixin:
         global_settings_outer = QVBoxLayout(global_settings_group)
         global_settings_flow = self._settings_subsection_flow()
         global_settings_outer.addLayout(global_settings_flow)
-        # Reload Defaults sits at the right end of the "Global Settings"
-        # title's line (inside the scroll area); Save / Load Settings
-        # stay at the bottom of the tab -- see _build_save_load_row.
+        # Reload Defaults sits in the tab's bottom row, after Save / Load
+        # Settings (2026-12-19; it used to be at the right end of the
+        # "Global Settings" title's line) -- see _build_save_load_row.
         self.reset_settings_button = self._build_reload_defaults_button(
             "Reload Defaults", self._reset_to_defaults,
-            "Reset the current theme's settings (colors, opacities, line options, sizes, GUI "
-            "colors) back to the program's defaults (default_settings.json). The other themes "
-            "are left alone, and the saved settings file isn't touched; Save Settings "
-            "afterward if you want the reset to stick.",
+            "Reload Defaults: reset the current theme's settings to the program's defaults (not saved until Save Settings).",
         )
-        outer.addWidget(self._settings_section("Global Settings", global_settings_group, space_above=False,
-                                               header_right=self.reset_settings_button))
+        outer.addWidget(self._settings_section("Global Settings", global_settings_group, space_above=False))
         global_settings_flow.addWidget(self._l2_block("Theme", theme_group, "two_thirds"))
 
         # ---- Global Options (Level 2 of Global Settings; synced with
@@ -452,8 +462,7 @@ class SettingsTabMixin:
         self.use_binary_sizes_cb = QCheckBox("Use Binary sizes")
         self.use_binary_sizes_cb.setChecked(self._binary_sizes)
         self.use_binary_sizes_cb.setToolTip(
-            "On: sizes are shown in binary units (1024 bytes = 1 KiB, MiB, GiB, TiB).\n"
-            "Off: decimal units (1000 bytes = 1 kB, MB, GB, TB).")
+            "Use Binary sizes: show sizes in KiB / MiB (1024) instead of kB / MB (1000).")
         self.use_binary_sizes_cb.toggled.connect(self._on_binary_sizes_toggled)
         global_grid.addWidget(self.use_binary_sizes_cb, 1, 4)
         self._apply_binary_sizes(self._binary_sizes)
@@ -463,12 +472,7 @@ class SettingsTabMixin:
         self.pane_dnd_cb = QCheckBox("Pane drag'n'drop")
         self.pane_dnd_cb.setChecked(self._pane_dnd)
         self.pane_dnd_cb.setToolTip(
-            "On: drag items within a pane or between the panes as in a file explorer --\n"
-            "dropped on a folder they go into it, on a file into its folder, elsewhere into\n"
-            "the pane's folder. A plain drop moves within a pane and copies across panes;\n"
-            "hold Ctrl to copy, Shift to move.\n"
-            "Off: items dropped on the file lists are ignored (dragging out to other\n"
-            "programs, and dropping a folder in to open it, still work).")
+            "Pane drag'n'drop: drag items within or between panes like a file explorer (Ctrl copies, Shift moves); off ignores drops.")
         self.pane_dnd_cb.toggled.connect(lambda checked: setattr(self, "_pane_dnd", bool(checked)))
         global_grid.addWidget(self.pane_dnd_cb, 0, 0)
 
@@ -499,12 +503,7 @@ class SettingsTabMixin:
         self.scan_expanded_cb = QCheckBox("Scan expanded folders")
         self.scan_expanded_cb.setChecked(self._scan_expanded)
         self.scan_expanded_cb.setToolTip(
-            "Duplicate Finder mode with Recursive Folder Selections off: only the "
-            "files in the top folder and in the folders you have expanded are "
-            "searched for duplicates.\n"
-            "On: expanding or collapsing a folder updates the search at once.\n"
-            "Off: the search keeps the folders that were expanded at the last "
-            "Refresh / Hash / folder load, until the next one."
+            "Scan expanded folders: in Duplicate Finder mode without Recursive Folder Selections, update the search as folders are expanded or collapsed."
         )
         self._connect_main_toggled(lambda: self.recursive_folder_contents_cb,
                                    lambda on, cb=self.scan_expanded_cb: cb.setEnabled(not on))
@@ -520,10 +519,7 @@ class SettingsTabMixin:
         self.folder_counts_include_subfolders_cb = QCheckBox("Folder counts include subfolders")
         self.folder_counts_include_subfolders_cb.setChecked(self._folder_counts_include_subfolders)
         self.folder_counts_include_subfolders_cb.setToolTip(
-            "The \"N items\" shown for a folder in the File List View. Off: only the "
-            "folder's own entries. On: everything in it at any depth, files and "
-            "folders alike. Either way only what the File Filter and List "
-            "Directories / List Files let through is counted."
+            "Folder counts include subfolders: a folder's \"N items\" counts everything inside it at any depth, not just its own entries."
         )
         self.folder_counts_include_subfolders_cb.toggled.connect(self._on_folder_counts_subfolders_toggled)
         folder_counts_wrapper = QHBoxLayout()
@@ -541,11 +537,7 @@ class SettingsTabMixin:
         self.hash_same_size_cb.setChecked(self._hash_same_size)
         self.hash_same_size_cb.setStyleSheet(_DISABLED_CHECKBOX_STYLE)
         self.hash_same_size_cb.setToolTip(
-            "Duplicate Finder mode with Hash value / Fingerprint: files with a "
-            "size no other file in the search has cannot be duplicates, so they "
-            "are not hashed (they keep the plain file color). Saves time on big "
-            "folders. Off: every file in the search is hashed.\n"
-            "Compare folders mode always hashes every file in view."
+            "Hash only same-size files: in Duplicate Finder mode, skip hashing files whose size no other file has."
         )
         # Shown in the Comparison Options group (it only matters for the hash
         # types), to the right of the hash algorithm.
@@ -576,14 +568,18 @@ class SettingsTabMixin:
         self.compact_settings_layout_cb = QCheckBox("Settings compacter 2")
         self.compact_settings_layout_cb.setChecked(self._compact_settings_layout)
         self.compact_settings_layout_cb.setToolTip(
-            "How this tab packs the groups of each section. Off: always the "
-            "arrangement with the least height. On: a slightly taller "
-            "arrangement may be used instead, if it is narrower by a larger "
-            "share of the width than the share of height it adds -- the groups "
-            "sit more tightly together, at the cost of a little more scrolling."
+            "Settings compacter 2: let this tab use a slightly taller but narrower arrangement of its groups."
         )
         self.compact_settings_layout_cb.toggled.connect(self._on_compact_settings_layout_toggled)
         global_grid.addWidget(self.compact_settings_layout_cb, 2, 4)
+
+        # Row 4, column 4: "Tooltips" -- show tooltips anywhere in the app.
+        self.tooltips_cb = QCheckBox("Tooltips")
+        self.tooltips_cb.setChecked(self._tooltips_enabled)
+        self.tooltips_cb.setToolTip("Show tooltips like this one when hovering buttons and options.")
+        self.tooltips_cb.toggled.connect(self._on_tooltips_toggled)
+        global_grid.addWidget(self.tooltips_cb, 4, 4)
+        set_tooltips_enabled(self._tooltips_enabled)
 
         # Row 7: File List View folder-open history -- how many entries
         # each pane's entry combo box keeps (see panes.DirectoryPane.
@@ -595,10 +591,6 @@ class SettingsTabMixin:
         # x as the two threshold rows just above (its label's short
         # enough now, after the "File List View History" rename, not to
         # blow that alignment out for every other row sharing it).
-        history_gap = QWidget()
-        history_gap.setFixedHeight(6)
-        global_grid.addWidget(history_gap, 7, 0, 1, 7)
-
         history_row = QHBoxLayout()
         history_row.setContentsMargins(0, 0, 0, 0)
         self.file_list_history_limit_spin = SliderSpinBox()
@@ -621,7 +613,23 @@ class SettingsTabMixin:
         history_row.addWidget(clear_history_button)
         history_row.addStretch(1)
         self._aligned_option_rows.append((history_label, self.file_list_history_limit_spin))
+        history_gap = QWidget()
+        history_gap.setFixedHeight(6)
+        global_grid.addWidget(history_gap, 7, 0, 1, 7)
         global_grid.addLayout(history_row, 8, 0, 1, 7)
+
+        # Rows 9-10: Linked folders (LinkOpsMixin) -- every link, with a
+        # Delete button below, so a link can go without loading its folders.
+        # (A Level 2 block of its own for a while, 2026-12-19; back here
+        # since the Settings page flowed better.)
+        links_gap = QWidget()
+        links_gap.setFixedHeight(6)
+        global_grid.addWidget(links_gap, 9, 0, 1, 7)
+        links_box = QVBoxLayout()
+        links_box.setContentsMargins(0, 0, 0, 0)
+        links_box.addWidget(QLabel("Linked folders:"))
+        links_box.addWidget(self._build_links_table_block())
+        global_grid.addLayout(links_box, 10, 0, 1, 7)
 
         # Rows 11-14: how two files are judged "the same" (see
         # DiffEngineMixin._comparison_key). Shared by both panes, no
@@ -636,17 +644,7 @@ class SettingsTabMixin:
             self.comparison_type_combo.addItem(label, type_id)
         self.comparison_type_combo.setCurrentIndex(max(0, self.comparison_type_combo.findData(self._cmp_type)))
         self.comparison_type_combo.setToolTip(
-            "How a file is judged to match its counterpart in the other pane.\n"
-            "Name, size and date: same name, size and modification date (the "
-            "classic comparison).\n"
-            "Name and size: same name and size; dates are not compared.\n"
-            "Name: same name only; size and dates are not compared (e.g. to see "
-            "which files belong together).\n"
-            "Hash value: same file contents (a hash of the whole file).\n"
-            "Fingerprint: same file size plus the first and last chunk of "
-            "the contents (much faster for big files).\n"
-            "Both need the files hashed first (the Hash button); files "
-            "that are not hashed yet cannot be compared by content."
+            "Comparison type: how a file is judged to match its counterpart (name, size, date, hash value or fingerprint)."
         )
         comparison_type_row.addWidget(self.comparison_type_combo)
         comparison_type_row.addStretch(1)
@@ -684,12 +682,10 @@ class SettingsTabMixin:
 
         fp_start_row, self.fingerprint_start_label = _chunk_row(
             "fingerprint_start_spin", "Fingerprint start chunk:", self._cmp_chunk_start_kb,
-            "How much of the beginning of each file the Fingerprint type reads. "
-            "A file smaller than both chunks together is read whole.")
+            "Fingerprint start chunk: how much of the beginning of each file the Fingerprint type reads.")
         fp_end_row, self.fingerprint_end_label = _chunk_row(
             "fingerprint_end_spin", "Fingerprint end chunk:", self._cmp_chunk_end_kb,
-            "How much of the end of each file the Fingerprint type reads. "
-            "A file smaller than both chunks together is read whole.")
+            "Fingerprint end chunk: how much of the end of each file the Fingerprint type reads.")
         # Same label width so both spin boxes and sliders line up.
         _lw = max(self.fingerprint_start_label.sizeHint().width(),
                   self.fingerprint_end_label.sizeHint().width())
@@ -708,11 +704,7 @@ class SettingsTabMixin:
         self.ignore_file_extensions_cb.setChecked(self._cmp_ignore_ext)
         self.ignore_file_extensions_cb.setStyleSheet(_DISABLED_CHECKBOX_STYLE)
         self.ignore_file_extensions_cb.setToolTip(
-            "Name-based comparison types only: files match by name without the "
-            "extension (a.txt matches a.doc); what else is compared (size, "
-            "date) follows the comparison type. A file matches if any file in "
-            "the other folder has the same name minus extension. Folders still "
-            "match by full name."
+            "Ignore file extensions: name-based comparison types match files by name without the extension."
         )
         ignore_ext_row.addWidget(self.ignore_file_extensions_cb)
         ignore_ext_row.addSpacing(20)
@@ -720,11 +712,7 @@ class SettingsTabMixin:
         self.first_name_only_cb.setChecked(self._cmp_first_name)
         self.first_name_only_cb.setStyleSheet(_DISABLED_CHECKBOX_STYLE)
         self.first_name_only_cb.setToolTip(
-            "Name-based comparison types only: files match by the part of the "
-            "name before the first dot (a.tar.gz matches a.txt and a.bak.zip), "
-            "so names with several extensions match too; what else is compared "
-            "(size, date) follows the comparison type. Cannot be combined with "
-            "Ignore file extensions."
+            "Only first part of file name: name-based comparison types match files by the name part before the first dot."
         )
         ignore_ext_row.addWidget(self.first_name_only_cb)
         ignore_ext_row.addStretch(1)
@@ -739,21 +727,14 @@ class SettingsTabMixin:
         self.ignore_empty_files_cb = QCheckBox("Ignore empty files")
         self.ignore_empty_files_cb.setChecked(self._ignore_empty)
         self.ignore_empty_files_cb.setToolTip(
-            "Files of 0 bytes take no part in any comparison, selection or "
-            "hashing: they are neither missing, matching nor different (and "
-            "never a duplicate of each other). They keep the plain file colors."
+            "Ignore empty files: 0-byte files take no part in comparisons, selections or hashing."
         )
         ignore_row.addWidget(self.ignore_empty_files_cb)
         ignore_row.addSpacing(20)
         self.ignore_hard_links_cb = QCheckBox("Ignore hard links")
         self.ignore_hard_links_cb.setChecked(self._ignore_hardlinks)
         self.ignore_hard_links_cb.setToolTip(
-            "Files that have more than one hard link (link count above 1) take "
-            "no part in any comparison, selection or hashing, and show the Hard "
-            "link colors (Default / Misc colors). A file whose other link is "
-            "outside the opened folders counts too.\n"
-            "Off: two links to one file are reported as identical, although "
-            "deleting one of them frees no space."
+            "Ignore hard links: files with more than one hard link take no part in comparisons and get the Hard link colors."
         )
         ignore_row.addWidget(self.ignore_hard_links_cb)
         ignore_row.addStretch(1)
@@ -768,21 +749,13 @@ class SettingsTabMixin:
         self.cache_hashed_folders_cb = QCheckBox("Cache hashed folders")
         self.cache_hashed_folders_cb.setChecked(self._cache_hashed_folders)
         self.cache_hashed_folders_cb.setToolTip(
-            "Hash value / Fingerprint only: remember computed hashes between "
-            "sessions, so files that are unchanged (same size and date) need "
-            "not be hashed again. Only hashed and fingerprinted files are "
-            "cached; with Name, size and date nothing is read or written.\n"
-            "The cache is one database file holding the file names and hashes "
-            "of the folders you hashed (Cache/hashes.sqlite in the program "
-            "folder, else your user cache folder). Opening a folder never "
-            "writes to it."
+            "Cache hashed folders: remember computed hashes between sessions so unchanged files need not be hashed again."
         )
         cache_row.addWidget(self.cache_hashed_folders_cb)
         cache_row.addSpacing(20)
         clear_cache_button = QPushButton("Clear cache")
         clear_cache_button.setToolTip(
-            "Deletes every stored hash (the cache file's contents) and the "
-            "hashes held in memory, so open folders show as unhashed.")
+            "Clear cache: delete every stored hash, on disk and in memory.")
         clear_cache_button.clicked.connect(self._on_clear_hash_cache)
         cache_row.addWidget(clear_cache_button)
         cache_row.addStretch(1)
@@ -800,19 +773,7 @@ class SettingsTabMixin:
             ["Shortest path", "Oldest", "Newest", "First in tree order", "Largest", "Smallest"])
         self.extra_copies_keep_combo.setCurrentIndex(self._dup_survivor)
         self.extra_copies_keep_combo.setToolTip(
-            "Duplicate Finder mode: the \"Extra copies\" button selects every "
-            "copy in a group of identical files except one. This decides which "
-            "one is left alone:\n"
-            "Shortest path: the copy with the shortest full path (the first "
-            "of them in tree order on a tie).\n"
-            "Oldest / Newest: the copy with the oldest / newest modified date.\n"
-            "First in tree order: the copy listed first in the file list.\n"
-            "Largest / Smallest: the copy with the largest / smallest file size "
-            "(the shortest path among equally large ones). Only for comparison types "
-            "that do not already require equal sizes -- Name, or Fingerprint with "
-            "\"Hash only same-size files\" off; greyed out otherwise.\n"
-            "On the Main tab (Duplicate Finder mode) \"Prefer names\" is applied "
-            "first: only copies whose name matches it compete for being kept."
+            "Extra copies keep: which copy in a set of duplicates the \"Extra copies\" button leaves unselected."
         )
         keep_row.addWidget(self.extra_copies_keep_combo)
         keep_row.addStretch(1)
@@ -914,24 +875,17 @@ class SettingsTabMixin:
                     i, 2, self._center_in_cell(self._make_color_swatch(get_bg, on_bg))
                 )
         _default_color_tips = {
-            "GUI": "Text and background color of the whole GUI, for the current theme "
-                   "(the file lists' and text fields' background follows the Bg).",
+            "GUI": "GUI: text and background color of the whole window, for the current theme.",
             "Status line Selected info":
-                "Text color of each pane's status line at the bottom of the window "
-                "while something is selected (\"N selected, X files, Y folders, size\").",
+                "Status line Selected info: status line text color while something is selected.",
             "Status line Unselected":
-                "Text color of that status line while nothing is selected, and of "
-                "the operation messages shown there. Follows the GUI text color "
-                "until you pick one.",
+                "Status line Unselected: status line text color while nothing is selected.",
             "Status line warning":
-                "Text color of a warning in a pane's status line, e.g. when a loaded snapshot "
-                "cannot be compared by hash and the comparison falls back to name, size and date.",
+                "Status line warning: text color of a warning in a pane's status line.",
             "Group border":
-                "Color of the edge around the Main tab's button groups (Select, File Op, "
-                "Clipboard, Both Panes, Quick Options, Global File Filter).",
+                "Group border: color of the edge around the Main tab's groups.",
             "Tooltip":
-                "Text and background color of every tooltip. (The status line's tooltip "
-                "keeps its own text colors for the primary and secondary status.)",
+                "Tooltip: text and background color of every tooltip.",
         }
         for i, row in enumerate(_DEFAULT_COLOR_ROWS):
             tip = _default_color_tips.get(row[0])
@@ -1004,25 +958,15 @@ class SettingsTabMixin:
                 lambda is_bg, hexc: self._on_default_button_color_changed(not is_bg, hexc),
             ),
         }, tooltips={
-            "default_button": "The color every button without a color of its own uses, for the "
-                              "current theme. Changing it rebuilds the GUI.",
-            "refresh": "The Refresh button under Quick Options on the Main tab. Uses the "
-                       "theme's default button colors until you pick one.",
-            "cancel": "Both Cancel buttons next to the progress bars on the Main tab (while "
-                      "they are enabled; disabled they fade toward the window color).",
-            "filter_clear_active": "The Global File Filter's Clear button while a filter "
-                                   "is active (the file lists are incomplete).",
-            "cancel_continue": "The question shown when Cancel is clicked during a copy, move "
-                               "or Sync: its \"Continue copying/moving\" button. Uses the "
-                               "theme's default button colors until you pick one.",
-            "cancel_really": "The question shown when Cancel is clicked during a copy, move "
-                             "or Sync: its \"Really cancel\" button.",
-            "settings_save": "Save Settings, bottom left of the Settings tab. Starts as the "
-                             "Select group's Matching colors.",
-            "settings_load": "Load Settings, bottom right of the Settings tab. Starts as the "
-                             "Select group's Missing colors.",
-            "settings_reload": "Reload Defaults, top right of the Settings tab (by the Global "
-                               "Settings title). Starts as the Select group's File Parent colors.",
+            "default_button": "Default button: the color of every button without a color of its own.",
+            "refresh": "Refresh: the Refresh button in the Both Panes group.",
+            "cancel": "Cancel: the Cancel button in the Both Panes group, while enabled.",
+            "filter_clear_active": "File Filter: Clear (active): the Clear button while a filter is active.",
+            "cancel_continue": "Continue: the \"Continue copying/moving\" button of the question shown when Cancel is clicked.",
+            "cancel_really": "Really cancel: the \"Really cancel\" button of the question shown when Cancel is clicked.",
+            "settings_save": "Save Settings: the button at the bottom of the Settings tab.",
+            "settings_load": "Load Settings: the button at the bottom of the Settings tab.",
+            "settings_reload": "Reload Defaults: the button at the bottom of the Settings tab.",
         })
         global_settings_flow.addWidget(self._l2_block("Misc Buttons", misc_buttons_group, "third"))
         # Drop-down list colors: the Main tab's own (Global File Filter,
@@ -1056,8 +1000,7 @@ class SettingsTabMixin:
         self.flv_font_size_spin.setRange(6, 32)
         self.flv_font_size_spin.setValue(self._default_flv_font_pt())
         self.flv_font_size_spin.setToolTip(
-            "Point size of the text in both panes' File List View (rows and column "
-            "headers). The default is the application's own font size."
+            "Font size: point size of the File List View text in both panes."
         )
         self.flv_font_size_spin.valueChanged.connect(self._on_flv_font_size_changed)
         # Not live: re-fonting both (possibly huge) file lists on every step
@@ -1080,9 +1023,7 @@ class SettingsTabMixin:
         date_col_row = QHBoxLayout()
         self.force_single_date_column_cb = QCheckBox("Use Only 1 Date Column")
         self.force_single_date_column_cb.setToolTip(
-            "Always collapse the file list's 3 date columns down to just the one "
-            "matching each pane's own Statistics-view Metric, regardless of window "
-            "width."
+            "Use Only 1 Date Column: show only the date column matching each pane's Statistics View Metric."
         )
         self.force_single_date_column_cb.setChecked(self._force_single_date_column)
         self.force_single_date_column_cb.toggled.connect(self._on_force_single_date_column_changed)
@@ -1094,11 +1035,7 @@ class SettingsTabMixin:
         hash_bar_row = QHBoxLayout()
         self.hash_progress_in_list_cb = QCheckBox("Filename progress bars (Hash / Fingerprint)")
         self.hash_progress_in_list_cb.setToolTip(
-            "While hashing/fingerprinting, paint each file's row from left to right in the "
-            "\"Hashed, not compared\" color as it is read (folders fill by the share of their "
-            "contents' bytes that is done), and scroll the list along. With Expand To Selection on, "
-            "folders being hashed open up meanwhile and collapse again afterwards. In addition to "
-            "the normal progress bar."
+            "Filename progress bars: paint each file's row in the \"Hashed, not compared\" color as it is hashed."
         )
         self.hash_progress_in_list_cb.setChecked(True)
         hash_bar_row.addWidget(self.hash_progress_in_list_cb)
@@ -1126,9 +1063,7 @@ class SettingsTabMixin:
         sticky_enable_row = QHBoxLayout()
         self.sticky_scroll_cb = QCheckBox("Enable")
         self.sticky_scroll_cb.setToolTip(
-            "While you scroll through an open folder, keep its row -- and the rows of "
-            "the folders it is in -- pinned at the top of the File List View. Click a "
-            "pinned row to scroll back to that folder and select it."
+            "Enable sticky scroll: keep the open folders' rows pinned at the top of the File List View while scrolling."
         )
         self.sticky_scroll_cb.setChecked(self._sticky_scroll_enabled)
         self.sticky_scroll_cb.toggled.connect(self._on_sticky_scroll_changed)
@@ -1138,9 +1073,7 @@ class SettingsTabMixin:
         # _update_sticky_room_label).
         self.sticky_room_label = QLabel("")
         self.sticky_room_label.setToolTip(
-            "How many folder rows can be pinned right now: Max height's share of the File "
-            "List View's height, in whole rows of its current font. Changes with the window "
-            "size, the File List View's font size and Max height."
+            "How many folder rows can currently be pinned, from Max height and the list's size and font."
         )
         sticky_enable_row.addSpacing(12)
         sticky_enable_row.addWidget(self.sticky_room_label)
@@ -1155,12 +1088,9 @@ class SettingsTabMixin:
         self._sticky_mode_radios = []
         for mode_id, text, tip in (
             (0, "Outermost folders",
-             "Pin the folder levels from the top: the folder you opened first, then the "
-             "one inside it, and so on, as many as fit in Max height."),
+             "Outermost folders: pin the folder levels from the top, as many as fit."),
             (1, "Innermost folders (rolling)",
-             "Pin the folder levels closest to where you are: deep down in nested "
-             "folders, only the last ones that fit in Max height are pinned, rolling "
-             "deeper as you go. The same as Outermost while every level fits."),
+             "Innermost folders (rolling): pin the folder levels closest to where you are, as many as fit."),
         ):
             radio = QRadioButton(text)
             radio.setToolTip(tip)
@@ -1180,8 +1110,7 @@ class SettingsTabMixin:
         self.sticky_scroll_max_height_spin.setSuffix("%")
         self.sticky_scroll_max_height_spin.setValue(self._sticky_scroll_max_height)
         self.sticky_scroll_max_height_spin.setToolTip(
-            "How much of the File List View's height the pinned rows may take up, at "
-            "most -- as many whole rows as fit. 0% pins nothing (the same as off)."
+            "Max height: the largest share of the File List View the pinned rows may take up."
         )
         self.sticky_scroll_max_height_spin.valueChanged.connect(self._on_sticky_scroll_changed)
         sticky_height_row.addWidget(spin_slider_inline(
@@ -1205,9 +1134,7 @@ class SettingsTabMixin:
             self._on_sticky_bg_color_changed,
         )
         self.sticky_bg_swatch.setToolTip(
-            "Background of the pinned rows wherever a row has no color of its own -- "
-            "mostly the indentation area at the left. Until you pick one, the list's "
-            "own background (File List View Colors).")
+            "Background of the pinned rows where a row has no color of its own.")
         sticky_colors_grid.addWidget(self.sticky_bg_label, 0, 0, Qt.AlignVCenter)
         sticky_colors_grid.addWidget(self.sticky_bg_swatch, 0, 1, Qt.AlignVCenter)
         self.sticky_separator_label = QLabel("Separator color:")
@@ -1231,9 +1158,7 @@ class SettingsTabMixin:
         self.sticky_separator_thickness_spin.setSuffix(" px")
         self.sticky_separator_thickness_spin.setValue(self._sticky_separator_thickness)
         self.sticky_separator_thickness_spin.setToolTip(
-            "Thickness of the line between the pinned rows and the rest of the list, in "
-            "pixels (0: no line). It is drawn over the top of the first row below the "
-            "pinned rows, the whole width of the list."
+            "Separator thickness: the line between the pinned rows and the rest of the list, in pixels (0: none)."
         )
         self.sticky_separator_thickness_spin.valueChanged.connect(self._on_sticky_scroll_changed)
         sticky_thick_row.addWidget(spin_slider_inline(
@@ -1302,35 +1227,23 @@ class SettingsTabMixin:
             if on_bg is not None:
                 flv_colors_table.setCellWidget(i, 2, self._center_in_cell(self._make_color_swatch(get_bg, on_bg)))
         flv_colors_table.item(0, 0).setToolTip(
-            "Background of the file lists. Follows the theme's list background "
-            "until you pick a color here."
+            "Background: color of the file lists' background."
         )
         flv_colors_table.item(1, 0).setToolTip(
-            "Highlight color of selected rows (see Selection opacity "
-            "below). The text color of a selected row is its File / Folder (Default) "
-            "Fg."
+            "Selection: highlight color of selected rows."
         )
         flv_colors_table.item(4, 0).setToolTip(
             "Files that have more than one hard link, while Options -> Ignore "
             "hard links is on."
         )
         flv_colors_table.item(5, 0).setToolTip(
-            "Compare folders mode: a folder with no files anywhere below it "
-            "that is either the same on both sides (Matching) or has nothing to "
-            "compare against. Missing and differing folders keep their own "
-            "colors. Display only: the Select buttons still see such a folder "
-            "as Matching."
+            "Empty folder: color of a folder with no files anywhere below it, in Compare folders mode."
         )
         flv_colors_table.item(6, 0).setToolTip(
-            "Duplicate Finder mode (Compare folders off) only: a folder with no "
-            "files anywhere below it. Its background follows the file list's own "
-            "(Background (Default)) until you pick one here."
+            "Empty folder: color of a folder with no files anywhere below it, in Duplicate Finder mode."
         )
         flv_colors_table.item(7, 0).setToolTip(
-            "Duplicate Finder mode (Compare folders off) only: the color of a "
-            "plain folder. Its background follows the file list's own "
-            "(Background (Default)) until you pick one here, so folders do not "
-            "look like highlighted finds next to the duplicate groups."
+            "Plain folder: color of an ordinary folder in Duplicate Finder mode."
         )
         self._size_table_to_contents(flv_colors_table)
         flv_colors_group = QGroupBox("")
@@ -1351,8 +1264,7 @@ class SettingsTabMixin:
         self.dup_steps_spin.setRange(1, 32)
         self.dup_steps_spin.setValue(self._dup_steps)
         self.dup_steps_spin.setToolTip(
-            "How many different colors the sets of duplicate files cycle through. "
-            "With more sets than steps the colors repeat."
+            "Nr. of Steps: how many colors the sets of duplicate files cycle through."
         )
         self.dup_steps_spin.valueChanged.connect(self._on_dup_steps_changed)
         dup_steps_row.addWidget(spin_slider_inline(
@@ -1385,15 +1297,13 @@ class SettingsTabMixin:
             + "; }"
         )
         self.dup_swap_button.setToolTip(
-            "Swap Color 1 and Color 2, and flip Reverse Color Wheel Direction along with "
-            "them, so the range covers the same hues the other way round."
+            "Swap: swap Color 1 and Color 2, keeping the same range of hues."
         )
         self.dup_swap_button.clicked.connect(self._on_dup_colors_swap)
         dup_grid.addWidget(self.dup_swap_button, 0, 4, Qt.AlignVCenter)
         self.dup_reverse_cb = QCheckBox("Reverse Color Wheel Direction")
         self.dup_reverse_cb.setToolTip(
-            "Which way the range between Color 1 and Color 2 runs around the color wheel "
-            "(the short or the long way round for the same two colors)."
+            "Reverse Color Wheel Direction: run the range between Color 1 and Color 2 the other way round the color wheel."
         )
         self.dup_reverse_cb.setChecked(self._dup_reverse)
         self.dup_reverse_cb.toggled.connect(self._on_dup_reverse_changed)
@@ -1454,11 +1364,7 @@ class SettingsTabMixin:
         self.selection_tint_opacity_spin.setSuffix("%")
         self.selection_tint_opacity_spin.setValue(self._selection_tint_opacity)
         self.selection_tint_opacity_spin.setToolTip(
-            "How strongly the Selection (Default) color covers a selected row. Lower "
-            "tints each row's own diff-tag color toward it, so a selected row still "
-            "shows what its diff outcome was; the indentation area to the left of "
-            "the names is tinted the same way, from the list background. 100% is "
-            "one flat highlight color."
+            "Selection opacity: how strongly the Selection color covers a selected row's own color."
         )
         self.selection_tint_opacity_spin.valueChanged.connect(self._on_selection_tint_opacity_changed)
         # The only spin box on its line, at the end of it: its slider
@@ -1491,12 +1397,9 @@ class SettingsTabMixin:
              "No magnification: the selection markers under the scrollbar handle stay "
              "at their ordinary position on the track."),
             (1, "Fisheye",
-             "Magnifies the selection markers around the middle of what the view "
-             "(File List View or Statistics View) currently shows, spreading them over the "
-             "whole handle and easing back to normal towards its ends."),
+             "Fisheye: magnify the selection markers around the middle of the current view."),
             (2, "Quarter circle (test)",
-             "Like Fisheye, but with a quarter-circle curve: strongly magnified in the middle "
-             "of the view, while markers near the handle's edges bunch together."),
+             "Quarter circle (test): like Fisheye, with a quarter-circle curve."),
         ):
             radio = QRadioButton(text)
             radio.setToolTip(tip)
@@ -1521,8 +1424,7 @@ class SettingsTabMixin:
         self.scrollbar_handle_opacity_spin.setSuffix("%")
         self.scrollbar_handle_opacity_spin.setValue(_SCROLLBAR_STYLE["handle_opacity"])
         self.scrollbar_handle_opacity_spin.setToolTip(
-            "How opaque the scrollbar handle is. Lower shows the selection "
-            "markers under the handle more clearly; 100% hides them behind it."
+            "Scrollbar handle opacity: lower shows the selection markers under the handle more clearly."
         )
         self.scrollbar_handle_opacity_spin.valueChanged.connect(
             self._on_scrollbar_handle_opacity_changed
@@ -1574,14 +1476,7 @@ class SettingsTabMixin:
         self.scrollbar_marker_luma_spin.setRange(0, 255)
         self.scrollbar_marker_luma_spin.setValue(_SCROLLBAR_STYLE["marker_luma_threshold"])
         self.scrollbar_marker_luma_spin.setToolTip(
-            "Keeps selection markers visible in the scrollbar. If a marker, as it is "
-            "actually seen, stands out from the track by less than this many luminance "
-            "steps (0 = black ... 255 = white), its luminance is inverted (a black marker "
-            "on a dark track turns light, a white one on a light track turns dark; if "
-            "inverting does not help, e.g. a mid-gray marker, black or white is used). "
-            "\"As seen\" counts the Scrollbar track opacity (and, for the markers under "
-            "the handle, the Scrollbar handle opacity): a marker faded to 50% differs only "
-            "half as much from the track as its own color does. 0 turns it off."
+            "Marker luminance threshold: scrollbar markers that stand out from the track by less than this get their luminance inverted (0: off)."
         )
         self.scrollbar_marker_luma_spin.valueChanged.connect(self._on_scrollbar_marker_luma_changed)
         marker_luma_row.addWidget(spin_slider_inline(
@@ -1662,21 +1557,14 @@ class SettingsTabMixin:
             + "; }"
         )
         self.indent_line_swap_button.setToolTip(
-            "Swap Color 1 and Color 2, and flip Reverse Color Wheel Direction "
-            "along with them -- so the range keeps covering the same stretch "
-            "of the color wheel, just running the other way (from what was "
-            "Color 2 to what was Color 1)."
+            "Swap: swap Color 1 and Color 2, keeping the same range of hues."
         )
         self.indent_line_swap_button.clicked.connect(self._on_indent_line_colors_swap)
         indent_colors_grid.addWidget(self.indent_line_swap_button, 0, 4, Qt.AlignVCenter)
 
         self.indent_line_reverse_cb = QCheckBox("Reverse Color Wheel Direction")
         self.indent_line_reverse_cb.setToolTip(
-            "The range between Color 1 and Color 2 always sweeps the color "
-            "wheel the same rotational direction -- this flips which way, "
-            "which changes between the short-way-round and long-way-round "
-            "range for the same two colors. The Swap button flips this "
-            "along with the colors."
+            "Reverse Color Wheel Direction: run the range between Color 1 and Color 2 the other way round the color wheel."
         )
         self.indent_line_reverse_cb.setChecked(self._indent_line_reverse)
         self.indent_line_reverse_cb.toggled.connect(self._on_indent_line_reverse_changed)
@@ -1699,10 +1587,7 @@ class SettingsTabMixin:
         indent_enable_row = QHBoxLayout()
         self.indent_lines_enabled_cb = QCheckBox("Enable")
         self.indent_lines_enabled_cb.setToolTip(
-            "Draw the indentation guide lines in the File List View. "
-            "When this is off, no lines are drawn, and they can't be "
-            "hovered or clicked either; the rest of these settings are "
-            "greyed out."
+            "Enable indentation lines: draw the guide lines in the File List View."
         )
         self.indent_lines_enabled_cb.setChecked(self._indent_lines_enabled)
         self.indent_lines_enabled_cb.toggled.connect(self._on_indent_lines_enabled_changed)
@@ -1722,8 +1607,7 @@ class SettingsTabMixin:
         self.tree_indentation_spin.setSuffix(" px")
         self.tree_indentation_spin.setValue(self._tree_indentation)
         self.tree_indentation_spin.setToolTip(
-            "How far each nested folder level is indented in the File List View, in "
-            "pixels (also the spacing between the indentation guide lines)."
+            "Indentation: how far each nested folder level is indented, in pixels."
         )
         self.tree_indentation_spin.valueChanged.connect(self._on_tree_indentation_changed)
         tree_indent_row.addWidget(spin_slider_inline(
@@ -1745,10 +1629,7 @@ class SettingsTabMixin:
         self.indent_line_thickness_spin.setSuffix(" px")
         self.indent_line_thickness_spin.setValue(self._indent_line_thickness)
         self.indent_line_thickness_spin.setToolTip(
-            "Width of each indentation guide line, in pixels. The line's "
-            "left edge stays where it is, so a thicker line grows to the "
-            "right. Limited to one pixel less than the Indentation "
-            "setting, so neighboring lines never touch."
+            "Line thickness: width of each indentation guide line, in pixels."
         )
         self.indent_line_thickness_spin.valueChanged.connect(self._on_indent_line_thickness_changed)
         # (Its maximum follows the Indentation value -- see _sync_indent_
@@ -1795,10 +1676,7 @@ class SettingsTabMixin:
             (0, "Straight line",
              "Plain vertical line, one per nesting level."),
             (1, "Diagonally indented",
-             "Each line slides half an indentation to the right over the first row "
-             "under its folder, runs straight, and slides back over the last row "
-             "(a single row gets a \">\" tip). Expand arrows move to the right half "
-             "of their column to stay clear of the line."),
+             "Diagonally indented: each line slides half an indentation to the right under its folder."),
             (2, "Curved indented",
              "Like Diagonally indented, but the slides are arcs that flare out "
              "sideways at the very start and end of the line."),
@@ -1828,10 +1706,7 @@ class SettingsTabMixin:
         indent_tick_master_row = QHBoxLayout()
         self.indent_tick_enabled_cb = QCheckBox("Enable Tick Marks")
         self.indent_tick_enabled_cb.setToolTip(
-            "Draw a short tick from the indentation line to each file and/or "
-            "folder, in the line's color and thickness. The ticks follow the "
-            "chosen line style, starting where the line actually is on that "
-            "row. Files and folders are set up separately below."
+            "Enable Tick Marks: draw a short tick from the indentation line to each file and/or folder."
         )
         self.indent_tick_enabled_cb.setChecked(self._indent_tick_enabled)
         self.indent_tick_enabled_cb.toggled.connect(
@@ -1850,21 +1725,13 @@ class SettingsTabMixin:
             ("files", "Files",
              "Draw a tick to each file.",
              "File tick mark length:",
-             "How far each file tick reaches out from the indentation line, in "
-             "pixels. A tick never goes past its own indentation column, so in "
-             "the diagonal/curved styles (where the line has moved to the right) "
-             "long ticks on the right side are cut off sooner.",
+             "File tick mark length: how far each file tick reaches out from the indentation line, in pixels.",
              "_indent_tick_files", "_indent_tick_files_left", "_indent_tick_length",
              "indent_tick_length_spin"),
             ("folders", "Folders",
-             "Draw a tick to each folder. A folder's expand arrow is drawn on top "
-             "of a tick on the right side of the line, so the left side is "
-             "usually the cleaner choice.",
+             "Folders: draw a tick to each folder.",
              "Folder tick mark length:",
-             "How far each folder tick reaches out from the indentation line, in "
-             "pixels. A tick never goes past its own indentation column (right "
-             "side) or the line before it (left side), so long ticks are cut off "
-             "sooner in the diagonal/curved styles.",
+             "Folder tick mark length: how far each folder tick reaches out from the indentation line, in pixels.",
              "_indent_tick_folders", "_indent_tick_folders_left", "_indent_tick_folder_length",
              "indent_tick_folder_length_spin"),
         )):
@@ -1916,17 +1783,14 @@ class SettingsTabMixin:
         marker_outer = QVBoxLayout(marker_group)
         self.indent_mark_sticky_cb = QCheckBox("Mark pinned folders with hidden contents")
         self.indent_mark_sticky_cb.setToolTip(
-            "In the sticky scroll rows, mark the line next to a pinned folder when some "
-            "of its contents are scrolled away under the pinned rows (not when the row "
-            "right below it is its first item)."
+            "Mark pinned folders with hidden contents: mark a pinned folder's line when some of its contents are scrolled away under the pinned rows."
         )
         self.indent_mark_sticky_cb.setChecked(self._indent_mark_sticky)
         self.indent_mark_sticky_cb.toggled.connect(self._on_indent_marker_changed)
         marker_outer.addWidget(self.indent_mark_sticky_cb)
         self.indent_mark_collapsed_cb = QCheckBox("Mark collapsed folders")
         self.indent_mark_collapsed_cb.setToolTip(
-            "Also mark the line next to every folder that isn't expanded but has "
-            "contents (empty folders hide nothing, so they get no marker)."
+            "Mark collapsed folders: mark the line next to every collapsed folder that has contents."
         )
         self.indent_mark_collapsed_cb.setChecked(self._indent_mark_collapsed)
         self.indent_mark_collapsed_cb.toggled.connect(self._on_indent_marker_changed)
@@ -1957,8 +1821,7 @@ class SettingsTabMixin:
         marker_outer.addLayout(marker_style_row)
         self.indent_mark_all_lines_cb = QCheckBox("Mark all lines on the row")
         self.indent_mark_all_lines_cb.setToolTip(
-            "Put the marker on every indentation line on a marked folder's row, not only "
-            "on the line right next to the folder."
+            "Mark all lines on the row: put the marker on every indentation line of a marked folder's row."
         )
         self.indent_mark_all_lines_cb.setChecked(self._indent_mark_all_lines)
         self.indent_mark_all_lines_cb.toggled.connect(self._on_indent_marker_changed)
@@ -2020,8 +1883,7 @@ class SettingsTabMixin:
 
         self.indent_sel_enabled_cb = QCheckBox("Selected folders indentation line thickness")
         self.indent_sel_enabled_cb.setToolTip(
-            "Make the indentation line of every selected, expanded folder thicker, by "
-            "\"Line thickness increase\" below, so its contents stand out."
+            "Selected folders indentation line thickness: make the line of every selected, expanded folder thicker."
         )
         self.indent_sel_enabled_cb.setChecked(self._indent_sel_enabled)
         self.indent_sel_enabled_cb.toggled.connect(
@@ -2038,10 +1900,7 @@ class SettingsTabMixin:
         self.indent_sel_increase_spin.setValue(self._indent_sel_increase)
         self.indent_sel_increase_spin.setStyleSheet(_DISABLED_SPINBOX_STYLE)
         self.indent_sel_increase_spin.setToolTip(
-            "How many pixels thicker the hovered line and the selected folders' lines get "
-            "(whichever of the two options above is on). Tick marks and collapsed markers "
-            "on the line follow. At most the indentation minus the normal line thickness, "
-            "so it never reaches the next indentation level."
+            "Line thickness increase: how many pixels thicker hovered and highlighted lines get."
         )
         self.indent_sel_increase_spin.valueChanged.connect(
             lambda value: self._on_indent_sel_option_changed("_indent_sel_increase", int(value))
@@ -2130,9 +1989,7 @@ class SettingsTabMixin:
         changed_row = unhashed_row + 1
         changed_label = self._table_item("Changed since cached")
         changed_label.setToolTip(
-            "Hash value / Fingerprint comparison only: files whose cached hash is "
-            "out of date because their size or date changed since they were hashed, "
-            "and folders holding such files. Takes priority over Unhashed."
+            "Outdated: files whose cached hash is out of date (size or date changed), and folders holding them."
         )
         comparison_colors_table.setItem(changed_row, 0, changed_label)
         for col, (tag, is_fg) in enumerate(
@@ -2149,9 +2006,7 @@ class SettingsTabMixin:
         hashed_row = changed_row + 1
         hashed_label = self._table_item("Hashed, not compared")
         hashed_label.setToolTip(
-            "Hash value / Fingerprint comparison only: files and folders that "
-            "have been hashed but have nothing to be compared with (the other "
-            "pane is empty, or Compare folders is off)."
+            "Hashed, not compared: files and folders that are hashed but have nothing to compare with."
         )
         comparison_colors_table.setItem(hashed_row, 0, hashed_label)
         for col, (tag, is_fg) in enumerate(
@@ -2166,9 +2021,7 @@ class SettingsTabMixin:
         dash2.setTextAlignment(Qt.AlignCenter)
         comparison_colors_table.setItem(hashed_row, 5, dash2)
         comparison_colors_table.horizontalHeaderItem(5).setToolTip(
-            "Text color of this type's count in the summary line below each File List View "
-            "(\"Missing: 3 · Matching: 12 ...\"). Independent of the Select button colors."
-        )
+            "Text color of this type's count in the summary line below each File List View."        )
         self._size_table_to_contents(comparison_colors_table)
         comparison_colors_outer.addWidget(comparison_colors_table)
         comparison_colors_block = self._l2_block("Comparison Type Colors", comparison_colors_group, "full")
@@ -2227,6 +2080,9 @@ class SettingsTabMixin:
                     ("Snapshot file entries", lambda: self._history_snapshot_color,
                      lambda hexc: self._on_history_color_changed(True, hexc),
                      "Text color of folder-snapshot (.fss) entries in the open list."),
+                    ("Linked folder or snapshot", lambda: self._history_linked_color,
+                     self._on_history_linked_color_changed,
+                     "Text color of entries with a folder link (marked with the link symbol) in the open list."),
                 ]),
             "third")
 
@@ -2237,8 +2093,7 @@ class SettingsTabMixin:
             ("prefer_clear", "Clear"),
             ("prefer_clear_active", "Clear (active)"),
         ], tooltips={
-            "prefer_clear": "The Clear button of the \"Prefer names\" field (Duplicate Finder mode). "
-                            "Uses the theme's default button colors until you pick one.",
+            "prefer_clear": "Clear: the Clear button of the \"Prefer names\" field (Duplicate Finder mode).",
             "prefer_clear_active": "The same button while the \"Prefer names\" field holds text.",
         })
         dup_keep_block = self._settings_subsubsection("Extra copies keep", dup_keep_group)
@@ -2284,11 +2139,7 @@ class SettingsTabMixin:
         self.file_list_ratio_spin.setDecimals(2)
         self.file_list_ratio_spin.setValue(self._file_list_ratio)
         self.file_list_ratio_spin.setToolTip(
-            "Fraction of each pane's vertical space the File List view gets; the "
-            "rest goes to the Statistics View below it. 0.75 means the File List "
-            "gets 3/4 of the height and Statistics View gets 1/4. Same as dragging "
-            "the handle between the two views on the Main tab -- either one "
-            "updates the other, and both panes stay in sync."
+            "File List share: the share of each pane's height the File List View gets."
         )
         self.file_list_ratio_spin.valueChanged.connect(self._on_file_list_ratio_spin_changed)
         split_row.addWidget(spin_slider_inline(
@@ -2314,8 +2165,7 @@ class SettingsTabMixin:
             views_colors_table.setCellWidget(i, 1, self._center_in_cell(self._make_color_swatch(get_fg, on_fg)))
             views_colors_table.setCellWidget(i, 2, self._center_in_cell(self._make_color_swatch(get_bg, on_bg)))
         views_colors_table.item(0, 0).setToolTip(
-            "Handle (Fg) and track (Bg) colors of every scrollbar on the Main tab: "
-            "the File List Views' and the Statistics Views'."
+            "Scrollbar colors: handle (Fg) and track (Bg) of the Main tab's scrollbars."
         )
         self._size_table_to_contents(views_colors_table)
         # A one-row table comes out taller than its content (the scroll
@@ -2371,9 +2221,7 @@ class SettingsTabMixin:
         self.common_font_size_spin.setRange(6, 24)
         self.common_font_size_spin.setValue(DEFAULT_LABEL_FONT_PT)
         self.common_font_size_spin.setToolTip(
-            "Point size for both panes' Statistics View text -- the "
-            "angled date/size labels along the bottom, the vertical-"
-            "axis counts, and the upper-left hover/selection readout."
+            "Font size: point size of both panes' Statistics View text."
         )
         self.common_font_size_spin.valueChanged.connect(self._on_common_font_size_changed)
         font_size_lead = QWidget()
@@ -2386,13 +2234,7 @@ class SettingsTabMixin:
 
         self.common_auto_tick_angle_cb = QCheckBox("Auto angle")
         self.common_auto_tick_angle_cb.setToolTip(
-            "On: each pane's axis labels use the shallowest angle that keeps \n"
-            "every label clear of its neighbours -- flat (0\u00b0) whenever a label \n"
-            "plus about one character fits between its tick and the next, \n"
-            "otherwise tilted only as far as needed -- and re-fit as you zoom, \n"
-            "resize, or change the bin count/font size. Disables Axis label \n"
-            "angle.\n"
-            "Off: the fixed Axis label angle is used."
+            "Auto angle: tilt the axis labels only as far as needed to keep them apart."
         )
         self.common_auto_tick_angle_cb.toggled.connect(self._on_common_auto_tick_angle_changed)
         stats_top_grid.addWidget(self.common_auto_tick_angle_cb, 1, 0, Qt.AlignVCenter)
@@ -2403,10 +2245,7 @@ class SettingsTabMixin:
         self.common_tick_angle_spin.setSuffix("\u00b0")
         self.common_tick_angle_spin.setValue(TICK_LABEL_ANGLE_DEG)
         self.common_tick_angle_spin.setToolTip(
-            "How far down-right the angled date/size labels along the "
-            "bottom of both panes' Statistics Views are rotated from "
-            "their tick mark. A shallower angle also needs less room "
-            "below the chart -- see TimelineWidget._recompute_bottom_margin."
+            "Axis label angle: how far the x-axis labels are rotated."
         )
         self.common_tick_angle_spin.valueChanged.connect(self._on_common_tick_angle_changed)
         tick_angle_lead = QWidget()
@@ -2420,11 +2259,7 @@ class SettingsTabMixin:
         self.common_nice_bins_cb = QCheckBox("Nice bins")
         self.common_nice_bins_cb.setChecked(True)
         self.common_nice_bins_cb.setToolTip(
-            "On: bins snap to calendar units / decimal magnitudes (1 month, "
-            "10 MB, ...), sized to roughly fit bin_count bins across the "
-            "current view.\n"
-            "Off: the visible span is split into an exact bin count, so "
-            "widths change as you pan/zoom."
+            "Nice bins: bins snap to calendar units / round sizes instead of an exact bin count."
         )
         self.common_nice_bins_cb.toggled.connect(self._on_common_nice_bins_changed)
         self.common_bin_count_spin = SliderSpinBox()
@@ -2451,15 +2286,7 @@ class SettingsTabMixin:
         stats_strip_row.addSpacing(20)
         self.common_strip_units_cb = QCheckBox("Strip most significant calendar units from horizontal labels")
         self.common_strip_units_cb.setToolTip(
-            "Time axis: leaves the parts of the x-axis labels that are \n"
-            "larger than the bin size out of the labels (the year from month bins, \n"
-            "year-month from day bins, the date from hour bins, ...) and shows them \n"
-            "once in the Statistics View's upper-left corner instead, next to the bin \n"
-            "size, e.g. \"Bin: 1 hour   Chart: 2024-03-22 - 23\".\n"
-            "Filesize labels are never changed.\n"
-            "With Nice bins off, bins start at odd times, so a label shows the unit \n"
-            "its bin starts in, and a larger unit changing mid-view (a new month, \n"
-            "say) only shows in the upper-left text."
+            "Strip most significant calendar units: leave larger units out of time labels and show them once in the upper-left text."
         )
         self.common_strip_units_cb.toggled.connect(self._on_common_strip_units_changed)
         stats_strip_row.addWidget(self.common_strip_units_cb, 0, Qt.AlignVCenter)
@@ -2477,40 +2304,28 @@ class SettingsTabMixin:
         stats_strip_grid.setVerticalSpacing(stats_options_outer.spacing())
         self.common_strip_names_cb = QCheckBox("Use calendar unit names")
         self.common_strip_names_cb.setToolTip(
-            "With the option above on: weekday names for day bins (\"Friday\" rather \n"
-            "than \"22\"), month names for month bins and for the month part of week \n"
-            "bins (\"March\" rather than \"03\"). Also changes how the upper-left \n"
-            "\"Chart: ...\" text writes the dates it covers."
+            "Use calendar unit names: weekday and month names instead of numbers in the labels."
         )
         self.common_strip_names_cb.setEnabled(self.common_strip_units_cb.isChecked())
         self.common_strip_names_cb.toggled.connect(self._on_common_strip_names_changed)
         stats_strip_grid.addWidget(self.common_strip_names_cb, 0, 0, Qt.AlignVCenter)
         self.common_strip_abbreviate_cb = QCheckBox("Abbreviate names")
         self.common_strip_abbreviate_cb.setToolTip(
-            "Shorten the names the option to its left uses, e.g. \"January\" -> \"Jan\", \n"
-            "\"Monday\" -> \"Mon\". With \"Use week nr.\" it also shortens \"Week 12\" \n"
-            "to \"W12\". Greyed out when neither of those two is on, \n"
-            "since it then changes nothing."
+            "Abbreviate names: shorten the names, e.g. \"January\" to \"Jan\" and \"Week 12\" to \"W12\"."
         )
         self.common_strip_abbreviate_cb.toggled.connect(self._on_common_strip_abbreviate_changed)
         stats_strip_grid.addWidget(self.common_strip_abbreviate_cb, 0, 1, Qt.AlignVCenter)
 
         self.common_strip_week_number_cb = QCheckBox("Use week nr. for 1 week bins")
         self.common_strip_week_number_cb.setToolTip(
-            "With \"Strip most significant calendar units...\" on: for week bins, \n"
-            "label each with the week number of the year it starts on (\"Week 12\") \n"
-            "instead of its month and day; \"W12\" with Abbreviate names on."
+            "Use week nr. for 1 week bins: label week bins with their week number."
         )
         self.common_strip_week_number_cb.setEnabled(self.common_strip_units_cb.isChecked())
         self.common_strip_week_number_cb.toggled.connect(self._on_common_strip_week_number_changed)
         stats_strip_grid.addWidget(self.common_strip_week_number_cb, 1, 0, Qt.AlignVCenter)
         self.common_strip_transitions_cb = QCheckBox("Show larger units at transitions")
         self.common_strip_transitions_cb.setToolTip(
-            "With \"Strip most significant calendar units...\" on: the first label \n"
-            "is shown in full, and a label whose larger units differ from the \n"
-            "label before it gets them back, from the largest changed unit down. \n"
-            "Day bins: 29, 30, 12-01, 02. With names: Mon, Tue (Dec), Wed. \n"
-            "Week nr.: Week 52, 2027 Week 1, Week 2 (W52, 2027 W1, W2 abbreviated)."
+            "Show larger units at transitions: a label gets its larger units back where they change from the label before."
         )
         self.common_strip_transitions_cb.setEnabled(self.common_strip_units_cb.isChecked())
         self.common_strip_transitions_cb.toggled.connect(self._on_common_strip_transitions_changed)
@@ -2529,28 +2344,14 @@ class SettingsTabMixin:
             self.log_base_combo.addItem(label, key)
         self.log_base_combo.setCurrentIndex(max(0, self.log_base_combo.findData(self._log_base)))
         self.log_base_combo.setToolTip(
-            "Base of every logarithmic axis in both panes' Statistics Views:\n"
-            "- Log size axis: one bin per power of the base (base 10: 10 B, 100 B, \n"
-            "  1 kB, ...; base 2: 2 B, 4 B, 8 B, ...; base e: 3 B, 7 B, 20 B, ...), \n"
-            "  and the sub-bins you get when zooming in step by the same powers.\n"
-            "- Log scale (count axis): gridlines at the powers of the base.\n"
-            "Powers of e are rounded to whole bytes/counts (1, 3, 7, 20, 55, ...)."
+            "Log base: base of every logarithmic axis in the Statistics Views (10, 2 or e)."
         )
         self.log_base_combo.currentIndexChanged.connect(self._on_log_base_changed)
         stats_subgrid_row.addWidget(self.log_base_combo, 0, Qt.AlignVCenter)
         stats_subgrid_row.addSpacing(16)
         self.subdivide_log_grid_cb = QCheckBox("Subdivide logarithmic axis grid")
         self.subdivide_log_grid_cb.setToolTip(
-            "Adds a logarithmic sub-grid inside each grid cell of a logarithmic \n"
-            "axis, like log paper, in the grid color -- lines at these multiples \n"
-            "of the cell's start, by Log base:\n"
-            "  Base 10: 2, 3, ... 9 (one level deep)\n"
-            "  Base 2: 1.25, 1.5, 1.75 (two levels deep)\n"
-            "  Base e: 1.5, 2, 2.5 (two levels deep)\n"
-            "Where:\n"
-            "- the size axis with Log size axis on: inside each bin,\n"
-            "- the vertical (count) axis with Log scale on: between its decades.\n"
-            "Lines that would crowd each other are left out."
+            "Subdivide logarithmic axis grid: add a log-paper sub-grid inside each cell of a logarithmic axis."
         )
         self.subdivide_log_grid_cb.setChecked(self._subdivide_log_grid)
         self.subdivide_log_grid_cb.toggled.connect(self._on_subdivide_log_grid_changed)
@@ -2559,15 +2360,9 @@ class SettingsTabMixin:
         stats_options_outer.addLayout(stats_subgrid_row)
 
         stats_footer_row = QHBoxLayout()
-        self.mirror_statistics_buttons_cb = QCheckBox("Include footer buttons/options in Symmetrical (ish) GUI")
+        self.mirror_statistics_buttons_cb = QCheckBox("Include plot axis and footer buttons in Symmetrical (ish) GUI")
         self.mirror_statistics_buttons_cb.setToolTip(
-            "Only while the main Symmetrical (ish) GUI setting is also on: mirror the right "
-            "pane's Statistics View footer -- the buttons/options row(s) below the "
-            "chart -- and its hover/selection text, horizontally -- same left/right "
-            "mirroring Symmetrical (ish) GUI already applies to the Select/Clipboard/File Op "
-            "groups. The Statistics View's own title line (above the chart) mirrors "
-            "whenever Symmetrical (ish) GUI is on, regardless of this setting. The axis and "
-            "bins themselves are never mirrored, on either pane."
+            "Include plot axis and footer buttons in Symmetrical (ish) GUI: mirror the right pane's Statistics View axis, info text and footer."
         )
         self.mirror_statistics_buttons_cb.setChecked(self._mirror_statistics_buttons)
         self.mirror_statistics_buttons_cb.toggled.connect(self._on_mirror_statistics_buttons_changed)
@@ -2773,7 +2568,7 @@ class SettingsTabMixin:
         )
         for _sp in (self.stats_file_partial_lerp_spin, self.stats_folder_partial_lerp_spin):
             _sp.setRange(10, 90)
-            _sp.setToolTip("Lerp selected partial bin color: how far a partially selected bin moves from the Bins color toward the Selection color.")
+            _sp.setToolTip("Partial bin color: how far a partly selected bin moves from the Bins color toward the Selection color.")
         partial_lerp_rows = _opacity_file_folder_rows(
             "Partial Bin Lerp",
             self.stats_file_partial_lerp_spin, self.stats_folder_partial_lerp_spin,
@@ -2914,9 +2709,12 @@ class SettingsTabMixin:
         # Unhide both / Show all moved here from Misc Buttons too.
         both_panes_colors_group = self._main_button_color_table(
             [("sync", "2-way Sync"), ("swap_pane", "Swap"),
+             ("link", "Link folders"), ("link_active", "Unlink folders (linked)"),
              ("unhide_all", "Unhide both"), ("unhide_all_active", "Unhide both (items hidden)"),
              ("show_all", "Show all"), ("show_all_active", "Show all (filtering active)")],
             tooltips={
+                "link": "The Both Panes group's Link folders button, while the loaded folders are not linked.",
+                "link_active": "The same button while the two loaded folders are linked (it reads Unlink folders).",
                 "unhide_all": "The Both Panes group's Unhide both button, while "
                               "nothing is hidden (it is greyed out then).",
                 "unhide_all_active": "Unhide both while \"Hide selected\" has hidden items in "
@@ -2990,8 +2788,28 @@ class SettingsTabMixin:
         tab_layout = QVBoxLayout(tab_container)
         tab_layout.setContentsMargins(0, 0, 0, 0)
         tab_layout.addWidget(scroll, stretch=1)
-        tab_layout.addLayout(save_load_row)
+        tab_layout.addWidget(save_load_row)
         return tab_container
+
+    def _build_settings_progress_bar(self) -> QProgressBar:
+        """The Settings tab's progress bar (right end of its bottom row,
+        2026-12-19), so a setting that takes a while (a rebuild, a
+        recount) shows that something is happening. It is a copy, driven
+        by the Main tab's status-line bar (see
+        custom_widgets.MirroredProgressBar)."""
+        bar = QProgressBar()
+        bar.setTextVisible(False)
+        bar.setFixedHeight(20)
+        bar.setRange(0, 1)
+        bar.setValue(0)
+        self.settings_progress_bar = bar
+        main_bar = getattr(self, "progress_bar", None)
+        if main_bar is not None and hasattr(main_bar, "add_mirror"):
+            try:
+                main_bar.add_mirror(bar)
+            except RuntimeError:
+                pass  # the Main tab's bar is being rebuilt; it re-attaches
+        return bar
 
     def _build_title_settings_group(self) -> QGroupBox:
         """File List View / Statistics View (both views) -> "Title and
@@ -3009,13 +2827,10 @@ class SettingsTabMixin:
         sizes_grid.setColumnStretch(3, 1)
         for row_index, (attr, label_attr, text, tip, handler) in enumerate((
             ("title_font_size_spin", "title_font_size_label", "Title font size:",
-             "Point size of the titles: \"File List View\" above each pane and "
-             "\"Statistics View\" above each Statistics View. Default 12.",
+             "Title font size: point size of the \"File List View\" and \"Statistics View\" titles.",
              self._on_title_font_size_changed),
             ("overview_font_size_spin", "overview_font_size_label", "Overview count font size:",
-             "Point size of the overview counts: \"Total: N items (size)\" and "
-             "\"Free:\" above each File List View, and \"Files: X   Folders: Y\" in "
-             "each Statistics View's title line. Default 12.",
+             "Overview count font size: point size of the overview counts above each File List View and in the Statistics View titles.",
              self._on_overview_font_size_changed),
         )):
             label = QLabel(text)
@@ -3052,32 +2867,23 @@ class SettingsTabMixin:
         gui_fg = lambda: self._effective_gui_colors(self._theme)[0]
         rows = [
             ("Titles",
-             "Color of the titles: \"File List View\" above each pane, \"Statistics View\" "
-             "and the Duplicate Finder heading. Follows the GUI text color until you pick "
-             "one. The Bold option is in the Bg column.",
+             "Titles: color of the \"File List View\", \"Statistics View\" and Duplicate Finder titles.",
              lambda: self._title_label_color or gui_fg(), self._on_title_label_color_changed,
              bold_box("title_label_bold_cb", self._title_label_bold, self._on_title_label_bold_changed,
                       "Show the titles in bold.")),
             ("Overview count text",
-             "Color of the words in the overview counts (\"Total:\", \"items\", \"Free:\", "
-             "\"Files:\", ...) -- everything but the numbers and their units. Follows the GUI "
-             "text color until you pick one. The Bold option is in the Bg column.",
+             "Overview count text: color of the words in the overview counts.",
              lambda: self._title_text_color or gui_fg(), self._on_title_text_color_changed,
              bold_box("title_text_bold_cb", self._title_text_bold, self._on_title_text_bold_changed,
                       "Show the words of the overview counts in bold (the numbers have their "
                       "own Bold option, in Overview count numbers).")),
             ("Overview count numbers",
-             "Color of the numbers in the overview counts (item counts, sizes, file and "
-             "folder totals, free space). The Bold option is in the Bg column.",
+             "Overview count numbers: color of the numbers in the overview counts.",
              lambda: self._title_numeric_color, self._on_title_numeric_color_changed,
              bold_box("title_numeric_bold_cb", self._title_numeric_bold, self._on_title_numeric_bold_changed,
-                      "Show the numbers in the overview counts in bold. When off, they're "
-                      "shown in normal weight.")),
+                      "Bold: show the numbers in the overview counts in bold.")),
             ("Hidden count",
-             "Color of the number in \"Hidden: N\" above a file list: the items not listed "
-             "right now, whether hidden with \"Hide selected\", left out by the File "
-             "Filter, or inside collapsed folders with Recursive Folder Selections off. "
-             "The Bold option is in the Bg column.",
+             "Hidden count: color of the number in \"Hidden: N\" above a file list.",
              lambda: self._hidden_count_color, self._on_hidden_count_color_changed,
              bold_box("hidden_count_bold_cb", self._hidden_count_bold, self._on_hidden_count_bold_changed,
                       "Show the number in \"Hidden: N\" in bold (\"Hidden:\" follows "
@@ -3142,8 +2948,7 @@ class SettingsTabMixin:
 
         self.ctx_nice_format_cb = QCheckBox("Nice plain-text formatting")
         self.ctx_nice_format_cb.setToolTip(
-            "Lines the columns up under each other (for a constant-width font), padding "
-            "shorter entries with spaces up to the widest one plus the column separation.")
+            "Nice plain-text formatting: line the columns up under each other, padding with spaces.")
         self.ctx_nice_format_cb.setChecked(self._ctx_nice_format)
         self.ctx_nice_format_cb.toggled.connect(lambda c: setattr(self, "_ctx_nice_format", bool(c)))
         lay.addWidget(self.ctx_nice_format_cb)
@@ -3193,10 +2998,7 @@ class SettingsTabMixin:
 
         self.sync_warn_cb = QCheckBox("Warn when the folders look unrelated")
         self.sync_warn_cb.setToolTip(
-            "Sync's overview gets an extra prominent warning when more than the threshold below "
-            "of the files in BOTH folders have no counterpart at the same path -- a sign that the "
-            "two folders are not meant to be copies of each other. (An empty or much smaller "
-            "folder, as in a first sync, does not trigger it.)")
+            "Warn when the folders look unrelated: warn in Sync's overview when many files in both folders have no counterpart.")
         self.sync_warn_cb.setChecked(self._sync_warn_enabled)
         self.sync_warn_cb.toggled.connect(lambda c: setattr(self, "_sync_warn_enabled", bool(c)))
         lay.addWidget(self.sync_warn_cb)
@@ -3214,9 +3016,7 @@ class SettingsTabMixin:
 
         self.sync_min_cb = QCheckBox("Skip the warning for small folders")
         self.sync_min_cb.setToolTip(
-            "No unrelated-folders warning when either folder has fewer files than the limit below "
-            "(counting only the files the File Filter lets through): a percentage of a handful of "
-            "files says little.")
+            "Skip the warning for small folders: no unrelated-folders warning when either folder has fewer files than this.")
         self.sync_min_cb.setChecked(self._sync_min_enabled)
         self.sync_min_cb.toggled.connect(lambda c: setattr(self, "_sync_min_enabled", bool(c)))
         lay.addWidget(self.sync_min_cb)
@@ -3246,13 +3046,10 @@ class SettingsTabMixin:
         # that flag something (only those cells; the header row and the
         # rest keep the dialog's own colors). Per theme.
         tips = {
-            "mismatch": "The Missing ratio cells while the folders look unrelated (see the "
-                        "warning threshold above). Otherwise they keep the default colors.",
+            "mismatch": "Missing ratio cells while the folders look unrelated.",
             "free_ok": "The Free space on drive cell when there is enough room for the copies.",
             "free_short": "The Free space on drive cell when there is not enough room.",
-            "hidden": "The Hidden items (ignored) cell when that folder has items Sync ignores "
-                      "(hidden with Hide, or left out by the File Filter). Otherwise it keeps "
-                      "the default colors. The Bg follows the theme until you pick one.",
+            "hidden": "Hidden items (ignored) cell when that folder has items Sync ignores.",
         }
         table = QTableWidget(len(self._SYNC_TABLE_COLOR_ROWS), 3)
         self._style_table_widget(table, ["Item", "Fg", "Bg"])
@@ -3450,6 +3247,8 @@ class SettingsTabMixin:
             width = widths[width_class]
             block.setFixedWidth(width)
             for table in group.findChildren(QTableWidget):
+                if table.property("dircomp_own_width"):
+                    continue  # not a swatch table (e.g. Linked folders): sized by its layout
                 # A table inside a nested registered block (e.g. the two
                 # tables of "Duplicate Finder Misc Colors") is fitted to
                 # that block, not to this container.
@@ -3556,9 +3355,7 @@ class SettingsTabMixin:
             self.date_format_combo.addItem(f"{dateformat.example(format_id)}  ({label}, {pattern})", format_id)
         self.date_format_combo.addItem("Custom (pattern below)", dateformat.CUSTOM)
         self.date_format_combo.setToolTip(
-            "How dates are written in the File List View's date columns, the Statistics View's "
-            "labels and readouts and the Properties dialog. Times stay 24-hour. Newer/Older "
-            "comparisons don't depend on it."
+            "Date format: how dates are written in lists, the Statistics View and the Properties dialog."
         )
         index = self.date_format_combo.findData(self._date_format_id)
         self.date_format_combo.setCurrentIndex(max(0, index))
@@ -3572,8 +3369,7 @@ class SettingsTabMixin:
         self.date_format_custom_edit = QLineEdit(self._date_format_custom)
         self.date_format_custom_edit.setPlaceholderText(dateformat.DEFAULT_CUSTOM)
         self.date_format_custom_edit.setToolTip(
-            "yyyy or yy = year, MM or M = month number (MMM / MMMM = its short / full name), "
-            "dd or d = day -- each once, with any separators between them, e.g. dd.MM.yyyy."
+            "Custom pattern: yyyy / yy = year, MM / M = month (MMM / MMMM = name), dd / d = day, e.g. dd.MM.yyyy."
         )
         self.date_format_custom_edit.setMaximumWidth(
             QFontMetrics(self.font()).horizontalAdvance("yyyy-MMMM-dd  yyyy") + 12)
@@ -3663,9 +3459,7 @@ class SettingsTabMixin:
         self.drag_tolerance_spin.setSuffix(" px")
         self.drag_tolerance_spin.setValue(self._drag_tolerance)
         self.drag_tolerance_spin.setToolTip(
-            "How far (in pixels) the mouse must move with a button held before it counts as a "
-            "drag. Less than this is a click. Applies to every drag in the File List View and "
-            "the Statistics View, drag'n'drop included."
+            "Mouse drag tolerance: how far the mouse must move with a button held before it counts as a drag, in pixels."
         )
         self.drag_tolerance_spin.valueChanged.connect(self._on_drag_tolerance_changed)
         label = QLabel("Mouse drag tolerance:")
@@ -3687,17 +3481,19 @@ class SettingsTabMixin:
                 timeline.set_drag_tolerance(self._drag_tolerance)
 
     def _build_save_load_row(self, status_label: QLabel):
-        """The Settings tab's bottom row: Save Settings at the left edge,
-        `status_label` (save/load/reset messages) right after it, taking
-        the room up to Load Settings at the right edge. Both act on the one
-        settings file for the whole program (the File Filter List
-        included). Colors: Global Settings -> Misc Buttons ("Save
-        Settings" / "Load Settings"). Returns (the row layout, (save, load
-        buttons))."""
+        """The Settings tab's one row outside its scroll area (2026-12-19):
+        Save Settings, Load Settings and Reload Defaults at the left, then
+        `status_label` (save/load/reset messages), and at the right end
+        the progress bar (as wide as the Main tab's: a quarter of the
+        row). Save / Load act on the one settings file for the whole
+        program (the File Filter List included). Colors: Global Settings
+        -> Misc Buttons ("Save Settings" / "Load Settings" / "Reload
+        Defaults"). Returns (the row widget, (save, load buttons))."""
         uniform_w, uniform_h = self._uniform_button_size()
         status_btn_w = uniform_w + QFontMetrics(self.font()).horizontalAdvance("M")
 
-        row = QHBoxLayout()
+        row_widget = QWidget()
+        row = QHBoxLayout(row_widget)
         row.setContentsMargins(4, 2, 4, 2)
 
         save_button = QPushButton("Save Settings")
@@ -3707,16 +3503,32 @@ class SettingsTabMixin:
         save_button.clicked.connect(self.save_settings)
         row.addWidget(save_button)
 
-        status_label.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
-        row.addWidget(status_label, 1)
-
         load_button = QPushButton("Load Settings")
         load_button.setFixedSize(status_btn_w, uniform_h)
         load_button.setStyleSheet(_bevel_button_stylesheet(*self._main_button_color_for("settings_load")))
         load_button.setToolTip("Reload every option and spinbox on this GUI from disk.")
         load_button.clicked.connect(lambda checked=False: self.load_settings())
         row.addWidget(load_button)
-        return row, (save_button, load_button)
+
+        row.addWidget(self.reset_settings_button)
+
+        status_label.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        row.addWidget(status_label, 1)
+
+        bar = self._build_settings_progress_bar()
+        row.addWidget(bar, 0, Qt.AlignVCenter)
+
+        def fit_bar(row_widget=row_widget, bar=bar):
+            try:
+                # Same width as the Main tab's bar: a quarter of its page,
+                # which is inset 10 px each side.
+                bar.setFixedWidth(max(40, (row_widget.width() - 20) // 4))
+            except RuntimeError:
+                pass  # replaced by a UI rebuild
+        self._settings_row_watcher = _ResizeCallback(fit_bar, row_widget)
+        row_widget.installEventFilter(self._settings_row_watcher)
+        fit_bar()
+        return row_widget, (save_button, load_button)
 
     def _build_reload_defaults_button(self, text: str, handler, tooltip: str) -> QPushButton:
         """Reload Defaults, at the right end of the Global Settings title's
@@ -3831,6 +3643,10 @@ class SettingsTabMixin:
         self._subdivide_log_grid = bool(checked)
         for pane in (self.left, self.right):
             pane.timeline.set_subdivide_log_grid(checked)
+
+    def _on_tooltips_toggled(self, checked):
+        self._tooltips_enabled = bool(checked)
+        set_tooltips_enabled(checked)
 
     def _on_mirror_statistics_buttons_changed(self, checked):
         self._mirror_statistics_buttons = bool(checked)

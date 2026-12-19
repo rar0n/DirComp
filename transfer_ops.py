@@ -262,7 +262,9 @@ class TransferMixin:
             group.setEnabled(enabled)
         # The Main tab's mode switch and Swap pane button: a mode change
         # rebuilds the UI, a swap relists both panes.
-        for attr in ("mode_duplicate_button", "mode_compare_button", "swap_pane_button"):
+        # Refresh (Both Panes group) too: it was disabled with Quick Options
+        # before it moved (2026-12-19).
+        for attr in ("mode_duplicate_button", "mode_compare_button", "swap_pane_button", "refresh_button"):
             button = getattr(self, attr, None)
             if button is not None:
                 button.setEnabled(enabled)

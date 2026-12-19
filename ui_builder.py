@@ -808,7 +808,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
     def _build_cluster_row(self, filter_frame, global_options) -> QWidget:
         """The row under both panes: the left pane's button cluster, the
         central "Both Panes" group (Sync, Swap, Unhide both, Show all,
-        Cancel), and the right pane's cluster. The two clusters share the
+        Refresh, Cancel), and the right pane's cluster. The two clusters share the
         width the central group leaves over equally (see CenterSplitLayout
         and ResponsiveLayoutMixin._cluster_available_width), so they
         re-arrange their buttons for that narrower width. Not mirrored by
@@ -911,7 +911,16 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             "is left as it is). Highlighted while any of these is in effect.")
         self.show_all_button.setFixedSize(uniform_w, uniform_h)
         self.show_all_button.clicked.connect(self.show_all)
-        # Cancel (5th row, 2026-12-18; it used to sit beside the progress
+        # Refresh (moved here from Quick Options, 2026-12-19): re-reads
+        # both panes. Same size as the group's other buttons.
+        self.refresh_button = QPushButton("Refresh")
+        self.refresh_button.setToolTip("Re-read both panes' listings from disk.")
+        self.refresh_button.setFixedSize(uniform_w, uniform_h)
+        # Settings tab -> Global Settings -> Misc Colors -> "Refresh button"
+        # (the theme's default button colors until one is picked).
+        self.refresh_button.setStyleSheet(_bevel_button_stylesheet(*self._main_button_color_for("refresh")))
+        self.refresh_button.clicked.connect(lambda checked=False: self._refresh_all())
+        # Cancel (last row, 2026-12-18; it used to sit beside the progress
         # bars in the status line): stops whatever operation is running, on
         # either pane -- only one ever runs at once. Disabled while nothing
         # runs (TransferMixin enables it per operation).
@@ -925,7 +934,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         self.left_cancel_button = self.cancel_button
         self.right_cancel_button = self.cancel_button
         self._both_panes_buttons = [self.sync_button, self.swap_pane_button, self.unhide_all_button,
-                                    self.show_all_button, self.cancel_button]
+                                    self.show_all_button, self.refresh_button, self.cancel_button]
         for row, button in enumerate(self._both_panes_buttons):
             grid.addWidget(button, row, 0, alignment=Qt.AlignHCenter)
         self.both_panes_group = group
@@ -1944,7 +1953,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         """Global Options group: a handful of quick-access toggles next
         to the File Filter, in two rows -- row 1 is options that either
         stand alone or decide another option's enabled state (Dual Pane,
-        Recursive Folder Selections) plus the Refresh action; row 2,
+        Recursive Folder Selections); row 2,
         indented, is the options whose enabled state actually depends on
         one of those (Synchronize Views/Symmetrical GUI on Dual Pane,
         Expand To Selection on Recursive Folder Selections). Recursive
@@ -1987,8 +1996,8 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         self.dual_pane_cb.setStyleSheet(_DISABLED_CHECKBOX_STYLE)
         self.dual_pane_cb.hide()
 
-        # Recursive Folder Selections and Refresh aren't added to row1
-        # yet -- both are constructed here (so their own signal wiring
+        # Recursive Folder Selections isn't added to row1
+        # yet -- it is constructed here (so their own signal wiring
         # happens in the usual place/order), but the actual
         # row1.addWidget calls for them are deferred to the end of this
         # method, once Synchronize Views/Symmetrical GUI exist for
@@ -2006,23 +2015,15 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         # Same reason as dual_pane_cb above.
         self.recursive_folder_contents_cb.setStyleSheet(_DISABLED_CHECKBOX_STYLE)
 
-        self.refresh_button = QPushButton("Refresh")
-        self.refresh_button.setToolTip("Re-read both panes' listings from disk.")
-        self.refresh_button.setFixedSize(*self._refresh_button_size())
-        # Settings tab -> Global Settings -> Misc Colors -> "Refresh button"
-        # (the theme's default button colors until one is picked).
-        self.refresh_button.setStyleSheet(_bevel_button_stylesheet(*self._main_button_color_for("refresh")))
-        self.refresh_button.clicked.connect(lambda checked=False: self._refresh_all())
-
         # A copy of the Settings tab's "Comparison type" drop-down (kept in
         # step both ways; algorithm and chunk sizes stay in the Settings
-        # tab). Sits before Refresh.
+        # tab). Sits at the end of row 1.
         self.main_comparison_type_combo = QComboBox()
         for type_id, label in COMPARISON_TYPE_ITEMS:
             self.main_comparison_type_combo.addItem(label, type_id)
         self.main_comparison_type_combo.setCurrentIndex(
             max(0, self.main_comparison_type_combo.findData(getattr(self, "_cmp_type", 0))))
-        self.main_comparison_type_combo.setFixedHeight(self.refresh_button.height())
+        self.main_comparison_type_combo.setFixedHeight(self._refresh_button_size()[1])
         self.main_comparison_type_combo.setToolTip(
             "How a file is judged to match its counterpart in the other pane "
             "(same setting as Settings > Options > Comparison type, where the "
@@ -2086,10 +2087,10 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         self.symmetrical_buttons_cb.stateChanged.connect(self._on_symmetrical_buttons_changed)
         if not one_line:
             row2.addWidget(self.symmetrical_buttons_cb)
-            # Copy of the Settings tab's Statistics View "Nice bins / Bin
-            # count" line, split over both rows: Nice bins after Expand To
-            # Selection (row 1, slot added below), Bin count + slider right
-            # after Symmetrical GUI. Empty here: filled once the Settings
+            # Slots for copies of Settings tab controls: Pane drag'n'drop
+            # in row 1 (after Recursive Folder Selections); Binary sizes
+            # after Expand To Selection and, at the right end, Nice bins +
+            # Bin count in row 2. Empty here: filled once the Settings
             # tab (the real controls) exists -- see
             # ComparisonCopyMixin._fill_quick_nice_bins.
             nice_bins_row1_slot = QHBoxLayout()
@@ -2122,8 +2123,8 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             self._quick_options_outer = outer
         else:
             # Two columns lined up across both rows:
-            #   Synchronize Views     | Recursive Folder Selections | Nice bins ...
-            #   Symmetrical (ish) GUI |    Expand To Selection      | Bin count ...
+            #   Synchronize Views     | Recursive Folder Selections | Pane drag'n'drop ...   Comparison type
+            #   Symmetrical (ish) GUI |    Expand To Selection      | Binary sizes ... Nice bins Bin count
             # Expand To Selection stays indented under Recursive Folder
             # Selections (its dependent). Each column is as wide as its
             # wider line, so the next column starts at the same x in both
@@ -2137,10 +2138,9 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             self.symmetrical_buttons_cb.setMinimumWidth(col1_w)
             self.recursive_folder_contents_cb.setMinimumWidth(col2_w)
             self.expand_matching_cb.setMinimumWidth(col2_w - expand_indent)
-            _recursive_indent, expand_extra_indent = self._global_options_row_indents(row1, row2)
-            row2.addSpacing(expand_extra_indent)
-            # (No stretch: the Bin count slot stretches instead -- see above.)
-            row2.addWidget(self.refresh_button)
+            # (No stretch: the slot stretches instead -- see above. Refresh
+            # moved to the Both Panes group, 2026-12-19; no trailing gap, so
+            # the Bin count spin box ends level with the drop-down above.)
             # Expand To Selection right after Symmetrical GUI, indented.
             row2.insertSpacing(1, expand_indent)
             row2.insertWidget(2, self.expand_matching_cb)

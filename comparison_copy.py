@@ -435,7 +435,7 @@ class ComparisonCopyMixin:
         Folder Selections, its two dependents indented below it (Expand To
         Selection, and a copy of Scan expanded folders), Synchronize Views,
         Symmetrical GUI, Nice bins with its Bin count spin box, Binary
-        sizes, and Pane drag'n'drop with Refresh at the bottom right."""
+        sizes, and Pane drag'n'drop at the bottom."""
         outer = getattr(self, "_quick_options_outer", None)
         if outer is None:
             return
@@ -471,14 +471,9 @@ class ComparisonCopyMixin:
         outer.addWidget(self._mirror_checkbox(self.use_binary_sizes_cb, "Binary sizes"))
 
         outer.addStretch(1)
-        # Bottom row: Pane drag'n'drop (a copy of the Settings tab's) and Refresh.
-        dnd_cb = self._mirror_checkbox(self.pane_dnd_cb, "Pane drag'n'drop")
-        bottom = QHBoxLayout()
-        bottom.setContentsMargins(0, 0, 0, 0)
-        bottom.addWidget(dnd_cb, 0, Qt.AlignVCenter)
-        bottom.addStretch(1)
-        bottom.addWidget(self.refresh_button, 0, Qt.AlignRight)
-        outer.addLayout(bottom)
+        # Bottom row: Pane drag'n'drop (a copy of the Settings tab's).
+        # Refresh moved to the Both Panes group (2026-12-19).
+        outer.addWidget(self._mirror_checkbox(self.pane_dnd_cb, "Pane drag'n'drop"))
 
     # ------------------------------------------- Nice bins / Bin count copy
 
@@ -522,27 +517,28 @@ class ComparisonCopyMixin:
 
     def _fill_quick_nice_bins(self):
         """Compare folders mode: fills Quick Options' two slots with copies
-        of the Settings tab's controls -- Binary sizes and Pane drag'n'drop
-        on row 1 (after Recursive Folder Selections); Nice bins, then
-        "Bin count:" and its spin box, on row 2 (after Expand To
-        Selection). No slider beside the spin box (2026-12-18): Quick
-        Options is narrower now, ending at the Both Panes group."""
+        of the Settings tab's controls -- Pane drag'n'drop on row 1 (after
+        Recursive Folder Selections); Binary sizes on row 2 (after Expand
+        To Selection) and, at the right end of row 2 (where Refresh was
+        before it moved to the Both Panes group, 2026-12-19), Nice bins,
+        "Bin count:" and its spin box. No slider beside the spin box
+        (2026-12-18): Quick Options is narrower now, ending at the Both
+        Panes group."""
         slots = getattr(self, "_quick_nice_bins_slots", None)
         if not slots:
             return
         row1_slot, row2_slot = slots
         nice_cb, label, spin = self._nice_bins_copy_widgets()
         row1_slot.addSpacing(16)
-        row1_slot.addWidget(self._mirror_checkbox(self.use_binary_sizes_cb, "Binary sizes"))
-        row1_slot.addSpacing(12)
         row1_slot.addWidget(self._mirror_checkbox(self.pane_dnd_cb, "Pane drag'n'drop"))
         row1_slot.addStretch(1)
         row2_slot.addSpacing(16)
+        row2_slot.addWidget(self._mirror_checkbox(self.use_binary_sizes_cb, "Binary sizes"))
+        row2_slot.addStretch(1)
         row2_slot.addWidget(nice_cb)
         row2_slot.addSpacing(12)
         row2_slot.addWidget(label)
         row2_slot.addWidget(spin)
-        row2_slot.addStretch(1)
 
     def _fill_comparison_copy_holder(self):
         """Fills the Duplicate Finder mode block at the lower right of the

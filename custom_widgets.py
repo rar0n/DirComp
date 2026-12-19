@@ -3195,6 +3195,14 @@ class CenterSplitLayout(QLayout):
         # only where its content is anchored to its right edge.
         self.extend_left = True
         self.extend_right = True
+        # Duplicate Finder mode (no right bottom cell, the right cell is one
+        # block whose lowest group is level with the left bottom cell): once
+        # the center item ends above the left bottom cell, the right cell is
+        # widened toward the middle too, and the left bottom cell meets it
+        # there (2026-12-19). right_cell_extended says whether it is now.
+        self.meet_right_cell = False
+        self.right_cell_extended = False
+        self.bottoms_meet = False
         self.setContentsMargins(0, 0, 0, 0)
 
     def addItem(self, item):
@@ -3314,18 +3322,24 @@ class CenterSplitLayout(QLayout):
         bottom_h = self._bottom_height(lambda item: item.sizeHint())
         bottom_y = area.y() + area.height() - bottom_h
         left_h = right_h = area.height()
-        # Both bottom cells, and the center item ends at least a gap above
-        # them (a narrow window, where the side clusters grow taller): they
-        # reach in under it and meet in the middle, a gap apart (2026-12-19).
+        # The center item ends at least a gap above the bottom cells (a
+        # narrow window, where the side clusters grow taller): they reach in
+        # under it and meet in the middle, a gap apart (2026-12-19) -- both
+        # bottom cells, or the left one and the widened right cell (see
+        # meet_right_cell).
         left_end = center_x - self._bottom_gap
         right_start = center_x + center_w + self._bottom_gap
         center_bottom = area.y() + min(area.height(), center.sizeHint().height())
-        if (self._bottom("left") is not None and self._bottom("right") is not None
-                and center_bottom + self._gap <= bottom_y):
+        below = self._bottom("left") is not None and center_bottom + self._gap <= bottom_y
+        self.bottoms_meet = below and self._bottom("right") is not None
+        self.right_cell_extended = below and self.meet_right_cell and self._bottom("right") is None
+        if self.bottoms_meet:
             middle = center_x + center_w // 2
             left_end = middle - self._gap // 2
             right_start = left_end + self._gap
-        self.bottoms_meet = left_end != center_x - self._bottom_gap
+        elif self.right_cell_extended:
+            extra_r = extra
+            left_end = right_x - extra_r - self._gap
         if self._bottom("left") is not None:
             left_h = max(0, area.height() - bottom_h - self._gap)
             self._bottom("left").setGeometry(QRect(area.x(), bottom_y, left_end - area.x(), bottom_h))

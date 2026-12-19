@@ -647,7 +647,11 @@ class ComparisonCopyMixin:
             # The block reaches under the Both Panes group only if its cell
             # is widened (CenterSplitLayout.extend_right) -- not any more
             # since that group got its Cancel row (2026-12-18).
-            extra = row_layout.extra_width() if row_layout is not None and row_layout.extend_right else 0
+            # Or, in a narrow window, once that group ends above the block's
+            # lowest group (CenterSplitLayout.right_cell_extended): only
+            # "Extra copies keep" may use the widening, so the excerpt keeps out.
+            extra = row_layout.extra_width() if row_layout is not None and (
+                row_layout.extend_right or row_layout.right_cell_extended) else 0
             spacing = holder.layout().spacing()
             column_w = holder.width() - self.global_options_group.width() - (spacing if spacing >= 0 else _PANE_GAP)
             needs = self._excerpt_need_widths()

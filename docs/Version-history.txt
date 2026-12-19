@@ -93,3 +93,5 @@ Earlier entries have dates only. Dates before 2026-11-07 are approximate
              drop-downs; Linked folders table in Settings -> Options.
 2026.12.19.2 Narrow window: Global File Filter and Quick Options meet in the
              middle below Both Panes once it ends above them.
+2026.12.19.3 Duplicate Finder mode too: Global File Filter and Extra copies keep
+             meet below Both Panes in a narrow window.

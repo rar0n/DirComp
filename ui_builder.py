@@ -864,6 +864,9 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         # the right does not: the Both Panes group reaches down to the
         # bottom of the row there.
         layout.extend_right = self._dual_pane_enabled and bool(self._symmetrical_buttons)
+        # Duplicate Finder mode: in a narrow window, the File Filter and the
+        # block's "Extra copies keep" meet under the Both Panes group.
+        layout.meet_right_cell = not self._dual_pane_enabled
         layout.addWidget(self.left.cluster_container)
         layout.addWidget(self._build_both_panes_group())
         if self._dual_pane_enabled:

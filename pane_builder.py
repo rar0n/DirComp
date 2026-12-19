@@ -110,7 +110,7 @@ class PaneBuilderMixin:
         # rebuild hands this widget a brand new, empty-dropdown instance.
         entry.set_history_colors(self._history_live_color, self._history_snapshot_color,
                                  getattr(self, "_history_linked_color", None))
-        entry.set_history(pane.folder_history)
+        entry.set_history(pane.folder_history, self._linked_keys())
         # Global File Filter is only available once at least one pane
         # has a folder set -- see _sync_global_filter_enabled.
         entry.textChanged.connect(lambda _text: self._sync_global_filter_enabled())

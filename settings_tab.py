@@ -613,15 +613,23 @@ class SettingsTabMixin:
         history_row.addWidget(clear_history_button)
         history_row.addStretch(1)
         self._aligned_option_rows.append((history_label, self.file_list_history_limit_spin))
-        # "Linked folders and history" (its own Level 2 block below Options,
-        # 2026-12-19): the history row above, then the Linked folders table
-        # (LinkOpsMixin) with its Delete button at the bottom.
-        links_history_group = QGroupBox("")
-        links_history_layout = QVBoxLayout(links_history_group)
-        links_history_layout.addLayout(history_row)
-        links_history_layout.addSpacing(6)
-        links_history_layout.addWidget(QLabel("Linked folders:"))
-        links_history_layout.addWidget(self._build_links_table_block())
+        history_gap = QWidget()
+        history_gap.setFixedHeight(6)
+        global_grid.addWidget(history_gap, 7, 0, 1, 7)
+        global_grid.addLayout(history_row, 8, 0, 1, 7)
+
+        # Rows 9-10: Linked folders (LinkOpsMixin) -- every link, with a
+        # Delete button below, so a link can go without loading its folders.
+        # (A Level 2 block of its own for a while, 2026-12-19; back here
+        # since the Settings page flowed better.)
+        links_gap = QWidget()
+        links_gap.setFixedHeight(6)
+        global_grid.addWidget(links_gap, 9, 0, 1, 7)
+        links_box = QVBoxLayout()
+        links_box.setContentsMargins(0, 0, 0, 0)
+        links_box.addWidget(QLabel("Linked folders:"))
+        links_box.addWidget(self._build_links_table_block())
+        global_grid.addLayout(links_box, 10, 0, 1, 7)
 
         # Rows 11-14: how two files are judged "the same" (see
         # DiffEngineMixin._comparison_key). Shared by both panes, no
@@ -901,7 +909,6 @@ class SettingsTabMixin:
         options_block = self._l2_block("Options", global_group, "full")
         self._l2_base_block = options_block  # its width is the grid's base (L2BW)
         global_settings_flow.addWidget(options_block)
-        global_settings_flow.addWidget(self._l2_block("Linked folders and history", links_history_group, "full"))
         global_settings_flow.addWidget(self._l2_block("Comparison Options", comparison_group, "two_thirds"))
         # Context Menu and Sync Settings have the same kind of rows: their
         # labels, spin boxes and sliders, and the two groups themselves,

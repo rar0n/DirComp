@@ -228,7 +228,7 @@ class LinkOpsMixin:
     # ------------------------------------------ Settings tab: Linked folders
 
     def _build_links_table_block(self) -> QWidget:
-        """Settings tab -> Global Settings -> "Linked folders and history":
+        """Settings tab -> Global Settings -> Options -> "Linked folders":
         every link, one per row, and below them a Delete button for the
         selected rows."""
         holder = QWidget()

@@ -227,11 +227,7 @@ class FolderSyncMixin:
             pass  # replaced by a UI rebuild
 
     _SYNC_TOOLTIP = (
-        "Make the two folders equal: copy every file or folder the other side lacks, and "
-        "every file that has a newer Modified date than its counterpart, to the other side "
-        "-- in both directions. Nothing is deleted; overwritten files go to the trash "
-        "(unless \"Overwrite files (no undo)\" is on). "
-        "An overview with a warning is shown first."
+        "2-way Sync: copy missing and newer files both ways so the two folders become equal; nothing is deleted."
     )
 
     # ------------------------------------------------------------- Sync
@@ -508,10 +504,7 @@ class FolderSyncMixin:
         return dialog.exec() == QDialog.Accepted and state["ok"]
 
     _SYNC_OVERWRITE_TOOLTIP = (
-        "On: Sync replaces older files in place -- they do NOT go to the trash, so there is no "
-        "undo. Needs less free space: only the size difference to the replaced file, instead "
-        "of the whole new file (the trash stays on the same drive).\n"
-        "Off (default): each older file is moved to the trash before being replaced.")
+        "Overwrite files (no undo): Sync replaces older files in place instead of sending them to the trash.")
 
     def _on_sync_overwrite_toggled(self, checked):
         """Settings -> Sync Settings -> "Overwrite files (no undo)" (also

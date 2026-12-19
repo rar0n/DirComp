@@ -330,13 +330,7 @@ class ComparisonCopyMixin:
         self.prefer_names_entry.setMinimumWidth(40)
         self.prefer_names_entry.setPlaceholderText("Prefer names")
         self.prefer_names_entry.setToolTip(
-            f"Prefer names: search terms, separated by {FILTER_SEPARATOR}  (a name that "
-            "matches any of them counts), written like the File Filter's: a plain term "
-            "matches anywhere in a name; * and ? make it match the whole name, e.g. *.jpg.\n"
-            "In every group of copies only those whose name matches compete for being "
-            "kept (all of them if none does); \"Keep\" then picks among them. "
-            "Empty: \"Keep\" alone decides.\n"
-            "Not a saved setting.")
+            f"Prefer names: copies whose name matches one of these terms (separated by {FILTER_SEPARATOR}) are kept first.")
         grid.addWidget(self.prefer_names_entry, 0, entry_col)
         grid.setColumnStretch(entry_col, 1)
 

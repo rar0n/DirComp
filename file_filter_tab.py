@@ -65,13 +65,7 @@ class FileFilterTabMixin:
         group = QGroupBox("")
         group_layout = QVBoxLayout(group)
         list_tip = (
-            "The entries of the Global File Filter's drop-down on the Main tab. Each "
-            "entry is one complete search term, used exactly as written: *.txt is "
-            "every name ending in .txt, while a plain term like report matches "
-            "anywhere in a name (* = any characters, ? = one character; with one of "
-            "them the term must match the whole name).\n"
-            "Double-click an entry to edit it, or use Add. The drop-down is updated "
-            "by Save Settings, Load Settings and Defaults, not while you edit."
+            "File Filter List: the entries of the Global File Filter's drop-down; double-click one to edit it."
         )
 
         body = QHBoxLayout()
@@ -101,9 +95,7 @@ class FileFilterTabMixin:
             ("Move down", "Move the selected entries down one step.", lambda: self._ff_move(1)),
             ("Sort A-Z", "Sort the whole list alphabetically.", self._ff_sort),
             ("Defaults",
-             "Put the list back to the program's built-in file types and update the "
-             "drop-down on the Main tab. The saved settings file isn't touched; Save "
-             "Settings afterward if you want the reset to stick.",
+             "Defaults: put the list back to the built-in file types.",
              self._reset_file_filter_defaults),
         ):
             button = QPushButton(text)

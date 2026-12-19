@@ -900,9 +900,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
 
         self.swap_pane_button = QPushButton("Swap")
         self.swap_pane_button.setToolTip(
-            "Swap the two panes: their folders and folder histories (and what is expanded "
-            "and selected in them). In Duplicate Finder mode the left pane swaps with the "
-            "folder the right pane has in Compare Folders mode."
+            "Swap: swap the two panes' folders, histories, expansions and selections."
         )
         self.swap_pane_button.setFixedSize(uniform_w, uniform_h)
         self.swap_pane_button.clicked.connect(lambda checked=False: self._swap_panes())
@@ -921,8 +919,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         self.unhide_all_button.setStyleSheet(_bevel_button_stylesheet(*self._main_button_color_for("unhide_all")))
         self.unhide_all_button.setText(fitting_button_text(self.unhide_all_button, uniform_w, "Unhide both", "Unhide"))
         self.unhide_all_button.setToolTip(
-            "Unhide both: show every item \"Hide selected\" hid, in both panes (what "
-            "the File Filter leaves out stays out). Highlighted while anything is hidden.")
+            "Unhide both: show every item \"Hide selected\" hid, in both panes.")
         self.unhide_all_button.setFixedSize(uniform_w, uniform_h)
         self.unhide_all_button.clicked.connect(self.unhide_all)
         # Show all (HideOpsMixin.show_all): removes every kind of filtering
@@ -930,9 +927,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         # while there is.
         self.show_all_button = QPushButton("Show all")
         self.show_all_button.setToolTip(
-            "Show all: remove all filtering -- unhide both panes, clear the File "
-            "Filter, and turn Recursive Folder Selections on (Expand To Selection "
-            "is left as it is). Highlighted while any of these is in effect.")
+            "Show all: remove all filtering (unhide, clear the File Filter, turn on Recursive Folder Selections).")
         self.show_all_button.setFixedSize(uniform_w, uniform_h)
         self.show_all_button.clicked.connect(self.show_all)
         # Refresh (moved here from Quick Options, 2026-12-19): re-reads
@@ -1949,8 +1944,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         self.clear_filter_button.setStyleSheet(_bevel_button_stylesheet(*self._main_button_color_for("filter_clear")))
         self.clear_filter_button.clicked.connect(self.clear_filter)
         self.clear_filter_button.setToolTip(
-            "Clear the filter text and Invert. Highlighted while a filter is active "
-            "(Settings -> Misc Buttons -> \"File Filter: Clear (active)\").")
+            "Clear: clear the filter text and Invert.")
         # Lower left corner of the group, under the dropdown.
         grid.addWidget(self.clear_filter_button, 1, 0, Qt.AlignLeft | Qt.AlignVCenter)
 
@@ -1965,10 +1959,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         # that grows/narrows with the window.
         self.file_filter_entry.setMinimumWidth(40)
         self.file_filter_entry.setToolTip(
-            f"Search terms, separated by {FILTER_SEPARATOR}  (a name that matches any "
-            "of them is shown). A plain term matches anywhere in a file or folder "
-            "name; * (any characters) and ? (one character) make it match the "
-            "whole name, e.g. *.txt or rep?rt*.")
+            f"File Filter: show only names matching one of these terms (separated by {FILTER_SEPARATOR}; * and ? are wildcards).")
         self.file_filter_entry.returnPressed.connect(self.apply_filter)
         grid.addWidget(self.file_filter_entry, 0, 1)
         grid.setColumnStretch(1, 1)
@@ -2098,10 +2089,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         # is linked to it, and so are the mode buttons.
         self.dual_pane_cb = QCheckBox("Compare folders", group)
         self.dual_pane_cb.setToolTip(
-            "On: both panes shown side by side and compared, as normal. Off: Duplicate "
-            "Finder mode -- only the left pane is shown, and files are no longer "
-            "compared with the other pane. The window's width halves when you turn "
-            "this off, and doubles back when you turn it on again."
+            "Compare folders: show and compare both panes; off is Duplicate Finder mode."
         )
         self.dual_pane_cb.blockSignals(True)
         self.dual_pane_cb.setChecked(self._dual_pane_enabled)
@@ -2121,11 +2109,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         # _global_options_row_indents to measure against.
         self.recursive_folder_contents_cb = QCheckBox("Recursive Folder Selections")
         self.recursive_folder_contents_cb.setToolTip(
-            "Compare folders -- and the Select group's searches and \"Total items\" "
-            "breakdown -- by their actual contents, at any depth, even before you expand "
-            "them. When off, an unexpanded folder is compared by its immediate item count "
-            "and modified date only, and both searches and totals are scoped to whatever's "
-            "currently visible/expanded on screen instead (faster on very large trees)."
+            "Recursive Folder Selections: compare, search and count folders by their full contents, even unexpanded."
         )
         self.recursive_folder_contents_cb.setChecked(True)
         self.recursive_folder_contents_cb.stateChanged.connect(self._on_recursive_folder_contents_changed)
@@ -2142,9 +2126,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             max(0, self.main_comparison_type_combo.findData(getattr(self, "_cmp_type", 0))))
         self.main_comparison_type_combo.setFixedHeight(self._refresh_button_size()[1])
         self.main_comparison_type_combo.setToolTip(
-            "How a file is judged to match its counterpart in the other pane "
-            "(same setting as Settings > Options > Comparison type, where the "
-            "hash algorithm and fingerprint chunk sizes are also set)."
+            "Comparison type: how a file is judged to match its counterpart (also in Settings)."
         )
         self.main_comparison_type_combo.activated.connect(self._on_main_comparison_type_activated)
 
@@ -2156,12 +2138,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
 
         self.synchronize_views_cb = QCheckBox("Synchronize Views")
         self.synchronize_views_cb.setToolTip(
-            "Keep the two panes in step with each other -- scrolling, selection, and "
-            "expanded/collapsed folders -- and make \"Make New Folder\" create the new "
-            "folder in both locations at once. Items with no counterpart on the other "
-            "side are simply left alone. The two panes' own root folders are never "
-            "affected by this. With Compare folders off (Duplicate Finder), it keeps the "
-            "left pane's selection and view in step with the right pane's list of duplicates."
+            "Synchronize Views: keep the two panes' scrolling, selection and expanded folders in step."
         )
         if one_line:
             self.synchronize_views_cb.setParent(group)
@@ -2188,12 +2165,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         # the layout is only symmetrical-ish there.
         self.symmetrical_buttons_cb = QCheckBox("Symmetrical (ish) GUI")
         self.symmetrical_buttons_cb.setToolTip(
-            "When on, the right pane's Select/Clipboard groups and surrounding buttons "
-            "mirror the left pane's around the vertical center, and the right pane's "
-            "Statistics View title line mirrors too (title right-aligned, Files/Folders "
-            "swapped). When off, the right pane uses the same left-to-right order as the "
-            "left pane instead. Disabled with Compare folders off, since there's no right pane "
-            "to mirror against."
+            "Symmetrical (ish) GUI: mirror the right pane's button groups and titles around the center."
         )
         self.symmetrical_buttons_cb.blockSignals(True)
         self.symmetrical_buttons_cb.setChecked(self._symmetrical_buttons)
@@ -2219,11 +2191,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
 
         self.expand_matching_cb = QCheckBox("Expand To Selection")
         self.expand_matching_cb.setToolTip(
-            "When Missing/Smaller/Larger/Newer/Older/Diff Folders are clicked, also "
-            "auto-expand folders (at any depth) to visually reveal their actual matches. "
-            "When off, the same full search still runs and selects everything it finds -- "
-            "it just leaves folders as they are rather than expanding them open. Requires "
-            "Recursive Folder Selections."
+            "Expand To Selection: expand folders to reveal the items the Select buttons find."
         )
         self.expand_matching_cb.setChecked(True)
         self.expand_matching_cb.setEnabled(self.recursive_folder_contents_cb.isChecked())
@@ -2347,12 +2315,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         # no natural place for it in the Main tab's quick-access row.
         self.unnatural_scrolling_cb = QCheckBox("Unnatural scrolling", group)
         self.unnatural_scrolling_cb.setToolTip(
-            "Reverses the mouse wheel's scroll direction everywhere in the app -- "
-            "file lists, the Settings tab, and anywhere else you can scroll with "
-            "the wheel. Independent of \"Invert scrollwheel zoom direction\" next "
-            "to it, which only affects zooming in Statistics View -- so the two "
-            "can be combined to cancel out for zooming while scrolling stays "
-            "reversed, or vice versa."
+            "Unnatural scrolling: reverse the mouse wheel's scroll direction everywhere in the app."
         )
         self.unnatural_scrolling_cb.blockSignals(True)
         self.unnatural_scrolling_cb.setChecked(is_unnatural_scrolling_enabled())
@@ -2371,10 +2334,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         # survives a rebuild.
         self.invert_statistics_zoom_cb = QCheckBox("Invert scrollwheel zoom direction", group)
         self.invert_statistics_zoom_cb.setToolTip(
-            "Reverses which way the mouse wheel zooms the Statistics View: scroll "
-            "up to zoom out and down to zoom in, instead of the default. Only "
-            "affects zooming there -- see \"Unnatural scrolling\" for scrolling "
-            "lists and everything else."
+            "Invert scrollwheel zoom direction: reverse which way the mouse wheel zooms the Statistics View."
         )
         self.invert_statistics_zoom_cb.stateChanged.connect(self._on_invert_statistics_zoom_changed)
         self.invert_statistics_zoom_cb.hide()

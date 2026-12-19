@@ -37,6 +37,7 @@ from PySide6.QtGui import QColor, QFont, QPalette, QFontMetrics
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QLabel, QLineEdit, QPushButton, QCheckBox,
     QComboBox, QGroupBox, QSplitter, QFileDialog, QProgressBar, QSpinBox, QTabWidget, QButtonGroup, QSizePolicy,
+    QBoxLayout,
     QApplication,
 )
 
@@ -779,6 +780,20 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
 
         self._apply_mode_button_colors()
 
+        # Compare Folders mode with Symmetrical GUI off: no centered mode
+        # switch -- each pane's row reads the same (title, entry, button),
+        # with Compare Folders at the left pane's end and Duplicate Finder at
+        # the right edge (2026-12-19). See PaneTitleRowLayout.
+        split_switch = self._dual_pane_enabled and not self._symmetrical_buttons
+        if split_switch:
+            for button in (self.mode_compare_button, self.mode_duplicate_button):
+                cluster_layout.removeWidget(button)
+                button.setParent(row)
+            row_layout.set_widget("left_button", self.mode_compare_button)
+            row_layout.set_widget("right_button", self.mode_duplicate_button)
+            cluster.setParent(row)
+            cluster.hide()
+
         # Each pane's "File List View" title: the left one at the left edge,
         # the right one at the right edge with Symmetrical GUI on, else just
         # right of the mode switch; each pane's folder entry combo (history
@@ -801,7 +816,8 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
                 entry.setVisible(True)  # setParent hides a widget; show it again
                 row_layout.set_widget(f"{side}_entry", entry)
             row_layout.set_widget(f"{side}_title", title)
-        row_layout.set_widget("center", cluster)
+        if not split_switch:
+            row_layout.set_widget("center", cluster)
         self._apply_title_style()
         return row
 
@@ -2134,16 +2150,36 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
                          self.symmetrical_buttons_cb.sizeHint().width())
             col2_w = max(self.recursive_folder_contents_cb.sizeHint().width(),
                          expand_indent + self.expand_matching_cb.sizeHint().width())
-            self.synchronize_views_cb.setMinimumWidth(col1_w)
-            self.symmetrical_buttons_cb.setMinimumWidth(col1_w)
-            self.recursive_folder_contents_cb.setMinimumWidth(col2_w)
-            self.expand_matching_cb.setMinimumWidth(col2_w - expand_indent)
+            # Fixed widths (not minimums), so the two columns never get
+            # squeezed when Quick Options is short of room -- the slots
+            # give way instead -- and Expand To Selection always sits
+            # indented under Recursive Folder Selections, in its own
+            # column-wide holder (20 px lead, then the checkbox), mirrored
+            # or not.
+            self.synchronize_views_cb.setFixedWidth(col1_w)
+            self.symmetrical_buttons_cb.setFixedWidth(col1_w)
+            self.recursive_folder_contents_cb.setFixedWidth(col2_w)
+            expand_holder = QWidget(group)
+            expand_holder.setFixedWidth(col2_w)
+            expand_layout = QHBoxLayout(expand_holder)
+            expand_layout.setContentsMargins(0, 0, 0, 0)
+            expand_layout.setSpacing(0)
+            expand_layout.addSpacing(expand_indent)
+            expand_layout.addWidget(self.expand_matching_cb)
+            expand_layout.addStretch(1)
             # (No stretch: the slot stretches instead -- see above. Refresh
             # moved to the Both Panes group, 2026-12-19; no trailing gap, so
             # the Bin count spin box ends level with the drop-down above.)
-            # Expand To Selection right after Symmetrical GUI, indented.
-            row2.insertSpacing(1, expand_indent)
-            row2.insertWidget(2, self.expand_matching_cb)
+            row2.insertWidget(1, expand_holder)
+            # Symmetrical GUI off (2026-12-19): Quick Options is mirrored --
+            # both rows (and their slots, see ComparisonCopyMixin.
+            # _fill_quick_nice_bins) run right to left; each widget, and
+            # the indent inside Expand To Selection's holder, unchanged.
+            mirrored = not self._symmetrical_buttons
+            self._quick_options_mirrored = mirrored
+            if mirrored:
+                for layout in (row1, row2) + tuple(self._quick_nice_bins_slots):
+                    layout.setDirection(QBoxLayout.RightToLeft)
 
             row1.addWidget(self.synchronize_views_cb)
             row1.addWidget(self.recursive_folder_contents_cb)

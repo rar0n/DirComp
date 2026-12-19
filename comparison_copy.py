@@ -513,7 +513,8 @@ class ComparisonCopyMixin:
         Recursive Folder Selections); Binary sizes on row 2 (after Expand
         To Selection) and, at the right end of row 2 (where Refresh was
         before it moved to the Both Panes group, 2026-12-19), Nice bins,
-        "Bin count:" and its spin box. No slider beside the spin box
+        "Bin count:" and its spin box. With Symmetrical GUI off the
+        slots run right to left (Quick Options mirrored). No slider beside the spin box
         (2026-12-18): Quick Options is narrower now, ending at the Both
         Panes group."""
         slots = getattr(self, "_quick_nice_bins_slots", None)
@@ -521,16 +522,27 @@ class ComparisonCopyMixin:
             return
         row1_slot, row2_slot = slots
         nice_cb, label, spin = self._nice_bins_copy_widgets()
+        dnd_cb = self._mirror_checkbox(self.pane_dnd_cb, "Pane drag'n'drop")
+        binary_cb = self._mirror_checkbox(self.use_binary_sizes_cb, "Binary sizes")
+        # These give way (clipped) when Quick Options is short of room, so
+        # the two fixed checkbox columns before them keep their place.
+        for widget in (dnd_cb, binary_cb, nice_cb, label):
+            widget.setMinimumWidth(24)
         row1_slot.addSpacing(16)
-        row1_slot.addWidget(self._mirror_checkbox(self.pane_dnd_cb, "Pane drag'n'drop"))
+        row1_slot.addWidget(dnd_cb)
         row1_slot.addStretch(1)
         row2_slot.addSpacing(16)
-        row2_slot.addWidget(self._mirror_checkbox(self.use_binary_sizes_cb, "Binary sizes"))
+        row2_slot.addWidget(binary_cb)
         row2_slot.addStretch(1)
         row2_slot.addWidget(nice_cb)
         row2_slot.addSpacing(12)
-        row2_slot.addWidget(label)
-        row2_slot.addWidget(spin)
+        # "Bin count:" stays before its spin box in the mirrored layout too
+        # (Symmetrical GUI off -- the slots then run right to left).
+        bin_count = QHBoxLayout()
+        bin_count.setContentsMargins(0, 0, 0, 0)
+        bin_count.addWidget(label)
+        bin_count.addWidget(spin)
+        row2_slot.addLayout(bin_count)
 
     def _fill_comparison_copy_holder(self):
         """Fills the Duplicate Finder mode block at the lower right of the

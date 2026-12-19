@@ -2711,7 +2711,13 @@ class PaneTitleRowLayout(QLayout):
     edge, its entry after it, up to the mode switch. The right title
     follows Symmetrical GUI (`mirrored`): on, it sits at the right edge
     with its entry between the mode switch and it; off, it sits just right
-    of the mode switch (like the left side) with its entry after it."""
+    of the mode switch (like the left side) with its entry after it.
+
+    Split mode switch (`left_button` / `right_button` set instead of
+    `center`; Compare Folders mode with Symmetrical GUI off, 2026-12-19):
+    both panes' rows read the same -- title, entry, then that pane's mode
+    button at the pane's inner/right end: the left one ends where the left
+    pane ends, the right one at the right edge."""
 
     def __init__(self, parent, pane_gap: int, spacing: int = 6, mirrored: bool = True):
         super().__init__(parent)
@@ -2722,8 +2728,9 @@ class PaneTitleRowLayout(QLayout):
         self._order = []
 
     def set_widget(self, name: str, widget):
-        """name: "left_entry", "left_title", "center", "right_title" or
-        "right_entry"."""
+        """name: "left_entry", "left_title", "center", "right_title",
+        "right_entry", or (split mode switch) "left_button" /
+        "right_button"."""
         self.addChildWidget(widget)
         item = QWidgetItem(widget)
         self._slots[name] = item
@@ -2760,7 +2767,7 @@ class PaneTitleRowLayout(QLayout):
         return item.sizeHint()
 
     def sizeHint(self):
-        names = ("left_title", "center", "right_title")
+        names = ("left_title", "center", "right_title", "left_button", "right_button")
         width = sum(self._hint(n).width() for n in names) + 4 * self._spacing
         height = max([self._hint(n).height() for n in self._slots] or [0])
         m = self.contentsMargins()
@@ -2788,6 +2795,20 @@ class PaneTitleRowLayout(QLayout):
         # usual spacing, so the entry never looks glued to a title.
         gap = 3 * sp
         left_edge, right_edge = inner.x(), inner.right() + 1
+        if "left_button" in self._slots or "right_button" in self._slots:
+            # Split mode switch: each pane's row is title, entry, button.
+            mid = rect.x() + rect.width() // 2
+            left_end = mid - self._gap // 2
+            right_begin = left_end + self._gap
+            for side, start, end in (("left", left_edge, left_end), ("right", right_begin, right_edge)):
+                title_w = self._hint(f"{side}_title").width()
+                button_w = self._hint(f"{side}_button").width()
+                place(f"{side}_title", start, title_w)
+                place(f"{side}_button", end - button_w, button_w)
+                entry_start = start + title_w + gap if title_w else start
+                entry_end = end - button_w - sp if button_w else end
+                place(f"{side}_entry", entry_start, entry_end - entry_start)
+            return
         center = self._hint("center")
         cx0 = rect.x() + (rect.width() - center.width()) // 2
         place("center", cx0, center.width())

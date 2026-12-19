@@ -116,3 +116,5 @@ Earlier entries have dates only. Dates before 2026-11-07 are approximate
              re-order limit); stray "0%" box at the page's top-left removed.
 2026.12.19.12 Compact panel buttons: the panel area groups' bottom margin 3 px.
              Reload Defaults after a GUI Accessibility change rebuilds once.
+2026.12.19.13 Statistics View: y-axis labels inside a y-axis band selection are
+             in the selection color, like selected bins' x-axis labels.

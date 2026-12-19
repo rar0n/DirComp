@@ -39,12 +39,13 @@ from swap_ops import SwapOpsMixin
 from sync_ops import FolderSyncMixin
 from comparison_copy import ComparisonCopyMixin
 from statistics_ops import TimelineOpsMixin
-from settings_ops import SettingsMixin, read_startup_colors
+from settings_ops import SettingsMixin, read_startup_colors, read_startup_widget_values
 from file_filter_tab import FileFilterTabMixin
 from name_filter_ops import NameFilterMixin
 from hide_ops import HideOpsMixin
 from link_ops import LinkOpsMixin
 from panel_button_ops import PanelButtonsMixin
+from gui_access_ops import GuiAccessMixin, apply_startup_font
 from context_menu_ops import ContextMenuMixin
 from ui_builder import UiBuilderMixin, PANE_TIMELINE_HEIGHT
 from custom_widgets import install_spinbox_wheel_guard
@@ -77,6 +78,7 @@ class DirectoryComparisonApp(
     HideOpsMixin,
     LinkOpsMixin,
     PanelButtonsMixin,
+    GuiAccessMixin,
     ContextMenuMixin,
     QMainWindow,
 ):
@@ -161,6 +163,9 @@ def main():
     # custom_widgets._SpinBoxWheelGuard) -- installed before the window
     # is built so every spin box passes through it.
     install_spinbox_wheel_guard()
+    # GUI Accessibility -> GUI font size: the saved theme's, before anything
+    # (the splash included) is drawn -- see gui_access_ops.
+    apply_startup_font(app, read_startup_widget_values())
     # The splash is drawn in the saved theme's colors (read ahead of the
     # app's own settings load) and kept up for at least
     # StartupSplash.MIN_VISIBLE seconds, so it is seen even on a quick start.

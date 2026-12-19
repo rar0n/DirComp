@@ -32,7 +32,7 @@ filter/clear/select-directory actions.
 
 import os
 
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import Qt, QTimer, QPoint, QRect
 from PySide6.QtGui import QColor, QFont, QPalette, QFontMetrics
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QLabel, QLineEdit, QPushButton, QCheckBox,
@@ -51,6 +51,7 @@ from snapshot_ops import is_snapshot_file_name
 from dnd_widgets import DirDropLineEdit, DirDropTreeWidget
 from statistics_widget import TimelineWidget, DEFAULT_BIN_COUNT, DEFAULT_LABEL_FONT_PT, TICK_LABEL_ANGLE_DEG
 from listing_ops import COL_MODIFIED, COL_CHANGED, COL_ACCESSED
+from gui_access_ops import GUI_REBUILD_KEYS
 from custom_widgets import (
     SELECTION_HIGHLIGHT_COLOR, EqualSplitLayout, CenterSplitLayout, StatusLineLayout, StatusLabel, _INVERT_BUTTON_COLORS, _SELECT_KEY_TO_TAG_COLOR_KEYS,
     _DEFAULT_SELECT_COLORS, _SCROLLBAR_COLORS,
@@ -189,6 +190,15 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         splash = getattr(self, "_startup_splash", None)
         if splash is not None:
             splash.step(text)
+            return
+        # A rebuild of the window (see _rebuild_ui) steps its own bar.
+        bar = getattr(self, "_rebuild_progress", None)
+        if bar is not None:
+            try:
+                bar.setValue(min(bar.maximum(), bar.value() + 1))
+                bar.repaint()
+            except RuntimeError:
+                self._rebuild_progress = None
 
     def _show_startup_time(self, seconds: float, held: float = 0.0):
         """Left status line, right after startup: "Startup time: N.NN s" --
@@ -481,10 +491,6 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             # overview table's warning cells (None = the dialog's own).
             # Per theme (see ThemeOpsMixin._builtin_color_set).
             self._sync_table_colors = self._default_sync_table_colors(getattr(self, "_theme", "dark"))
-            # Font sizes (pt) of the titles and of the overview counts;
-            # None = the application's own font size.
-            self._title_font_pt = None
-            self._overview_font_pt = None
         if not hasattr(self, "_hidden_count_color"):
             # Misc Colors -> "Hidden count (Hide selected)": the title line's
             # "- N hidden" while Hide selected is in effect in that pane.
@@ -517,6 +523,8 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             # (LinkOpsMixin), whether a live folder or a snapshot file.
             self._history_linked_color = "#6CB4FF"
         self._init_link_state()
+        # GUI Accessibility sizes (titles, overview counts, other buttons, ...).
+        self._init_gui_access_state()
         self._init_panel_button_state()
         if not hasattr(self, "_dropdown_colors"):
             # Drop-down list colors (Settings tab tables) -- see
@@ -595,6 +603,10 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             # any settings file is loaded. Seeds both themes' sets, and
             # is what Reload Defaults puts back.
             self._widget_defaults = self._capture_theme_widget_values()
+            # This build may already be at the saved GUI Accessibility sizes
+            # (applied before the window was built): the defaults are the
+            # built-in ones.
+            self._widget_defaults.update(self._gui_access_defaults())
             for color_set in self._color_sets.values():
                 color_set["widgets"] = dict(self._widget_defaults)
 
@@ -616,6 +628,8 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         # visibility for the window's actual current width --
         # resizeEvent/showEvent keep this current from here on, but
         # neither is guaranteed to fire before the first paint.
+        # GUI Accessibility -> Other buttons: font size / Compact buttons.
+        self._apply_other_buttons()
         self._update_responsive_layout(force=True)
         self._apply_group_borders()
         self._apply_dropdown_colors()
@@ -764,9 +778,9 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         cluster_layout.setContentsMargins(0, 0, 0, 0)
         cluster_layout.setSpacing(6)
 
-        metrics = QFontMetrics(self.font())
+        metrics, compact = self._other_button_metrics()  # GUI Accessibility -> Other buttons
         mode_w = max(metrics.horizontalAdvance("Duplicate Finder"),
-                     metrics.horizontalAdvance("Compare Folders")) + 2 * (8 + 2) + 16
+                     metrics.horizontalAdvance("Compare Folders")) + (12 if compact else 2 * (8 + 2) + 16)
 
         mode_group = QButtonGroup(cluster)
         mode_group.setExclusive(True)
@@ -1039,25 +1053,84 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             self._rebuild_pending = True
             return
         self._rebuild_running = True
+        # A GUI Accessibility rebuild still waiting is covered by this one.
+        self._gui_rebuild_scheduled = False
         try:
-            # Something visible while the (blocking) rebuild runs: the
-            # status-line bar (and its Settings tab copy) in busy mode,
-            # painted before the build starts. The new bars start idle;
-            # a recount afterwards drives them as usual.
-            self._show_busy_bar_now()
+            # Something visible while the (blocking) rebuild runs.
+            # A progress bar over the status line's, stepped as the build
+            # goes (see _startup_step); the busy bar if there is none.
+            self._rebuild_progress = self._make_rebuild_progress()
+            if self._rebuild_progress is None:
+                self._show_busy_bar_now()
             state = self._capture_ui_state()
             current_tab = self.tabs.currentIndex() if getattr(self, "tabs", None) else 0
+            # GUI Accessibility -> GUI font size: the application font changes
+            # once the old widgets are out of the window, so they aren't all
+            # re-laid out for a font they never show again.
+            if self._app_font_needs_change():
+                old = self.takeCentralWidget()
+                self._apply_app_font()
+                if old is not None:
+                    old.hide()
+                    old.deleteLater()
+            # Button sizes are worked out from the fonts once, and cached.
+            self._clear_button_size_caches()
             self._build_ui()
             self.tabs.setCurrentIndex(current_tab)
+            self._startup_step("Restoring settings")
             self._restore_ui_state(state)
             # Settings -> Panel buttons, for whatever was rebuilt since the
             # Main tab was finished (e.g. Symmetrical (ish) GUI toggled).
             self._apply_panel_buttons(relayout=True)
         finally:
             self._rebuild_running = False
+            bar = getattr(self, "_rebuild_progress", None)
+            self._rebuild_progress = None
+            if bar is not None:
+                try:
+                    bar.hide()
+                    bar.deleteLater()
+                except RuntimeError:
+                    pass
         if getattr(self, "_rebuild_pending", False):
             self._rebuild_pending = False
             QTimer.singleShot(0, self._rebuild_ui)
+
+    # _startup_step calls in one _build_ui, plus _rebuild_ui's own one.
+    _REBUILD_STEPS = 9
+
+    def _make_rebuild_progress(self):
+        """A plain progress bar of the window's own, laid over whichever
+        status-line bar shows now (Main or Settings tab), in its look -- it
+        outlives the rebuild that deletes those. None if neither shows, or
+        while an operation drives the bar."""
+        if getattr(self, "active_transfer_progress", None) is not None:
+            return None
+        source = None
+        for attr in ("settings_progress_bar", "progress_bar"):
+            bar = getattr(self, attr, None)
+            try:
+                if bar is not None and bar.isVisible():
+                    source = bar
+                    break
+            except RuntimeError:
+                continue
+        if source is None:
+            return None
+        try:
+            overlay = QProgressBar(self)
+            overlay.setStyleSheet(source.styleSheet())
+            overlay.setTextVisible(source.isTextVisible())
+            overlay.setFormat("Rebuilding window... %p%")
+            overlay.setRange(0, self._REBUILD_STEPS)
+            overlay.setValue(0)
+            overlay.setGeometry(QRect(source.mapTo(self, QPoint(0, 0)), source.size()))
+            overlay.show()
+            overlay.raise_()
+            overlay.repaint()
+        except RuntimeError:
+            return None
+        return overlay
 
     def _show_busy_bar_now(self):
         """Puts the status-line progress bar (and so the Settings tab's
@@ -1196,7 +1269,9 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
 
     # Settings whose own change is what triggers a rebuild, so the freshly
     # built widget already shows the new value -- never written back.
-    _REBUILD_TRIGGER_SETTINGS = frozenset({"symmetrical_buttons"})
+    # GUI Accessibility's GUI font, title sizes and other buttons settings
+    # too (gui_access_ops.GUI_REBUILD_KEYS): the rebuild builds with them.
+    _REBUILD_TRIGGER_SETTINGS = frozenset({"symmetrical_buttons"}) | GUI_REBUILD_KEYS
 
     def _rebuild_widget_values(self) -> dict:
         """name -> value of every persisted control (see _capture_ui_state)."""
@@ -1475,6 +1550,13 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
                         self._set_label_point_size(label, size)
                     except RuntimeError:
                         pass  # from before a UI rebuild
+            # GUI Accessibility -> File List View -> Diff totals font size.
+            label = getattr(pane, "count_label", None)
+            if label is not None:
+                try:
+                    self._set_label_point_size(label, self._diff_counts_font_pt)
+                except RuntimeError:
+                    pass
             # The big "Duplicate Finder" heading keeps its own bold font,
             # in the Titles color.
             label = getattr(pane, "dup_title_label", None)
@@ -1741,13 +1823,16 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         needlessly big. Computed once and cached, since it depends only
         on the app's font, not on anything that changes per pane/group."""
         if not hasattr(self, "_uniform_button_dims"):
-            fm = QFontMetrics(self.font())
+            # GUI Accessibility -> Other buttons: their font size, and
+            # Compact buttons (no padding above or below, a tight width).
+            fm, compact = self._other_button_metrics()
             longest = max(
                 fm.horizontalAdvance(s) for s in ("Diff Folders", "Select All", "Item Parent", "All Parents", "Item Childs", "All Childs")
             )
-            width = longest + 14 + fm.averageCharWidth()
-            height = fm.height() + 10
-            self._uniform_button_dims = (width, height)
+            if compact:
+                self._uniform_button_dims = (longest + 12, fm.height() + 4)
+            else:
+                self._uniform_button_dims = (longest + 14 + fm.averageCharWidth(), fm.height() + 10)
         return self._uniform_button_dims
 
     def _view_button_width(self) -> int:
@@ -1757,10 +1842,10 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         the usual bevel and one-average-character padding. Cached --
         depends only on the app's font."""
         if not hasattr(self, "_view_button_w"):
-            fm = QFontMetrics(self.font())
+            fm, compact = self._other_button_metrics()
             self._view_button_w = max(
                 fm.horizontalAdvance("Clear view"), fm.horizontalAdvance("Reset view")
-            ) + 14 + fm.averageCharWidth()
+            ) + (12 if compact else 14 + fm.averageCharWidth())
         return self._view_button_w
 
     def _stats_across_button_size(self, kind: str = "copy") -> tuple[int, int]:
@@ -1781,10 +1866,10 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         only on the app's font."""
         cache_attr = f"_stats_across_button_dims_{kind}"
         if not hasattr(self, cache_attr):
-            fm = QFontMetrics(self.font())
+            fm, compact = self._other_button_metrics()
             labels = ("Copy \u2192", "\u2190 Copy") if kind == "copy" else ("Move \u2192", "\u2190 Move")
             longest = max(fm.horizontalAdvance(s) for s in labels)
-            width = longest + 8 + 2 * fm.averageCharWidth()
+            width = longest + (12 if compact else 8 + 2 * fm.averageCharWidth())
             _, height = self._uniform_button_size()
             setattr(self, cache_attr, (width, height))
         return getattr(self, cache_attr)
@@ -1800,8 +1885,8 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         narrow. Cached the same way those do -- depends only on the
         app's font."""
         if not hasattr(self, "_refresh_button_dims"):
-            fm = QFontMetrics(self.font())
-            width = fm.horizontalAdvance("Refresh") + 14 + fm.averageCharWidth()
+            fm, compact = self._other_button_metrics()
+            width = fm.horizontalAdvance("Refresh") + (12 if compact else 14 + fm.averageCharWidth())
             _, height = self._uniform_button_size()
             self._refresh_button_dims = (width, height)
         return self._refresh_button_dims

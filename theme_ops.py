@@ -1208,9 +1208,13 @@ class ThemeOpsMixin:
         self._apply_title_style()
 
     def _on_title_font_size_changed(self, value):
-        """Title and overview counts -> Title font size."""
+        """GUI Accessibility -> Level 2 title font size: the Main tab's
+        titles at once, this tab's Level 2 titles by a rebuild."""
+        if int(value) == self._title_font_pt:
+            return
         self._title_font_pt = int(value)
         self._apply_title_style()
+        self._schedule_gui_rebuild()
 
     def _on_overview_font_size_changed(self, value):
         """Title and overview counts -> Overview count font size."""
@@ -1268,6 +1272,9 @@ class ThemeOpsMixin:
         self._theme = theme
         self._load_color_set_into_live(self._color_sets[theme])
         self._apply_theme_palette(theme)
+        # GUI Accessibility sizes of the incoming theme, before the rebuild
+        # (which is then built with them).
+        self._preload_gui_access(self._color_sets[theme].get("widgets", {}))
         self._rebuild_ui()
         # The rebuild recreated the per-theme widgets (carrying over the
         # outgoing theme's values); now the incoming theme's go on top.

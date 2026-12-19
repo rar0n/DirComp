@@ -216,7 +216,7 @@ class SettingsTabMixin:
         is a drop-in substitute for `group` at whichever addWidget call
         adds it."""
         return self._settings_titled_block(
-            title, group, _SECTION_HEADER_PT, _SECTION_HEADER_STYLE, space_above, bands=2,
+            title, group, self._l1_title_pt, self._title_style(self._l1_title_pt), space_above, bands=2,
             header_right=header_right,
         )
 
@@ -224,15 +224,16 @@ class SettingsTabMixin:
         """Level 2 (_SUBTITLE_STYLE): an individual table or group of
         controls sitting *within* a larger section's frame (e.g.
         "Select Buttons" under "Panel Button Colors")."""
-        return self._settings_titled_block(title, group, _SUBTITLE_PT, _SUBTITLE_STYLE, space_above)
+        pt = self._title_font_pt
+        return self._settings_titled_block(title, group, pt, self._title_style(pt), space_above)
 
     def _settings_subsubsection(self, title: str, group: QWidget, space_above: bool = True) -> QWidget:
         """Level 3 (_SUBSUBTITLE_STYLE): a block nested inside a Level 2
         one (currently "Line colors" and "Line style" under
         "Indentation Line")."""
-        return self._settings_titled_block(
-            title, group, _SUBSUBTITLE_PT, _SUBSUBTITLE_STYLE, space_above
-        )
+        # The normal (GUI) font size, bold (GUI Accessibility).
+        pt = self._gui_font_pt
+        return self._settings_titled_block(title, group, pt, self._title_style(pt), space_above)
 
     def _settings_subsection_flow(self, *blocks: QWidget, reorder: bool = True) -> FlowLayout:
         """The layout for a section's sub-blocks (Level 2 blocks from
@@ -909,6 +910,9 @@ class SettingsTabMixin:
         options_block = self._l2_block("Options", global_group, "full")
         self._l2_base_block = options_block  # its width is the grid's base (L2BW)
         global_settings_flow.addWidget(options_block)
+        # Every font and control size setting (GUI Accessibility, 2026-12-19).
+        global_settings_flow.addWidget(self._l2_block(
+            "GUI Accessibility", self._build_gui_accessibility_group(), "full"))
         global_settings_flow.addWidget(self._l2_block("Comparison Options", comparison_group, "two_thirds"))
         # Context Menu and Sync Settings have the same kind of rows: their
         # labels, spin boxes and sliders, and the two groups themselves,
@@ -992,33 +996,7 @@ class SettingsTabMixin:
         flv_general_group = QGroupBox("")
         flv_general_outer = QVBoxLayout(flv_general_group)
 
-        # Row 1: font size of both file lists (per theme; see
-        # _apply_flv_font).
-        flv_font_row = QHBoxLayout()
-        self.flv_font_size_label = QLabel("Font size:")
-        self.flv_font_size_spin = SliderSpinBox()
-        self.flv_font_size_spin.setRange(6, 32)
-        self.flv_font_size_spin.setValue(self._default_flv_font_pt())
-        self.flv_font_size_spin.setToolTip(
-            "Font size: point size of the File List View text in both panes."
-        )
-        self.flv_font_size_spin.valueChanged.connect(self._on_flv_font_size_changed)
-        # Not live: re-fonting both (possibly huge) file lists on every step
-        # of a drag would stall it -- applied on release. In the aligned
-        # rows, so its spin box and slider line up with Selection opacity's.
-        flv_font_row.addWidget(spin_slider_inline(
-            self.flv_font_size_label, self.flv_font_size_spin,
-            SpinSlider(self.flv_font_size_spin, live=False),
-        ), 0, Qt.AlignVCenter)
-        flv_font_row.addStretch(1)
-        self._aligned_option_rows.append((self.flv_font_size_label, self.flv_font_size_spin))
-        flv_general_outer.addLayout(flv_font_row)
-        # The trees were built before this spin box existed, at the
-        # application's own size -- bring them to whatever it holds now
-        # (same as the Statistics View's font size is applied further
-        # down). Again whenever the Main tab is rebuilt alone (new trees).
-        self._wire_to_main_tab(lambda: self._apply_flv_font(self.flv_font_size_spin.value()))
-
+        # (Its font size moved to GUI Accessibility, 2026-12-19.)
         # Row 2
         date_col_row = QHBoxLayout()
         self.force_single_date_column_cb = QCheckBox("Use Only 1 Date Column")
@@ -1374,7 +1352,7 @@ class SettingsTabMixin:
             SpinSlider(self.selection_tint_opacity_spin),
         ), 0, Qt.AlignVCenter)
         tint_row.addStretch(1)
-        flv_general_outer.insertLayout(1, tint_row)  # right below Font size
+        flv_general_outer.insertLayout(0, tint_row)  # the first row (Font size moved to GUI Accessibility)
         self._aligned_option_rows.append((self.selection_tint_opacity_label, self.selection_tint_opacity_spin))
 
         # ---- Scrollbar handle style: how the File List View scrollbar handle shows the
@@ -2217,21 +2195,7 @@ class SettingsTabMixin:
         stats_top_grid.setVerticalSpacing(6)
         stats_top_grid.setColumnStretch(2, 1)
 
-        self.common_font_size_spin = SliderSpinBox()
-        self.common_font_size_spin.setRange(6, 24)
-        self.common_font_size_spin.setValue(DEFAULT_LABEL_FONT_PT)
-        self.common_font_size_spin.setToolTip(
-            "Font size: point size of both panes' Statistics View text."
-        )
-        self.common_font_size_spin.valueChanged.connect(self._on_common_font_size_changed)
-        font_size_lead = QWidget()
-        font_size_lead_row = QHBoxLayout(font_size_lead)
-        font_size_lead_row.setContentsMargins(0, 0, 0, 0)
-        font_size_lead_row.addWidget(QLabel("Font size:"), 0, Qt.AlignVCenter)
-        font_size_lead_row.addWidget(self.common_font_size_spin, 0, Qt.AlignVCenter)
-        stats_top_grid.addWidget(font_size_lead, 0, 0, Qt.AlignVCenter)
-        stats_top_grid.addWidget(SpinSlider(self.common_font_size_spin), 0, 1, Qt.AlignVCenter)
-
+        # Row 0's Font size moved to GUI Accessibility (2026-12-19).
         self.common_auto_tick_angle_cb = QCheckBox("Auto angle")
         self.common_auto_tick_angle_cb.setToolTip(
             "Auto angle: tilt the axis labels only as far as needed to keep them apart."
@@ -2729,30 +2693,6 @@ class SettingsTabMixin:
 
         self._startup_step("Settings tab: Panel buttons")
 
-        # General (2026-12-19): the panel buttons' font size (their size
-        # follows it) and Compact buttons -- see PanelButtonsMixin.
-        panel_general_group = QGroupBox("")
-        panel_general_layout = QVBoxLayout(panel_general_group)
-        self.panel_button_font_size_spin = SliderSpinBox()
-        self.panel_button_font_size_spin.setRange(6, 32)
-        self.panel_button_font_size_spin.setValue(self._panel_button_font_pt)
-        font_tip = ("Font size: point size of the Select, File Op, Clipboard and Both Panes buttons; "
-                    "the buttons' size follows it.")
-        self.panel_button_font_size_spin.setToolTip(font_tip)
-        self.panel_button_font_size_spin.valueChanged.connect(self._on_panel_button_font_size_changed)
-        self.panel_button_font_size_label = QLabel("Font size:")
-        self.panel_button_font_size_label.setToolTip(font_tip)
-        panel_general_layout.addWidget(spin_slider_inline(
-            self.panel_button_font_size_label, self.panel_button_font_size_spin,
-            SpinSlider(self.panel_button_font_size_spin, live=False)))
-        self._aligned_option_rows.append((self.panel_button_font_size_label, self.panel_button_font_size_spin))
-        self.compact_panel_buttons_cb = QCheckBox("Compact buttons")
-        self.compact_panel_buttons_cb.setChecked(self._compact_panel_buttons)
-        self.compact_panel_buttons_cb.setToolTip(
-            "Compact buttons: no padding above or below the text, and narrower buttons that still fit their labels.")
-        self.compact_panel_buttons_cb.toggled.connect(self._on_compact_panel_buttons_changed)
-        panel_general_layout.addWidget(self.compact_panel_buttons_cb)
-
         # "Panel buttons" (was "Panel Button Colors") is one section whose frame holds the
         # tables side by side, each with its own Level 2 title (see
         # _settings_subsection) since together they form one section
@@ -2760,7 +2700,6 @@ class SettingsTabMixin:
         buttons_group = QGroupBox("")
         buttons_group_outer = QVBoxLayout(buttons_group)
         buttons_group_outer.addLayout(self._settings_subsection_flow(
-            self._l2_block("General", panel_general_group, "half"),
             self._l2_block("Select Buttons", select_colors_group, "third"),
             self._l2_block("Clipboard Buttons", clipboard_colors_group, "third"),
             self._l2_block("File Op Buttons", file_op_colors_group, "third"),
@@ -2845,36 +2784,7 @@ class SettingsTabMixin:
         Folders: Y"), and the Title Colors table. All per theme."""
         group = QGroupBox("")
         outer = QVBoxLayout(group)
-        # Defaults: 12 pt titles and overview counts.
-        default_sizes = {"title_font_size_spin": 12, "overview_font_size_spin": 12}
-        # Own two-row grid (not the tab-wide _aligned_option_rows): these
-        # labels are longer than the rest, and line up with each other.
-        sizes_grid = QGridLayout()
-        sizes_grid.setColumnStretch(3, 1)
-        for row_index, (attr, label_attr, text, tip, handler) in enumerate((
-            ("title_font_size_spin", "title_font_size_label", "Title font size:",
-             "Title font size: point size of the \"File List View\" and \"Statistics View\" titles.",
-             self._on_title_font_size_changed),
-            ("overview_font_size_spin", "overview_font_size_label", "Overview count font size:",
-             "Overview count font size: point size of the overview counts above each File List View and in the Statistics View titles.",
-             self._on_overview_font_size_changed),
-        )):
-            label = QLabel(text)
-            spin = SliderSpinBox()
-            spin.setRange(6, 32)
-            spin.setValue(default_sizes[attr])
-            spin.setToolTip(tip)
-            label.setToolTip(tip)
-            spin.valueChanged.connect(handler)
-            setattr(self, attr, spin)
-            setattr(self, label_attr, label)
-            label.setMinimumWidth(label.sizeHint().width())
-            sizes_grid.addWidget(label, row_index, 0, Qt.AlignVCenter)
-            sizes_grid.addWidget(spin, row_index, 1, Qt.AlignVCenter)
-            sizes_grid.addWidget(SpinSlider(spin, live=False), row_index, 2, Qt.AlignVCenter)
-        outer.addLayout(sizes_grid)
-        self._title_font_pt = self.title_font_size_spin.value()
-        self._overview_font_pt = self.overview_font_size_spin.value()
+        # The font sizes moved to GUI Accessibility (2026-12-19).
         # The labels live on the Main tab (rebuilt alone by the mode switch).
         self._wire_to_main_tab(self._apply_title_style)
 

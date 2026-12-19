@@ -70,7 +70,10 @@ class PanelButtonsMixin:
         buttons/drop-downs: normal -- as built, grown or shrunk by what the
         font change does to their text; compact (buttons) -- the text's own
         size plus the bevel border."""
-        app_fm = QFontMetrics(self.font())
+        # The area's buttons were built at the other buttons' size (GUI
+        # Accessibility -> Other buttons), so changes are measured from it.
+        app_fm = QFontMetrics(self._other_button_font())
+        built_compact = self._compact_other_buttons
         fm = QFontMetrics(font)
         dh = fm.height() - app_fm.height()
         compact = self._compact_panel_buttons
@@ -104,7 +107,9 @@ class PanelButtonsMixin:
                     h = fm.height() + 6
                     w = None
                 else:
-                    h = base_h + dh
+                    # Built compact (Other buttons) but shown normal: the
+                    # padding back.
+                    h = base_h + dh + (6 if built_compact and is_button else 0)
                     w = None if base_w is None else (
                         base_w + fm.horizontalAdvance(text) - app_fm.horizontalAdvance(text))
                 widget.setFixedHeight(max(1, h))

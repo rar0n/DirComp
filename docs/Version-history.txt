@@ -107,3 +107,7 @@ Earlier entries have dates only. Dates before 2026-11-07 are approximate
              Duplicate Finder groups (both modes); fixed-size buttons follow.
 2026.12.19.9 Panel buttons font also after a Symmetrical (ish) GUI toggle; Duplicate
              Finder File Filter and Extra copies keep always level.
+2026.12.19.10 Global Settings -> GUI Accessibility: GUI font size (whole app and
+             Settings tab), Level 1/2 title sizes (Level 3 = normal bold), overview,
+             File List View, diff totals and Statistics View font sizes, Panel and
+             Other buttons font size + Compact. Window rebuild with a progress bar.

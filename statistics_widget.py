@@ -2119,7 +2119,11 @@ class TimelineWidget(QWidget):
             if not overlaps:
                 segments.append(hover_segment)
                 hover_segment = None
-        self._draw_readout_segments(painter, readout_rect, self._mirrored, segments)
+        # Mirrored: the order reverses too, so "Bin: ..." stays the
+        # segment nearest the y-axis (at the right edge), then "Chart:
+        # ...", then the hover text, reading leftwards.
+        self._draw_readout_segments(painter, readout_rect, self._mirrored,
+                                    list(reversed(segments)) if self._mirrored else segments)
         if hover_segment is not None:
             # It would have run into the selection readout (see the test
             # above), so it goes on its own line instead, just under the first one and next to the vertical axis

@@ -31,7 +31,7 @@ import os
 
 from PySide6.QtCore import QTimer
 
-from custom_widgets import _bevel_button_stylesheet
+from custom_widgets import _bevel_button_stylesheet, fitting_button_text
 
 
 def _norm(path: str) -> str:
@@ -166,6 +166,62 @@ class HideOpsMixin:
             target.hide_root = _norm(root)
         self._after_hide_change()
 
+    def _pane_has_selection(self, pane) -> bool:
+        tree = getattr(pane, "tree", None)
+        if tree is None:
+            return False
+        try:
+            model = tree.selectionModel()
+            return model is not None and model.hasSelection()
+        except RuntimeError:
+            return False
+
+    def _on_hide_button(self, pane):
+        """The Select group's Hide / Unhide toggle: Hide selected while
+        something is selected in `pane`, else Unhide this pane."""
+        if self._pane_has_selection(pane):
+            self.hide_selected(pane)
+        else:
+            self.unhide_pane(pane)
+
+    def unhide_pane(self, pane):
+        """Unhide: show every item hidden in `pane` again. With Synchronize
+        Views on, the other pane too (as Hide selected hides in both)."""
+        if getattr(self, "active_transfer_progress", None) is not None:
+            return
+        panes = [pane]
+        if self._synchronize_views_enabled() and not self._duplicate_mode_active():
+            panes.append(self.right if pane is self.left else self.left)
+        if not any(self._pane_hiding(p) for p in panes):
+            return
+        # The unhidden items end up selected (Ragnar, 2026-12-19), which
+        # also toggles the button back to "Hide".
+        unhidden = {}
+        for p in panes:
+            unhidden[id(p)] = (p, sorted(self._pane_hidden_paths(p).paths))
+            p.hidden_paths = HiddenPaths()
+            p.hide_root = None
+        self._after_hide_change()
+
+        def select_unhidden():
+            # The relist pumps events while it runs: wait until it is done.
+            if getattr(self, "_update_listings_pending", False) or any(
+                    getattr(p, "_tree_rebuild_pending", False) for p, _paths in unhidden.values()):
+                QTimer.singleShot(20, select_unhidden)
+                return
+            for p, paths in unhidden.values():
+                if p.tree is None or not paths:
+                    continue
+                try:
+                    self._select_paths_in_tree(
+                        p.tree, paths, auto_expand=self._expand_folders_matching_selection_enabled())
+                    self._scroll_tree_to_first_selected(p.tree)
+                    self.update_selection_count(p.tree, p)
+                except RuntimeError:
+                    pass  # from before a UI rebuild
+        # After _after_hide_change's own deferred relist (queued first).
+        QTimer.singleShot(0, select_unhidden)
+
     def unhide_all(self):
         """Unhide both: show every hidden item again, both panes."""
         if getattr(self, "active_transfer_progress", None) is not None:
@@ -252,24 +308,53 @@ class HideOpsMixin:
     # ---------------------------------------------------------- Colors
 
     def _hide_button_colors(self, pane) -> tuple:
-        """(fg, bg) of pane's Hide selected button -- the highlight colors
-        while the pane has hidden items."""
-        key = "hide_unsel_active" if self._pane_hiding(pane) else "hide_unsel"
+        """(fg, bg) of pane's Hide / Unhide button -- the highlight colors
+        while the pane has hidden items; the Unhide pair while nothing is
+        selected in it."""
+        hiding = self._pane_hiding(pane)
+        if self._pane_has_selection(pane):
+            key = "hide_unsel_active" if hiding else "hide_unsel"
+        else:
+            key = "unhide_pane_active" if hiding else "unhide_pane"
         return self._select_colors[key]
+
+    def _update_hide_button(self, pane):
+        """Text, colors and enabled state of `pane`'s Hide / Unhide toggle
+        (Select group): Hide selected while something is selected in the
+        pane, else Unhide (greyed out while nothing is hidden). Also called
+        on every selection change (SelectionMixin.update_selection_count)."""
+        btn = getattr(pane, "hide_unsel_button", None)
+        if btn is None:
+            return
+        try:
+            fg, bg = self._hide_button_colors(pane)
+            selected = self._pane_has_selection(pane)
+            if selected:
+                text = fitting_button_text(btn, btn.width(), "Hide selected", "Hide")
+                tip = ("Hide selected: hide the selected items (and everything inside selected "
+                       "folders) from lists, selections and Sync.")
+            else:
+                text = "Unhide"
+                tip = "Unhide: show every item hidden in this pane again (nothing is selected)."
+            # Only touched when something changed: this runs on every
+            # selection change.
+            state = (text, fg, bg, selected or self._pane_hiding(pane))
+            if getattr(btn, "_hide_state", None) != state:
+                btn._hide_state = state
+                btn.setStyleSheet(_bevel_button_stylesheet(bg, fg))
+                btn.setText(text)
+                btn.setToolTip(tip)
+                btn.setEnabled(state[3])
+        except RuntimeError:
+            pass  # from before a UI rebuild
 
     def _update_hide_controls(self):
         """Colors/enabled state of both Hide selected buttons, Unhide both,
         Show all and the File Filter's Clear (highlighted while a filter is
         active)."""
         for pane in (getattr(self, "left", None), getattr(self, "right", None)):
-            btn = getattr(pane, "hide_unsel_button", None) if pane is not None else None
-            if btn is None:
-                continue
-            try:
-                fg, bg = self._hide_button_colors(pane)
-                btn.setStyleSheet(_bevel_button_stylesheet(bg, fg))
-            except RuntimeError:
-                pass  # from before a UI rebuild
+            if pane is not None:
+                self._update_hide_button(pane)
         unhide = getattr(self, "unhide_all_button", None)
         if unhide is not None:
             try:

@@ -167,6 +167,10 @@ _DEFAULT_SELECT_COLORS = {
     # Filter is ACTIVE": the view is incomplete).
     "hide_unsel": ("black", "#C8C8C8"),
     "hide_unsel_active": ("black", "#E68C14"),
+    # The same button as "Unhide" (nothing selected in its pane, 2026-12-19):
+    # greyed out while nothing is hidden, highlighted while something is.
+    "unhide_pane": ("black", "#C8C8C8"),
+    "unhide_pane_active": ("black", "#E68C14"),
 }
 
 # Clipboard/File Op buttons' original hardcoded (bg, fg) colors -- fixed

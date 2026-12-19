@@ -99,3 +99,5 @@ Earlier entries have dates only. Dates before 2026-11-07 are approximate
              bottom margin as the side groups; File Filter checkbox texts clip
              instead of pushing Apply past the group edge.
 2026.12.19.5 Minimum window width 850 px (was 800).
+2026.12.19.6 Hide button toggles to "Unhide" (this pane) while nothing is selected;
+             unhidden items get selected; Unhide color rows in Select Buttons.

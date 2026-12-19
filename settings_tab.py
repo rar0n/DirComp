@@ -2663,6 +2663,7 @@ class SettingsTabMixin:
             "file_parent": "Item Parent", "all_parents": "All Parents",
             "item_childs": "Item Childs", "all_childs": "All Childs",
             "hide_unsel": "Hide selected", "hide_unsel_active": "Hide selected (items hidden)",
+            "unhide_pane": "Unhide (nothing hidden)", "unhide_pane_active": "Unhide (items hidden)",
         }
         select_colors_table = QTableWidget(len(_DEFAULT_SELECT_COLORS) + 1, 3)
         self._style_table_widget(select_colors_table, ["Button", "Fg", "Bg"])

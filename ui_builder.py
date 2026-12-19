@@ -36,7 +36,7 @@ from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QColor, QFont, QPalette, QFontMetrics
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QLabel, QLineEdit, QPushButton, QCheckBox,
-    QComboBox, QGroupBox, QSplitter, QFileDialog, QProgressBar, QSpinBox, QTabWidget, QButtonGroup, QSizePolicy,
+    QComboBox, QGroupBox, QStyle, QSplitter, QFileDialog, QProgressBar, QSpinBox, QTabWidget, QButtonGroup, QSizePolicy,
     QBoxLayout,
     QApplication,
 )
@@ -903,7 +903,11 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         group = QGroupBox("Both Panes")
         grid = QGridLayout(group)
         margins = grid.contentsMargins()
-        grid.setContentsMargins(_CLUSTER_GROUP_PAD, margins.top(), _CLUSTER_GROUP_PAD, margins.bottom())
+        # Top/bottom as in the side clusters' groups (their layouts get 9 px
+        # from the style, this grid got 11), so Cancel sits as close to the
+        # lower edge as their last buttons do (2026-12-19).
+        grid.setContentsMargins(_CLUSTER_GROUP_PAD, min(margins.top(), 9), _CLUSTER_GROUP_PAD,
+                                min(margins.bottom(), 9))
         group.setAlignment(Qt.AlignHCenter)
 
         self.swap_pane_button = QPushButton("Swap")
@@ -1997,6 +2001,14 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         invert_apply_row.addWidget(self.ignore_case_filter_cb)
         invert_apply_row.addStretch(1)
         invert_apply_row.addWidget(self.apply_filter_button)
+        # In a narrow window the two checkboxes' texts are clipped (never
+        # their boxes) instead of pushing Apply past the group's right edge.
+        indicator = self.style().pixelMetric(QStyle.PM_IndicatorWidth) + 4
+        for cb in (self.invert_filter_cb, self.ignore_case_filter_cb):
+            cb.setMinimumWidth(indicator)
+            cb.setSizePolicy(QSizePolicy.Preferred, cb.sizePolicy().verticalPolicy())
+        if not self.invert_filter_cb.toolTip():
+            self.invert_filter_cb.setToolTip("Invert: show only the names that do not match the filter.")
         grid.addLayout(invert_apply_row, 1, 1)
 
         self._sync_global_filter_enabled()

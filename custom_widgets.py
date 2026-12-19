@@ -31,7 +31,7 @@ from PySide6.QtWidgets import (
     QAbstractSpinBox, QApplication, QAbstractItemView, QComboBox, QPushButton, QScrollBar, QStyle, QProxyStyle,
     QStyledItemDelegate, QStyleOptionViewItem, QStyleOptionSlider, QStylePainter, QToolTip, QWidget,
     QDoubleSpinBox, QHBoxLayout, QLabel, QLayout, QSizePolicy, QSlider, QSpinBox, QToolButton, QVBoxLayout,
-    QWidgetItem, QProgressBar,
+    QWidgetItem, QProgressBar, QGroupBox, QStyleOptionGroupBox,
 )
 
 import os
@@ -3270,6 +3270,18 @@ class CenterSplitLayout(QLayout):
         item = self._bottoms.get(side)
         return None if item is None or item.isEmpty() else item
 
+    @staticmethod
+    def _frame_top(item) -> int:
+        """How far below its top a group box's frame line is drawn (0 for
+        anything else)."""
+        widget = item.widget() if item is not None else None
+        if not isinstance(widget, QGroupBox):
+            return 0
+        opt = QStyleOptionGroupBox()
+        widget.initStyleOption(opt)
+        return max(0, widget.style().subControlRect(
+            QStyle.CC_GroupBox, opt, QStyle.SC_GroupBoxFrame, widget).y())
+
     def _bottom_height(self, size_of) -> int:
         return max((size_of(item).height() for item in self._bottoms.values() if not item.isEmpty()),
                    default=0)
@@ -3330,7 +3342,10 @@ class CenterSplitLayout(QLayout):
         left_end = center_x - self._bottom_gap
         right_start = center_x + center_w + self._bottom_gap
         center_bottom = area.y() + min(area.height(), center.sizeHint().height())
-        below = self._bottom("left") is not None and center_bottom + self._gap <= bottom_y
+        # Measured to the bottom cell's frame line, not its top (a titled
+        # group's frame starts half a title lower).
+        below = (self._bottom("left") is not None
+                 and center_bottom + self._gap <= bottom_y + self._frame_top(self._bottom("left")))
         self.bottoms_meet = below and self._bottom("right") is not None
         self.right_cell_extended = below and self.meet_right_cell and self._bottom("right") is None
         if self.bottoms_meet:

@@ -95,3 +95,6 @@ Earlier entries have dates only. Dates before 2026-11-07 are approximate
              middle below Both Panes once it ends above them.
 2026.12.19.3 Duplicate Finder mode too: Global File Filter and Extra copies keep
              meet below Both Panes in a narrow window.
+2026.12.19.4 Bottom groups meet sooner (measured to their frame line); Both Panes
+             bottom margin as the side groups; File Filter checkbox texts clip
+             instead of pushing Apply past the group edge.

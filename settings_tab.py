@@ -34,7 +34,7 @@ from custom_widgets import (
     _SCROLLBAR_STYLE, FlowLayout,
     _SELECT_KEY_TO_TAG_COLOR_KEYS, _bevel_button_stylesheet, _press_blend,
     SliderDoubleSpinBox, SliderSpinBox, SpinSlider,
-    spin_slider_inline, set_wheel_needs_focus,
+    spin_slider_inline, set_wheel_needs_focus, set_tooltips_enabled,
 )
 from statistics_widget import DEFAULT_BIN_COUNT, DEFAULT_LABEL_FONT_PT, TICK_LABEL_ANGLE_DEG
 from theme_ops import _THEMES
@@ -597,6 +597,14 @@ class SettingsTabMixin:
         )
         self.compact_settings_layout_cb.toggled.connect(self._on_compact_settings_layout_toggled)
         global_grid.addWidget(self.compact_settings_layout_cb, 2, 4)
+
+        # Row 4, column 4: "Tooltips" -- show tooltips anywhere in the app.
+        self.tooltips_cb = QCheckBox("Tooltips")
+        self.tooltips_cb.setChecked(self._tooltips_enabled)
+        self.tooltips_cb.setToolTip("Show tooltips like this one when hovering buttons and options.")
+        self.tooltips_cb.toggled.connect(self._on_tooltips_toggled)
+        global_grid.addWidget(self.tooltips_cb, 4, 4)
+        set_tooltips_enabled(self._tooltips_enabled)
 
         # Row 7: File List View folder-open history -- how many entries
         # each pane's entry combo box keeps (see panes.DirectoryPane.
@@ -3882,6 +3890,10 @@ class SettingsTabMixin:
         self._subdivide_log_grid = bool(checked)
         for pane in (self.left, self.right):
             pane.timeline.set_subdivide_log_grid(checked)
+
+    def _on_tooltips_toggled(self, checked):
+        self._tooltips_enabled = bool(checked)
+        set_tooltips_enabled(checked)
 
     def _on_mirror_statistics_buttons_changed(self, checked):
         self._mirror_statistics_buttons = bool(checked)

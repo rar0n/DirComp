@@ -321,6 +321,9 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             # DirDropTreeWidget._internal_drop_plan): off = items dropped
             # on the file lists are ignored.
             self._pane_dnd = False
+            # Settings tab -> Global Options -> "Tooltips" (see
+            # custom_widgets.set_tooltips_enabled).
+            self._tooltips_enabled = True
             # Settings tab -> Sync Settings (see FolderSyncMixin._sync_mismatch).
             self._sync_warn_enabled = True
             self._sync_warn_percent = 50

@@ -1791,6 +1791,10 @@ class _WrappedToolTipFilter(QObject):
     def eventFilter(self, obj, event):
         if event.type() != QEvent.ToolTip or not isinstance(obj, QWidget):
             return False
+        if not _tooltips_enabled:
+            # Settings > Global Options > "Tooltips" off: none anywhere.
+            QToolTip.hideText()
+            return True
         text = obj.toolTip()
         duration = obj.toolTipDuration()
         rect = QRect()
@@ -1810,6 +1814,16 @@ class _WrappedToolTipFilter(QObject):
 
 
 _tooltip_filter = None
+_tooltips_enabled = True
+
+
+def set_tooltips_enabled(enabled: bool):
+    """Settings > Global Options > "Tooltips": off hides every tooltip in
+    the app (see _WrappedToolTipFilter)."""
+    global _tooltips_enabled
+    _tooltips_enabled = bool(enabled)
+    if not _tooltips_enabled:
+        QToolTip.hideText()
 
 
 class _SpinBoxWheelGuard(QObject):

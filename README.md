@@ -13,19 +13,19 @@ I take no responsibility if you delete any files or folders you didn't want to, 
 Back up your files! (And also your folders!)
 
 
-### Compare Folders (Gloaming Grey theme)
+### Compare Folders (My Dark based colorful theme)
 
-<img width="1647" height="1218" alt="image" src="https://github.com/user-attachments/assets/61464b27-2119-41be-a870-82b56b625dff" />
+<img width="1780" height="1218" alt="image" src="https://github.com/user-attachments/assets/b692a096-993c-4fcf-baab-362282eff868" />
 
 
-### Duplicate Finder (My Dark based colorful theme)
+### Duplicate Finder  (Gloaming Grey theme)
 
-<img width="1647" height="1218" alt="image" src="https://github.com/user-attachments/assets/1d67ba82-be83-4420-8fbc-dd03b3df3878" />
+<img width="1780" height="1218" alt="image" src="https://github.com/user-attachments/assets/d51c6e78-8152-420f-9354-290c0036c7df" />
 
 
 ### Settings (Light theme)
 
-<img width="1647" height="1218" alt="image" src="https://github.com/user-attachments/assets/70ba3178-faa3-4bff-84e9-a41ebd309d85" />
+<img width="1780" height="1218" alt="image" src="https://github.com/user-attachments/assets/50d46182-87dd-4085-8763-e252d24ec131" />
 
 
 
@@ -94,14 +94,35 @@ Back up your files! (And also your folders!)
 - Manual Snapshop of folders (see what was there, can also be used for comparisons, selections)
 
 ### Nice-to-have
+- Lots of customization
+  - GUI accessibility
+    - Font size and GUI element (buttons etc) sizes mostly
+  - Colors. Lots of colors!
+- Link folders to sync (opening one in a pane loads the other in the other pane)
+- Multiple ways to select and filter for what you want
+  - The usual Shift / Ctrl + mouse click / drag in the treeview (File List View)
+  - Statistics View range selections
+    - Horizontal and vertical range possible
+    - Selection rectangle
+    - Clicking outside a selection deselects all for that type of items (Which is, files OR folders)
+      - Switch view to the other type to (de-)select those, or just click "Clear" in the Select button group
+  - Select button groups with different selection criteria, some based on comparison with the other side (pane)
+    - Missing, Matching, Older, Newer, Larger, Smaller compared to matching items on the other side
+    - Select parent folder from selected items (one step or all steps)
+    - Select child items from a parent folder, one level down or all levels
+    - Hide selected items (Button toggles to Unhide (all hidden) when nothing is selected)
+    - Invert ofc
+    - Diff items (basically matching folders with differences in them)
 - Save selected items as a plain text list
-- Custom colors saved per-theme
 - Sticky scroll (VSCode like but for folders)
   - Pin outermost or innermost folders, up to a portion of the treeview / FLV
 - Indentation lines
   - Optional indentation line breaks for collapsed folders or sticky scroll pinned folders
+  - Color gradients for deeper levels.
 - Dynamically re-organized Settings tab groups
-  - Should work on a pretty small-ish screen on say 1366x768 ish (Well.. kinda)
+  - (Better GUI utilization with different GUI sizes)
+  - Should work on a pretty small-ish screen on say 1366x768 (if you also set a small font, compact buttons and resize window)
+  - Might also be a bit confusing finding the relevant setting
 
 ### Road map / planned wish list / Maybe
 
@@ -322,7 +343,8 @@ Each pane (left and right) shows files or folders in 2 different views
      - Item Child - Select a folders content, but only one level down
      - Hide selected - hides the selected items (a selected folder is hidden with everything inside it)
        - Similar to File Filter, it hides items from the File List View (the top Treeview) in the pane.
-       - It's a separate hide mechanic, cleared with the "Unhide both" (or "Show all") button in the "Both Panes" group.
+       - It's a separate hide mechanic, cleared when nothing is selected and the button toggles to "Unhide".
+         - Alternatively pressing "Show all" button in the "Both Panes" group.
        - This can be used to refine a file / folder set you want to work on or exclude (In case you don't want to sync certain folders for example)
 
 

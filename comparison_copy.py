@@ -433,9 +433,11 @@ class ComparisonCopyMixin:
     def _fill_quick_options(self):
         """Duplicate Finder mode's Quick Options: one column -- Recursive
         Folder Selections, its two dependents indented below it (Expand To
-        Selection, and a copy of Scan expanded folders), Synchronize Views,
-        Symmetrical GUI, Nice bins with its Bin count spin box, Binary
-        sizes, and Pane drag'n'drop at the bottom."""
+        Selection, and a copy of Scan expanded folders), Synchronize Views
+        and Binary sizes. Nice bins / Bin count, Pane drag'n'drop and
+        Symmetrical GUI were dropped here (2026-12-19) so the group is as
+        short as the Comparison Options excerpt beside it; they stay in the
+        Settings tab."""
         outer = getattr(self, "_quick_options_outer", None)
         if outer is None:
             return
@@ -448,32 +450,22 @@ class ComparisonCopyMixin:
             layout.addStretch(1)
             return layout
 
+        group = self.global_options_group
+        # A little tighter than the style's default, so its five lines fit
+        # the excerpt's height in its widest (4-row) arrangement and don't
+        # make the block taller.
+        outer.setSpacing(4)
+        # Still the real, live setting (the Settings tab's copy is linked to
+        # it), just not shown here.
+        self.symmetrical_buttons_cb.setParent(group)
+        self.symmetrical_buttons_cb.hide()
         scan_copy = self._mirror_checkbox(self.scan_expanded_cb)
         outer.addWidget(self.recursive_folder_contents_cb)
         outer.addLayout(indented(self.expand_matching_cb))
         outer.addLayout(indented(scan_copy))
-        outer.addWidget(self.symmetrical_buttons_cb)
-        sync_copy = self._mirror_checkbox(self.synchronize_views_cb)
-
-        # The Statistics View "Nice bins / Bin count" copy, folded into
-        # this narrow column (no slider here: the spin box is enough).
-        nice_cb, label, spin = self._nice_bins_copy_widgets()
-        label.deleteLater()  # the spin box stands without its "Bin count:" title here
-        # Synchronize Views above Symmetrical GUI; then Nice bins with its
-        # Bin count spin box behind it, and Binary sizes below.
-        outer.insertWidget(outer.indexOf(self.symmetrical_buttons_cb), sync_copy)
-        nice_row = QHBoxLayout()
-        nice_row.setContentsMargins(0, 0, 0, 0)
-        nice_row.addWidget(nice_cb, 0, Qt.AlignVCenter)
-        nice_row.addWidget(spin, 0, Qt.AlignVCenter)
-        nice_row.addStretch(1)
-        outer.addLayout(nice_row)
+        outer.addWidget(self._mirror_checkbox(self.synchronize_views_cb))
         outer.addWidget(self._mirror_checkbox(self.use_binary_sizes_cb, "Binary sizes"))
-
         outer.addStretch(1)
-        # Bottom row: Pane drag'n'drop (a copy of the Settings tab's).
-        # Refresh moved to the Both Panes group (2026-12-19).
-        outer.addWidget(self._mirror_checkbox(self.pane_dnd_cb, "Pane drag'n'drop"))
 
     # ------------------------------------------- Nice bins / Bin count copy
 
@@ -543,10 +535,10 @@ class ComparisonCopyMixin:
     def _fill_comparison_copy_holder(self):
         """Fills the Duplicate Finder mode block at the lower right of the
         Main tab (see UiBuilderMixin._build_cluster_row): the Comparison
-        Options copy at its left and at its right end Quick Options, both as
-        tall as the block (so both start level with the button groups on the
-        left, and Refresh ends up in the lower right corner, just above the
-        progress bar). Both are left/right-anchored
+        Options copy with Quick Options at its right, both as tall as each
+        other (starting level with the button groups on the left), and
+        under both the "Extra copies keep" group, across the whole block.
+        Both are left/right-anchored
         whatever Symmetrical GUI says. Needs the Settings tab to exist, so it
         runs after both tabs are built."""
         holder = getattr(self, "_cmp_copy_holder", None)
@@ -554,9 +546,9 @@ class ComparisonCopyMixin:
             return
         self._fill_quick_options()
         layout = holder.layout()
-        # Stretch 1: takes all the width left of Quick Options. The column is
-        # the excerpt above and, at the bottom (level with the Global File
-        # Filter), the "Extra copies keep" group.
+        # The column is the excerpt with Quick Options at its right above
+        # and, at the bottom (level with the Global File Filter), the
+        # "Extra copies keep" group, reaching to the right edge.
         column = QWidget()
         column_layout = QVBoxLayout(column)
         column_layout.setContentsMargins(0, 0, 0, 0)
@@ -572,11 +564,15 @@ class ComparisonCopyMixin:
         self._cmp_copy_spacer = QSpacerItem(0, 0, QSizePolicy.Preferred, QSizePolicy.Minimum)
         upper.addSpacerItem(self._cmp_copy_spacer)
         upper.addWidget(self._build_comparison_options_copy(), 1)
+        # Quick Options at the right end of the upper row, as tall as the
+        # excerpt (2026-12-19; it used to span the whole block, which kept
+        # "Extra copies keep" short of the right edge).
+        upper.addSpacing(layout.spacing() if layout.spacing() >= 0 else _PANE_GAP)
+        upper.addWidget(self.global_options_group)
         self._cmp_copy_upper = upper
         column_layout.addLayout(upper, 1)
         column_layout.addWidget(self._build_extra_copies_keep_group())
         layout.addWidget(column, 1)
-        layout.addWidget(self.global_options_group)
         # Re-measure whenever the left Clipboard group or this block moves
         # or resizes (window resize, the button groups re-arranging).
         self._cmp_copy_filter = _GeometryWatcher(self._schedule_cmp_copy_offset, holder)
@@ -646,7 +642,8 @@ class ComparisonCopyMixin:
             # is widened (CenterSplitLayout.extend_right) -- not any more
             # since that group got its Cancel row (2026-12-18).
             extra = row_layout.extra_width() if row_layout is not None and row_layout.extend_right else 0
-            column_w = holder.width() - self.global_options_group.width() - holder.layout().spacing()
+            spacing = holder.layout().spacing()
+            column_w = holder.width() - self.global_options_group.width() - (spacing if spacing >= 0 else _PANE_GAP)
             needs = self._excerpt_need_widths()
             # The densest-needed arrangement that fits right of the Both
             # Panes group (the narrowest one if none does).

@@ -308,14 +308,15 @@ class HideOpsMixin:
     # ---------------------------------------------------------- Colors
 
     def _hide_button_colors(self, pane) -> tuple:
-        """(fg, bg) of pane's Hide / Unhide button: "Hide selected" while
-        something is selected in the pane; otherwise the Unhide pair,
-        highlighted while the pane has hidden items."""
+        """(fg, bg) of pane's Hide / Unhide button: while something is
+        selected in the pane, "Hide selected" (highlighted while the pane
+        has hidden items); otherwise "Unhide (items hidden)", or greyed out
+        in the "Hide selected" colors while nothing is hidden."""
         hiding = self._pane_hiding(pane)
         if self._pane_has_selection(pane):
-            key = "hide_unsel"  # the highlight is the Unhide state's
+            key = "hide_unsel_active" if hiding else "hide_unsel"
         else:
-            key = "unhide_pane_active" if hiding else "unhide_pane"
+            key = "unhide_pane_active" if hiding else "hide_unsel"  # greyed out then
         return self._select_colors[key]
 
     def _update_hide_button(self, pane):

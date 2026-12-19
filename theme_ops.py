@@ -1811,6 +1811,8 @@ class ThemeOpsMixin:
         self._load_color_set_into_live(new_set)
         self._apply_theme_palette(self._theme)
         widget_values = new_set.get("widgets") or self._widget_defaults
+        # GUI Accessibility sizes the defaults file lacks: the built-in ones.
+        widget_values = {**self._gui_access_defaults(), **widget_values}
         # Only rebuild the whole window if the custom GUI/default-button
         # colors actually changed (same cases settings_ops.
         # _apply_raw_settings_state rebuilds for, and for the same
@@ -1826,6 +1828,9 @@ class ThemeOpsMixin:
         # setters, after any rebuild so they're the live ones, and
         # before the bulk refresh so it sees what their handlers set.
         if needs_rebuild:
+            # The default GUI Accessibility sizes go in before the rebuild,
+            # which is then built with them (one rebuild, not two).
+            self._preload_gui_access(widget_values)
             self._rebuild_ui()
             self._apply_theme_widget_values(widget_values)
         else:

@@ -192,6 +192,18 @@ class PanelButtonsMixin:
                 grid.setHorizontalSpacing(spacing)
                 grid.setVerticalSpacing(spacing)
         self._apply_area_group_fonts(font)
+        # Compact buttons: the groups' bottom margin down to their side
+        # one (3 px) -- the top keeps its room for the title (2026-12-19).
+        for group in self._panel_groups() + self._panel_area_groups():
+            layout = group.layout()
+            if layout is None:
+                continue
+            if not hasattr(group, "_base_bottom_margin"):
+                group._base_bottom_margin = layout.contentsMargins().bottom()
+            m = layout.contentsMargins()
+            bottom = min(3, group._base_bottom_margin) if self._compact_panel_buttons else group._base_bottom_margin
+            if m.bottom() != bottom:
+                layout.setContentsMargins(m.left(), m.top(), m.right(), bottom)
         for btn in uniform + own_width:
             btn.setFont(font)
             if btn.property("compact") != compact:

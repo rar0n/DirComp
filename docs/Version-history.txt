@@ -114,3 +114,5 @@ Earlier entries have dates only. Dates before 2026-11-07 are approximate
 2026.12.19.11 Compact panel buttons: no gap between buttons. Settings tab: Global
              Settings blocks fill open areas again (13 blocks were past the
              re-order limit); stray "0%" box at the page's top-left removed.
+2026.12.19.12 Compact panel buttons: the panel area groups' bottom margin 3 px.
+             Reload Defaults after a GUI Accessibility change rebuilds once.

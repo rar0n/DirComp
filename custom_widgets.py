@@ -3175,7 +3175,9 @@ class CenterSplitLayout(QLayout):
     item, so the center item (Both
     Panes) can reach down beside them; the side cell above shrinks by the
     bottom row's height plus the gap. Both bottom cells get the taller
-    one's height, so their frames line up."""
+    one's height, so their frames line up. Once the center item ends above
+    them (the side clusters grew taller in a narrow window), the two bottom
+    cells reach in under it and meet in the middle instead."""
 
     def __init__(self, parent=None, spacing: int = 6, bottom_gap: int = 0):
         super().__init__(parent)
@@ -3312,14 +3314,25 @@ class CenterSplitLayout(QLayout):
         bottom_h = self._bottom_height(lambda item: item.sizeHint())
         bottom_y = area.y() + area.height() - bottom_h
         left_h = right_h = area.height()
+        # Both bottom cells, and the center item ends at least a gap above
+        # them (a narrow window, where the side clusters grow taller): they
+        # reach in under it and meet in the middle, a gap apart (2026-12-19).
+        left_end = center_x - self._bottom_gap
+        right_start = center_x + center_w + self._bottom_gap
+        center_bottom = area.y() + min(area.height(), center.sizeHint().height())
+        if (self._bottom("left") is not None and self._bottom("right") is not None
+                and center_bottom + self._gap <= bottom_y):
+            middle = center_x + center_w // 2
+            left_end = middle - self._gap // 2
+            right_start = left_end + self._gap
+        self.bottoms_meet = left_end != center_x - self._bottom_gap
         if self._bottom("left") is not None:
             left_h = max(0, area.height() - bottom_h - self._gap)
-            self._bottom("left").setGeometry(
-                QRect(area.x(), bottom_y, center_x - self._bottom_gap - area.x(), bottom_h))
+            self._bottom("left").setGeometry(QRect(area.x(), bottom_y, left_end - area.x(), bottom_h))
         if self._bottom("right") is not None:
             right_h = max(0, area.height() - bottom_h - self._gap)
-            bx = center_x + center_w + self._bottom_gap
-            self._bottom("right").setGeometry(QRect(bx, bottom_y, area.x() + area.width() - bx, bottom_h))
+            self._bottom("right").setGeometry(
+                QRect(right_start, bottom_y, area.x() + area.width() - right_start, bottom_h))
         left.setGeometry(QRect(area.x(), area.y(), side + extra_l, left_h))
         center.setGeometry(QRect(center_x, area.y(), center_w, min(area.height(), center.sizeHint().height())))
         right.setGeometry(QRect(right_x - extra_r, area.y(), side + extra_r, right_h))

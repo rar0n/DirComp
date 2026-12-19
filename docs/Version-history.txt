@@ -91,3 +91,5 @@ Earlier entries have dates only. Dates before 2026-11-07 are approximate
              Swap); opening a linked folder opens its partner in the other pane;
              link symbol + "Linked folder or snapshot" color in the history
              drop-downs; Linked folders table in Settings -> Options.
+2026.12.19.2 Narrow window: Global File Filter and Quick Options meet in the
+             middle below Both Panes once it ends above them.

@@ -975,12 +975,29 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         update_listings()/_recount_all_panes() can pump enough events to
         actually repaint the freshly built tab 0 on screen, so doing it
         after would show that flash of the Main tab before flipping back
-        to whichever tab was really active."""
-        state = self._capture_ui_state()
-        current_tab = self.tabs.currentIndex() if getattr(self, "tabs", None) else 0
-        self._build_ui()
-        self.tabs.setCurrentIndex(current_tab)
-        self._restore_ui_state(state)
+        to whichever tab was really active.
+
+        Not re-entrant: _restore_ui_state's recount pumps events, so a
+        second quick toggle could start another rebuild in the middle of
+        this one and delete the widgets (e.g. the progress bar) it is
+        still using. Such a request is held and run once this rebuild
+        is done -- the setting itself already changed, so that rebuild
+        picks up its latest value (2026-12-19)."""
+        if getattr(self, "_rebuild_running", False):
+            self._rebuild_pending = True
+            return
+        self._rebuild_running = True
+        try:
+            state = self._capture_ui_state()
+            current_tab = self.tabs.currentIndex() if getattr(self, "tabs", None) else 0
+            self._build_ui()
+            self.tabs.setCurrentIndex(current_tab)
+            self._restore_ui_state(state)
+        finally:
+            self._rebuild_running = False
+        if getattr(self, "_rebuild_pending", False):
+            self._rebuild_pending = False
+            QTimer.singleShot(0, self._rebuild_ui)
 
     def _capture_ui_state(self) -> dict:
         return {

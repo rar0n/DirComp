@@ -47,88 +47,21 @@ Back up your files! (And also your folders!)
   - Filesize
   - Filename filter (filename extensions etc.)
 
-
-### Details
-
-- Two main modes (central buttons at the top of Main tab)
-  - **Compare folders** side-by-side
-    - Optionally manually synchronize their contents (1-way, 2-way, filtered only)
-    - More file explorer-like cut,copy, pasts, optional drag'n'drop
-    - Also my other copy / paste variant keeping the selected items locations relative to their root path
-      - Good for copying folder structure (with or without contents).
-  - **Duplicate finder**
-    - Re-uses right-side pane to display duplicate files that are in the left pane
-    - **Two view modes**
-      - **In folders** Show all duplicate files with their parent folders (Tree view)
-      - **In file sets** Each item in the list represents a set of duplicate files in the left pane, with a count (Flat list)
-    - Selecting duplicates on the right pane also selects all duplicates in the left pane
-      - Possible to select all duplicates, or all duplicates minus one copy
-        - Which copy you keep can be filtered for, similar to **Global File Filter**
-          - File size (Largest / Smallest)
-          - Date (Newest / Oldest)
-          - File filter (editable)
-- **Filtering**
-  - Decides what shows in the top treeview (FLV - File List View)
-    - Both Panes button **Show all** clears all filters (including hidden, see below)
-  - **Global File Filter**
-    - Filename / extension (editable)
-  - **Hide selections** (Hide selected items, work on the rest, repeat as needed)
-    - Both Panes button **Unhide both** clears any hidden items from both views
-  - **Recursive Folder Selections** - Whether or not to include non-expanded folders
-- Comparing files based on
-  - Filename, size and / or date (File extension(s) optional)
-  - Hash value
-  - Fingerprint (quick hash beginning / end of file + filesize)
-- Two views pr pane (left / right)
-  - Tree view of files and folders (File List View)
-    - Color coded for at-a-glance for which items are missing from either side
-    - Synchronize Views (Same selection in both panes, if the corresponding item (file or folder) exists in the other pane)
-    - Copy items from one pane and pasting it automatically re-create their folder structure up to the pane's root (recreating relative path)
-  - Statistics view (bar charts)
-    - Bar chart overview of files or folders
-      - Timeline (from oldest to newest item)
-      - File sizes
-      - File Filter entries (E.G. file extension statistics counts)
-    - Two modes in Statistics View
-      - Files
-      - Folders
-    - Select files or folders via (multi) selecting bars or a range of bars
-    - Unselect all files or folders by clicking in an empty area inside Statistics View
-- Symmetrical (ish) GUI, or not, depending on settings.
-- Color customization (theme colors, custom colors for most buttons etc.)
-- Cached folders
-- Manual Snapshop of folders (see what was there, can also be used for comparisons, selections)
-
 ### Nice-to-have
 - Lots of customization
   - GUI accessibility
     - Font size and GUI element (buttons etc) sizes mostly
   - Colors. Lots of colors!
 - Link folders to sync (opening one in a pane loads the other in the other pane)
-- Multiple ways to select and filter for what you want
-  - The usual Shift / Ctrl + mouse click / drag in the treeview (File List View)
-  - Statistics View range selections
-    - Horizontal and / or vertical range
-    - Selection rectangle (basically same as above)
-    - Clicking outside a selection deselects all for that type of items (Which is, files OR folders)
-      - Switch view to the other type to (de-)select those, or just click "Clear" in the Select button group
-  - Select button groups with different selection criteria, some based on comparison with the other side (pane)
-    - Missing, Matching, Older, Newer, Larger, Smaller compared to matching items on the other side
-    - Select parent folder from selected items (one step or all steps)
-    - Select child items from a parent folder, one level down or all levels
-    - Hide selected items (Button toggles to Unhide (all hidden) when nothing is selected)
-    - Invert ofc
-    - Diff items (basically matching folders with differences in them)
 - Save selected items as a plain text list
 - Sticky scroll (VSCode like but for folders)
   - Pin outermost or innermost folders, up to a portion of the treeview / FLV
-- Indentation lines
+- Indentation lines in different styles
   - Optional indentation line breaks for collapsed folders or sticky scroll pinned folders
   - Color gradients for deeper levels.
 - Dynamically re-organized Settings tab groups
   - (Better GUI utilization with different GUI sizes)
   - Should work on a pretty small-ish screen on say 1366x768 (if you also set a small font, compact buttons and resize window)
-  - Might also be a bit confusing finding the relevant setting
 
 ### Road map / planned wish list / Maybe
 
@@ -249,12 +182,12 @@ Back up your files!
 
 ### NOTE!
 File listings depend on:
-- **Hidden items** made from selections (using the "Select" buttons group - **Hide**)
-- **Global File Filter** filtering (any selections are OR-ed, optionally everything inverted)
-- **Recursive Folder Selections** setting (whether or not to scan inside non-expanded folders in the upper view)
+- **Hidden items** made from selections (using the "Select" group **Hide** button)
+- **Global File Filter** (lower left) Aany selections are OR-ed, optionally everything inverted
+- **Recursive Folder Selections** (lower right or settings tab) Whether or not to scan inside non-expanded folders in the upper tree view
 
 **These can all be reset by the central "Show all" button in "Both Panes" button group**
-- The "Unhide both" button only shows items hidden via either pane's "Hide" button
+- The Hide button toggles to **Unhide** when nothing is selected and something is hidden (also its color change regardless - depending on settings)
 
 
 ## Main modes
@@ -269,7 +202,10 @@ File listings depend on:
 
 - ### Duplicate Finder
 
-  The other main mode. The right side pane is re-used, listing duplicates found in the left pane's folder..
+  The right-side pane is re-used, listing duplicates found in the left pane's folder in the treeview / File List View.
+  2 modes:
+  - In folders - Shows the parent folders of any duplicate files)
+  - In file sets - Shows just the file listed pr. duplicate set.
 
   In this mode, the right pane's button groups is swapped for most of the **Comparison Options** settings.
 
@@ -284,33 +220,6 @@ Each pane (left and right) shows files or folders in 2 different views
   - 2 modes: Files or Folders
   - A bar chart with some different types of statistics (date timeline, file sizes, File Filter matches)
 
-- ### Tree view / File List View (FLV)
-  #### Buttons above
-  - Up - Go up one folder
-  - Select Directory - just opens a folder (directory) as the pane's root folder. (Simples to just drag'n'drop a folder into a view)
-  - "Save Snapshot" - Just saves a json with file metadata. Can load into a view for comparing with old content.
-  - Refresh - Reloads and re-builds the file list with whatever Comparison Type is set (so a hash will re-hash everything - slow!)
-  - Hash New - Hashes files that are currently not hashed (if some are hashed earlier, it will skip these - unless the cache is clesred)
-
-  #### Buttons below FLV
-  - "+" - Expands all folders
-  - "-" - Contracts all folders
-  - Clear view - removes the root folder, clears the view.
-
-- ### Statistics View (SV)
-  #### Buttons above
-  - Files / Folders - Selects statistics type
-  - Zoom to - Zooms to a ranged selection
-  - Reset view - resets view to show all entries
-  
-  #### Buttons below SV
-  - Log height - Logarithmic count (Y axis)
-  - Auto range - Automatic Y axis range
-  - Set range - Click to manually auto range
-  - Plus / Minus - Zoom in / out
-  - Metric - Type of statistics
-  - Log size - Logarithmic X axis (for size only).
-
 
 - ### Button panels
   The buttons at the bottom part is divided into a few groups
@@ -323,17 +232,14 @@ Each pane (left and right) shows files or folders in 2 different views
  - #### Select buttons
     **Note** It is implied that the files are compared to the same relative locations on the other pane / folder
  
-   Most are **additive**, each select button adds to the current selection.
+   Most select buttons are **additive**, each select button adds to the current selection.
+   - Sometimes a button might not toggle back it's inset look.
    If you want to select from a "blank slate" (nothing selected at first), then press Clear (in this group) first!
    This group differs slightly in the two main modes:
 
    ##### Compare Folders mode
-    - Missing (Select files that exist here but are missing on the other pane)
-    - Matching (Selelct files that exists in both panes)
-    - Newer (Files exist in both panes but this pane's is newer)
-    - Older (As above but this is older)
-    - Smaller (Files exists in both panes but this has a smaller filesize)
-    - Larger (As above except this side has the larger filesize)
+   - Missing, Matching, Newer, Older, Larger, Smaller
+     - Buttons to select files in the current pane that matches the comparison with corresponding files in the other pane.
 
    ##### Duplicate Finder mode
     - Duplicates (Select all files in all duplicate file sets (A duplicate file set is just a collection of files that are identical to each other)
@@ -358,10 +264,10 @@ Each pane (left and right) shows files or folders in 2 different views
     There's the basic cut/copy/paste, with some additional variant or some of them.
     - **Relative Paste** Pastes items in the same relative folder location (recreates folder structure above)
     - **Paste Folders** Pastes only the folders, no files (Recreating folder structure down)
-    - **Copy flat** Disregards folder structure althogether (naming conflicts may occur)
+    - **Copy flat** Disregards folder structure altogether (naming conflicts may occur, resolved by sequental nr)
     Other buttons:
-    - Move--> - Simply moves the selection to the other pane
-    - Copy--> - As above but copies it
+    - Move--> - Simply moves the selection to the other pane (Relative move - recreates path)
+    - Copy--> - As above but copies it (Relative copy)
 
   - #### File Op
     Self explanatory, rudimentary implemented for now.
@@ -377,21 +283,23 @@ Each pane (left and right) shows files or folders in 2 different views
     - Show all - Removes all filtering at once: unhides both panes, clears the File Filter, and turns "Recursive Folder Selections" on ("Expand To Selection" is left as-is)
 
 
-  - ### Global File Filter
+  - ### Global File Filter (lower left)
     #### This filters which files is shown in the tree view (File List View), and thus also in Statistics View
     - Multiple entries are OR'ed together
     - Optionally invert the whole filter
     - Clear button clears it.
 
-  - ### Quick Options
+  - ### Quick Options (lower right)
     This is just an excerpt from the Settings tab
     - Synchronize Views - Scrolling and selections are synchonized between views, if possible.
     - Symmetrical (ish) GUI - Whether or not (most of) the buttons on the right pane have mirrored placements from the left pane.
     - Recursive Folder Selections - Sets wither all folders are scanned (on), or only the already expanded ones (off)
       - Expand to Selection - If the above is on, selects if the folder is expanded in the tree view (FLV), if something inside it is selected (E.G via a Select button)
-    - Binary sizes - Use binary units like GiB (Gigabinary Bytes, etc).
     - Pane drag'n'drop - Enables drag'n'drop in and between panes
       - Items can always be drag'n'dropped to/from external file explorers regardless
+    - Binary sizes - Use binary units like GiB (Gigabinary Bytes, etc).
+    - Nice bins - Statistics View's bin have normal calendar units or file size units
+      - Bin count - Max how many bins to attempt to fit in view, depending on above setting
 
   - ### Comparison Type
     #### Only shown in "Duplicate Finder" mode
@@ -399,11 +307,11 @@ Each pane (left and right) shows files or folders in 2 different views
 
 
 ## Settings tab
-Sets Theme, lots of custom colors for highigths and other stuff. Basically a zillion-and-one settings there now :P (Lots of colors and theming, but not everything)
+Sets Theme, lots of custom colors for highigths and other stuff. Basically a zillion-and-one settings there now :P (Lots of colors and theming)
 
 
 ### Comparison Options
-(Settings tab, Global Settngs)
+(Settings tab - Global Settngs)
 
 Which files are considered "counterparts" or "identical" of each other is set here (Though not necessarily exactly identical, depending on these settings).
 - Name, size and date - they all must match

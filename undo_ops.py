@@ -1,0 +1,319 @@
+"""
+UndoOpsMixin: the Both Panes group's Undo button, its right-click undo
+history, Ctrl+Z, and F2 (rename the selected item in the File List View
+that has focus).
+
+File operations record what they did with _undo_record (see undo_journal
+for the history on disk); Undo reverts the newest entry, the history menu
+everything down to an older one, always newest first. Before an item is
+put back it is checked to still be as the operation left it: anything
+changed since (moved, edited, or its old name taken again) is skipped and
+reported, never overwritten.
+
+Undoable so far (2026-12-19): Rename (with Synchronize Views, both panes'
+renames are one entry). Each op has a handler in _UNDO_HANDLERS that undoes
+one recorded action; later ops (batch rename, Paste, Move, Delete, Sync,
+date edits) add theirs there.
+
+Settings tab -> Global Settings -> Undo: "Undo levels" (how many entries
+are kept; 0 = Undo off) and "Clear undo history".
+"""
+
+from __future__ import annotations
+
+import os
+import time
+
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QKeySequence, QShortcut
+from PySide6.QtWidgets import QApplication, QMenu, QMessageBox
+
+from undo_journal import UndoJournal
+
+# How many entries the history menu lists (the rest: "... N older").
+_MENU_MAX = 30
+
+
+class UndoOpsMixin:
+
+    # ------------------------------------------------------------ journal
+
+    def _undo_journal(self) -> UndoJournal:
+        journal = self.__dict__.get("_undo_journal_obj")
+        if journal is None:
+            journal = self.__dict__["_undo_journal_obj"] = UndoJournal()
+        return journal
+
+    def _undo_levels_value(self) -> int:
+        return int(getattr(self, "_undo_levels", 20))
+
+    def _undo_record(self, op: str, label: str, actions: list, backup_dirs=None):
+        """Called by a file operation once it is done: remember how to
+        undo it. Does nothing with Undo off (Undo levels 0)."""
+        self._undo_journal().add(op, label, actions, self._undo_levels_value(), backup_dirs)
+        self._update_undo_button()
+
+    @staticmethod
+    def _rename_undo_action(old: str, new: str) -> dict:
+        """One renamed item, as recorded right after the rename: a file's
+        size and modification time too, so Undo can tell if it changed."""
+        action = {"old": old, "new": new}
+        try:
+            st = os.lstat(new)
+            if not os.path.isdir(new):
+                action["size"] = st.st_size
+                action["mtime_ns"] = st.st_mtime_ns
+        except OSError:
+            pass
+        return action
+
+    # ------------------------------------------------------------ button
+
+    def _update_undo_button(self):
+        button = getattr(self, "undo_button", None)
+        if button is None:
+            return
+        try:
+            newest = self._undo_journal().newest() if self._undo_levels_value() > 0 else None
+            button.setEnabled(newest is not None)
+            if newest is None:
+                tip = "Undo: revert the last file operation (nothing to undo now)."
+            else:
+                tip = (f"Undo: revert the last file operation -- {newest.get('label', '?')} "
+                       f"({self._undo_time_text(newest)}). Right-click for the undo history.")
+            button.setToolTip(tip)
+        except RuntimeError:
+            pass  # from before a UI rebuild
+
+    @staticmethod
+    def _undo_time_text(entry: dict) -> str:
+        t = entry.get("time")
+        if not isinstance(t, (int, float)):
+            return "?"
+        if time.strftime("%Y%m%d", time.localtime(t)) == time.strftime("%Y%m%d"):
+            return time.strftime("%H:%M", time.localtime(t))
+        return time.strftime("%Y-%m-%d %H:%M", time.localtime(t))
+
+    def _show_undo_history_menu(self, pos):
+        button = self.undo_button
+        menu = QMenu(button)
+        entries = self._undo_journal().entries()[::-1] if self._undo_levels_value() > 0 else []
+        if not entries:
+            action = menu.addAction("Nothing to undo")
+            action.setEnabled(False)
+        for i, entry in enumerate(entries[:_MENU_MAX]):
+            text = f"{entry.get('label', '?')}   ({self._undo_time_text(entry)})"
+            menu.addAction(text.replace("&", "&&"),
+                           lambda checked=False, n=i + 1: self._undo_entries(n))
+        if len(entries) > _MENU_MAX:
+            more = menu.addAction(f"... {len(entries) - _MENU_MAX} older")
+            more.setEnabled(False)
+        menu.addSeparator()
+        clear = menu.addAction("Clear undo history", self._on_clear_undo_history)
+        clear.setEnabled(bool(entries))
+        menu.exec(button.mapToGlobal(pos))
+
+    def _on_clear_undo_history(self):
+        n = self._undo_journal().count()
+        if not n:
+            return
+        answer = QMessageBox.question(
+            self, "Clear undo history",
+            f"Forget all {n} undo entr{'y' if n == 1 else 'ies'}? This can't be undone.")
+        if answer == QMessageBox.Yes:
+            self._undo_journal().clear()
+            self._update_undo_button()
+            self._update_undo_settings_label()
+
+    def _update_undo_settings_label(self):
+        label = getattr(self, "undo_history_count_label", None)
+        if label is not None:
+            try:
+                n = self._undo_journal().count()
+                label.setText(f"{n} entr{'y' if n == 1 else 'ies'} kept")
+            except RuntimeError:
+                pass
+
+    def _on_undo_levels_changed(self, value):
+        self._undo_levels = int(value)
+        # Fewer levels: the oldest entries go now (0: all of them).
+        if self._undo_levels <= 0:
+            self._undo_journal().clear()
+        else:
+            self._undo_journal().trim(self._undo_levels)
+        self._update_undo_button()
+        self._update_undo_settings_label()
+
+    # ------------------------------------------------------------ shortcuts
+
+    def _install_undo_shortcuts(self):
+        """Ctrl+Z (Undo) and F2 (Rename), once per window: they belong to
+        the window, so they outlive UI rebuilds. A text field with focus
+        keeps Ctrl+Z for its own text."""
+        if self.__dict__.get("_undo_shortcuts"):
+            return
+        undo = QShortcut(QKeySequence.Undo, self)
+        undo.setContext(Qt.WindowShortcut)
+        undo.activated.connect(self._on_undo_shortcut)
+        rename = QShortcut(QKeySequence(Qt.Key_F2), self)
+        rename.setContext(Qt.WindowShortcut)
+        rename.activated.connect(self._on_rename_shortcut)
+        self.__dict__["_undo_shortcuts"] = (undo, rename)
+
+    def _on_main_tab(self) -> bool:
+        tabs = getattr(self, "tabs", None)
+        return tabs is not None and tabs.tabText(tabs.currentIndex()) == "Main"
+
+    def _on_undo_shortcut(self):
+        if self._on_main_tab():
+            self._undo_last()
+
+    def _on_rename_shortcut(self):
+        """F2: rename in the File List View that has the keyboard focus."""
+        if not self._on_main_tab():
+            return
+        focus = QApplication.focusWidget()
+        for pane in (getattr(self, "left", None), getattr(self, "right", None)):
+            tree = getattr(pane, "tree", None)
+            if tree is not None and focus is not None and (focus is tree or tree.isAncestorOf(focus)):
+                if pane.tree.selectedItems():
+                    self.rename_selected(pane)
+                return
+
+    # ------------------------------------------------------------ undo
+
+    def _undo_last(self):
+        self._undo_entries(1)
+
+    def _undo_entries(self, count: int):
+        """Undo the `count` newest entries, newest first."""
+        if getattr(self, "active_transfer_progress", None) is not None:
+            QMessageBox.information(self, "Undo", "Wait for the running operation to finish (or cancel it) first.")
+            return
+        entries = self._undo_journal().entries()[::-1][:count]
+        if not entries:
+            self._update_undo_button()
+            return
+        if count > 1:
+            answer = QMessageBox.question(
+                self, "Undo",
+                f"Undo the {len(entries)} newest actions, down to and including "
+                f"\"{entries[-1].get('label', '?')}\"?")
+            if answer != QMessageBox.Yes:
+                return
+
+        restored = []   # paths put back, to select afterwards
+        problems = []
+        for entry in entries:
+            done, entry_problems, paths = self._undo_one_entry(entry)
+            restored.extend(paths)
+            problems.extend(entry_problems)
+            if done:
+                self._undo_journal().remove(entry)
+                continue
+            # Nothing of this entry could be undone: keep it unless the
+            # user says it can go, and stop (older entries may depend on it).
+            answer = QMessageBox.question(
+                self, "Undo",
+                f"Nothing of \"{entry.get('label', '?')}\" could be undone:\n\n"
+                + "\n".join(entry_problems[:10])
+                + "\n\nRemove it from the undo history?")
+            if answer == QMessageBox.Yes:
+                self._undo_journal().remove(entry)
+            problems = [p for p in problems if p not in entry_problems]
+            break
+
+        self._update_undo_button()
+        self._update_undo_settings_label()
+        if restored:
+            self._after_undo(restored)
+        if problems:
+            QMessageBox.warning(self, "Undo completed with problems",
+                                "These items were left as they are:\n\n" + "\n".join(problems[:30])
+                                + (f"\n... and {len(problems) - 30} more" if len(problems) > 30 else ""))
+
+    def _undo_one_entry(self, entry: dict):
+        """(done, problems, restored paths) for one entry. `done`: some of
+        it was undone (or was already as before), so the entry can go."""
+        handler = self._UNDO_HANDLERS.get(entry.get("op"))
+        if handler is None:
+            return False, [f"Unknown kind of action: {entry.get('op')!r}"], []
+        done = False
+        problems = []
+        restored = []
+        for action in reversed(entry.get("actions") or []):
+            status, path, problem = handler(self, action)
+            if status in ("done", "already"):
+                done = True
+            if status == "done" and path:
+                restored.append(path)
+            if problem:
+                problems.append(problem)
+        return done, problems, restored
+
+    def _undo_rename_action(self, action: dict):
+        """Rename `new` back to `old`. ("done" | "already" | "failed",
+        restored path, problem text)."""
+        old, new = action.get("old"), action.get("new")
+        if not old or not new:
+            return "failed", None, "A damaged undo entry (no names)."
+        if not os.path.lexists(new):
+            if os.path.lexists(old):
+                return "already", None, None  # renamed back already
+            return "failed", None, f"{new}: no longer there (moved or deleted since)."
+        same_item = os.path.normcase(os.path.abspath(old)) == os.path.normcase(os.path.abspath(new))
+        if not same_item and os.path.lexists(old):
+            try:
+                same_item = os.path.samefile(old, new)  # a case-only rename
+            except OSError:
+                same_item = False
+            if not same_item:
+                return "failed", None, f"{old}: that name is taken again, so {os.path.basename(new)} kept its name."
+        if "size" in action:
+            try:
+                st = os.lstat(new)
+            except OSError as e:
+                return "failed", None, f"{new}: {e}"
+            if st.st_size != action["size"] or st.st_mtime_ns != action.get("mtime_ns"):
+                return "failed", None, f"{new}: changed since it was renamed, so it kept its new name."
+        try:
+            os.rename(new, old)
+        except OSError as e:
+            return "failed", None, f"{new}: {e}"
+        self._cache_path_renamed(new, old)
+        return "done", old, None
+
+    _UNDO_HANDLERS = {
+        "rename": _undo_rename_action,
+    }
+
+    def _pane_for_path(self, path: str):
+        """The pane whose loaded folder holds `path` (the deeper root if
+        both do), or None."""
+        best, best_len = None, -1
+        for pane in (getattr(self, "left", None), getattr(self, "right", None)):
+            if pane is None or getattr(pane, "snapshot_file", None):
+                continue
+            root = pane.entry.text()
+            if not root:
+                continue
+            root = os.path.normpath(root)
+            norm = os.path.normpath(path)
+            if (norm == root or norm.startswith(root.rstrip(os.sep) + os.sep)) and len(root) > best_len:
+                best, best_len = pane, len(root)
+        return best
+
+    def _after_undo(self, restored):
+        """Re-read the panes and select what was put back, like after a
+        Paste."""
+        by_pane = {}
+        for path in restored:
+            pane = self._pane_for_path(path)
+            if pane is not None:
+                by_pane.setdefault(id(pane), (pane, []))[1].append(path)
+        if getattr(self, "_cut_source_pane", None) is not None:
+            self._clear_cut_marks()
+        first = next(iter(by_pane.values()), (None, None))[0]
+        self.update_listings(initiating_pane=first)
+        for pane, paths in by_pane.values():
+            self._select_paths_in_tree(pane.tree, paths)

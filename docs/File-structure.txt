@@ -14,7 +14,7 @@ dnd_widgets.py         - 1775 - drag-and-drop widgets: folder entry combo box, f
 duplicate_ops.py       -   696 - Duplicate Finder mode: duplicate groups, colors, the right-pane list (DuplicateFinderMixin)
 file_filter_tab.py     -   249 - File Filter List (Settings tab) behind the Global File Filter drop-down (FileFilterTabMixin)
 link_ops.py            -   270 - Linked folders: Link folders (Both Panes), following links on folder open, Settings tab table (LinkOpsMixin)
-hide_ops.py            -   310 - "Hide selected" / "Unhide" toggle (Select group) / "Unhide both" / "Show all" (Both Panes): per-pane hidden paths (HideOpsMixin)
+hide_ops.py            -   300 - "Hide selected" / "Unhide" toggle (Select group) / "Show all" (Both Panes): per-pane hidden paths (HideOpsMixin)
 hash_cache_store.py    -   384 - persistent hash cache: one SQLite file (HashCacheStore), no Qt
 hash_ops.py            -   693 - per-pane Hash button: hashing, RAM + persistent cache, progress (HashOpsMixin)
 listing_ops.py         -  1968 - populating, refreshing and sorting each pane's file list (ListingMixin)
@@ -40,6 +40,8 @@ theme_ops.py           - 1,390 - color/theme handlers, palette, color sets (Them
 transfer_ops.py        - 1,368 - Clipboard group, Move/Copy, New Folder, transfers and the central progress bar (TransferMixin)
 trash_compat.py        -    15 - optional send2trash shim for Delete
 ui_builder.py          - 1990 - window skeleton, status line, filter and global options (UiBuilderMixin)
+undo_journal.py        -   200 - undo history on disk: one JSON file per entry in Undo/ (UndoJournal), no Qt
+undo_ops.py            -   330 - Undo button (Both Panes), its right-click history, Ctrl+Z, F2 rename, Undo settings (UndoOpsMixin)
 
 
 

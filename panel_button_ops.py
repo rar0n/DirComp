@@ -222,8 +222,7 @@ class PanelButtonsMixin:
             btn.setFixedWidth(btn.sizeHint().width())
         # Labels with a long and a short form pick again for the new width.
         margin = self._panel_text_margin()
-        for attr, texts in (("sync_button", ("2-way Sync", "Sync")),
-                            ("unhide_all_button", ("Unhide both", "Unhide"))):
+        for attr, texts in (("sync_button", ("2-way Sync", "Sync")),):
             btn = getattr(self, attr, None)
             if btn is not None:
                 btn.setText(fitting_button_text(btn, width, *texts, margin=margin))

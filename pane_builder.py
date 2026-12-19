@@ -848,7 +848,7 @@ class PaneBuilderMixin:
         # Hide selected (HideOpsMixin): hide what's selected -- sits under
         # Invert. Highlighted (Select button colors -> "Hide selected (items
         # hidden)") while this pane has hidden items; the Both Panes group's
-        # Unhide both / Show all show everything again. "Hide selected" if
+        # Show all shows everything again. "Hide selected" if
         # it fits the button, else "Hide".
         hide_button = QPushButton()
         hide_button.setToolTip(
@@ -1000,8 +1000,8 @@ class PaneBuilderMixin:
 
         rename_button = QPushButton("Rename")
         rename_button.setToolTip(
-            "Rename the selected item (also renames its counterpart on "
-            "the other side if Synchronize Views is enabled)."
+            "Rename: rename the selected item (F2; with Synchronize Views also its "
+            "counterpart in the other pane; Undo reverts it)."
         )
         rename_button.clicked.connect(lambda checked=False, p=pane: self.rename_selected(p))
         rename_button.setFixedSize(uniform_w, uniform_h)

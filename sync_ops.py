@@ -383,7 +383,7 @@ class FolderSyncMixin:
                 bottom.append("<p style='color:#E68C14'><b>Items are HIDDEN</b> (\"Hide selected\") in the "
                               + " and ".join(hidden_sides) + f" pane: only what is shown is synced; "
                               f"{plan['hidden']} otherwise-needed cop{'y is' if plan['hidden'] == 1 else 'ies are'} "
-                              "left out. Use \"Unhide both\" or \"Show all\" to sync everything.</p>")
+                              "left out. Use \"Unhide\" (Select group) or \"Show all\" to sync everything.</p>")
             for problem in problems:
                 bottom.append(self._sync_banner(problem))
             if not SEND2TRASH_AVAILABLE and not overwrite:

@@ -205,11 +205,10 @@ _DEFAULT_MAIN_BUTTON_COLORS = {
     # Duplicate Finder's "In folders" / "In file sets" list-mode
     # switch, while its mode is the active one -- same look as mode_pressed.
     "dup_list_pressed": ["#2F6DB5", "#F5F5F5"],
-    # Global File Filter: Clear while a filter is active, Unhide both
-    # while anything is hidden, and Show all while anything at all is
-    # filtered (HideOpsMixin) -- "the list is incomplete".
+    # Global File Filter: Clear while a filter is active, and Show all
+    # while anything at all is filtered (HideOpsMixin) -- "the list is
+    # incomplete".
     "filter_clear_active": ["#E68C14", "black"],
-    "unhide_all_active": ["#E68C14", "black"],
     "show_all_active": ["#E68C14", "black"],
     # Both Panes -> Link folders while the two loaded folders are linked
     # (it reads "Unlink folders" then) -- LinkOpsMixin.
@@ -241,7 +240,7 @@ _THEME_DEFAULT_MAIN_BUTTON_KEYS = (
     "rename", "copy_across", "move_across", "refresh",
     "up", "select_dir", "clear_view", "expand_all", "collapse_all", "hash", "pane_refresh", "save_snapshot",
     "mode_unpressed", "swap_pane", "sync", "dup_list_unpressed",
-    "filter_clear", "filter_apply", "unhide_all", "show_all", "prefer_clear", "link",
+    "filter_clear", "filter_apply", "undo", "show_all", "prefer_clear", "link",
     "cancel_continue",
 )
 

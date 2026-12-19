@@ -1416,13 +1416,20 @@ class TransferMixin:
 
         errors = []
         renamed = []
+        undo_actions = []
         for p, src, dest in targets:
             try:
                 os.rename(src, dest)
                 renamed.append((p, dest))
+                undo_actions.append(self._rename_undo_action(src, dest))
                 self._cache_path_renamed(src, dest)
             except OSError as e:
                 errors.append(f"{src}: {e}")
+        if undo_actions:
+            label = f"Rename '{old_name}' to '{name}'"
+            if len(undo_actions) > 1:
+                label += " (both panes)"
+            self._undo_record("rename", label, undo_actions)
 
         if pane is self._cut_source_pane:
             self._clear_cut_marks()

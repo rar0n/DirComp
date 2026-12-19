@@ -920,8 +920,11 @@ class SettingsTabMixin:
         # they line up when they sit above each other.
         context_menu_block = self._l2_block("Context Menu", self._build_context_menu_group(), "two_thirds")
         sync_settings_block = self._l2_block("Sync Settings", self._build_sync_settings_group(), "two_thirds")
+        # Undo (UndoOpsMixin, 2026-12-19): same kind of rows, aligned too.
+        undo_block = self._l2_block("Undo", self._build_undo_settings_group(), "two_thirds")
         global_settings_flow.addWidget(context_menu_block)
         global_settings_flow.addWidget(sync_settings_block)
+        global_settings_flow.addWidget(undo_block)
         global_settings_flow.addWidget(self._l2_block("Mouse", self._build_mouse_group(), "two_thirds"))
         global_settings_flow.addWidget(self._l2_block("Date format", self._build_date_format_group(), "two_thirds"))
         # File Filter List: the entries of the Main tab's Global File Filter
@@ -2671,19 +2674,16 @@ class SettingsTabMixin:
 
         # Both Panes Buttons: the central Both Panes group's buttons
         # (moved here from Misc Buttons).
-        # Unhide both / Show all moved here from Misc Buttons too.
+        # Show all moved here from Misc Buttons too; Undo took Unhide
+        # both's place (2026-12-19).
         both_panes_colors_group = self._main_button_color_table(
-            [("sync", "2-way Sync"), ("swap_pane", "Swap"),
+            [("undo", "Undo"), ("sync", "2-way Sync"), ("swap_pane", "Swap"),
              ("link", "Link folders"), ("link_active", "Unlink folders (linked)"),
-             ("unhide_all", "Unhide both"), ("unhide_all_active", "Unhide both (items hidden)"),
              ("show_all", "Show all"), ("show_all_active", "Show all (filtering active)")],
             tooltips={
+                "undo": "The Both Panes group's Undo button (greyed out while there is nothing to undo).",
                 "link": "The Both Panes group's Link folders button, while the loaded folders are not linked.",
                 "link_active": "The same button while the two loaded folders are linked (it reads Unlink folders).",
-                "unhide_all": "The Both Panes group's Unhide both button, while "
-                              "nothing is hidden (it is greyed out then).",
-                "unhide_all_active": "Unhide both while \"Hide selected\" has hidden items in "
-                                     "either pane.",
                 "show_all": "The Both Panes group's Show all button, while nothing is "
                             "filtered (it is greyed out then).",
                 "show_all_active": "Show all while anything is filtered: hidden items, a File "
@@ -2716,7 +2716,7 @@ class SettingsTabMixin:
         # after each row's own tooltip/range/connect setup above, rather
         # than threading a shared width down into every site that builds
         # one of these rows. ----
-        self._align_sibling_groups(self._sibling_aligned_rows, (context_menu_block, sync_settings_block))
+        self._align_sibling_groups(self._sibling_aligned_rows, (context_menu_block, sync_settings_block, undo_block))
         if self._aligned_option_rows:
             aligned_label_w = max(label.sizeHint().width() for label, _ in self._aligned_option_rows)
             for label, _spin in self._aligned_option_rows:
@@ -2919,6 +2919,48 @@ class SettingsTabMixin:
         widest = max(block.sizeHint().width() for block in blocks)
         for block in blocks:
             block.setMinimumWidth(widest)
+
+    def _build_undo_settings_group(self) -> QGroupBox:
+        """Global Settings -> Undo (UndoOpsMixin): how many undo entries
+        are kept (0 = Undo off), how many there are now, and a button to
+        forget them all. The history itself lives in its own files (see
+        undo_journal), never in the settings file."""
+        group = QGroupBox("")
+        outer = QVBoxLayout(group)
+        box = QWidget()
+        lay = QVBoxLayout(box)
+        lay.setContentsMargins(0, 0, 0, 0)
+
+        self.undo_levels_spin = SliderSpinBox()
+        self.undo_levels_spin.setRange(0, 500)
+        self.undo_levels_spin.setValue(int(getattr(self, "_undo_levels", 20)))
+        self.undo_levels_spin.setToolTip(
+            "Undo levels: how many file operations Undo can revert, newest first (0 turns Undo off).")
+        self.undo_levels_spin.valueChanged.connect(self._on_undo_levels_changed)
+        levels_label = QLabel("Undo levels:")
+        self._sibling_aligned_rows.append((levels_label, self.undo_levels_spin))
+        lay.addWidget(spin_slider_inline(levels_label, self.undo_levels_spin,
+                                         SpinSlider(self.undo_levels_spin, live=False)), 0, Qt.AlignLeft)
+
+        row = QHBoxLayout()
+        row.setContentsMargins(0, 0, 0, 0)
+        clear_button = QPushButton("Clear undo history")
+        clear_button.setToolTip("Clear undo history: forget every undo entry (the Undo button's right-click menu lists them).")
+        clear_button.clicked.connect(self._on_clear_undo_history)
+        row.addWidget(clear_button)
+        row.addSpacing(12)
+        self.undo_history_count_label = QLabel()
+        row.addWidget(self.undo_history_count_label)
+        row.addStretch(1)
+        lay.addLayout(row)
+        self._update_undo_settings_label()
+
+        note = QLabel("Undoable so far: Rename.")
+        note.setEnabled(False)
+        lay.addWidget(note)
+
+        outer.addWidget(box)
+        return group
 
     def _build_sync_settings_group(self) -> QGroupBox:
         """Global Settings -> Sync Settings: the Sync button's "folders look

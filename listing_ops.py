@@ -594,7 +594,7 @@ class ListingMixin:
             self.list_directories_cb.isChecked(),
             self.list_files_cb.isChecked(),
             self.sort_directories_first_cb.isChecked(),
-            self._hide_generation(),  # Hide selected / Unhide both / Show all
+            self._hide_generation(),  # Hide selected / Unhide / Show all
         )
 
     def _refresh_pane_snapshot(self, pane: DirectoryPane, directory, progress=None):

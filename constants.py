@@ -26,7 +26,7 @@ TIMELINE_SCROLLBAR_RANGE = 100_000
 # Shown in the window title: YYYY.MM.DD.N -- the date of the change, N
 # counting the versions made on the same day (1, 2, ...). Bump on every batch
 # (every branch/commit batch that changes the program), not just now and then.
-APP_VERSION = "2026.12.19.4"
+APP_VERSION = "2026.12.19.5"
 # The author tag shown in front of the version in the window title.
 APP_AUTHOR = "raron"
 # The app's name: in full in the title bar, short on the startup splash.
@@ -176,7 +176,7 @@ PANE_TIMELINE_HEIGHT = 220
 # dynamic wrapping (see responsive_layout.py) keeps working all the way
 # down to this width; the other widgets' own minimum size hints can still
 # keep the window from actually getting this small.
-MINIMUM_WINDOW_WIDTH = 800
+MINIMUM_WINDOW_WIDTH = 850
 
 # Explicit disabled-state color for the Global Options dependent
 # checkboxes (Synchronize Views/Symmetrical GUI/Expand To Selection/

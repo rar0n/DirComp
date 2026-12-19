@@ -107,3 +107,5 @@ Earlier entries have dates only. Dates before 2026-11-07 are approximate
              Duplicate Finder groups (both modes); fixed-size buttons follow.
 2026.12.19.9 Panel buttons font also after a Symmetrical (ish) GUI toggle; Duplicate
              Finder File Filter and Extra copies keep always level.
+2026.12.19.13 Statistics View: y-axis labels inside a y-axis band selection are
+             highlighted like the x-axis labels inside an x range.

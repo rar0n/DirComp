@@ -3,6 +3,8 @@ DirComp - Version history
 Version format: YYYY.MM.DD.N (shown in the title bar since 2026-11-21).
 Earlier entries have dates only. Dates before 2026-11-07 are approximate
 (taken from session notes, not git). From 2026-11-07 on, dates come from git.
+One entry per day, under that day's last version, naming the main features
+(a very different feature may get its own entry); small details are left out.
 
 
 --- Prototype ---------------------------------------------------------------
@@ -75,46 +77,14 @@ Earlier entries have dates only. Dates before 2026-11-07 are approximate
 2026.12.09.2 Color picker fixes (hex field focus, opens on current color).
 2026.12.12.12 Extra copies keep: Largest/Smallest + Prefer names; context menu
              Select all / explorer-style Paste; Comparison Options excerpt layouts.
-2026.12.16.10 Byte-based transfer progress, speed + time left, Cancel confirm,
-             Sync in-place overwrite, File Operations menu, FLV sticky scroll,
-             collapsed-folder indent markers.
-2026.12.17.5 FLV drag-select, date formats, Statistics View selection reworked,
-             sticky scroll fixed for innermost folders roll, indentation
-             lines and some GUI tweaks.
-2026.12.18.6 Main tab lower: history drop-down in the title row, one centered
-             progress bar in the status line, Cancel in Both Panes; File
-             Filter / Quick Options end at Both Panes, Quick Options re-arranged;
-             secondary status line (snapshot/hash cache messages) after the
-             primary status, in its own color; Tooltip colors (Misc Colors);
-             pane and Main tab margins trimmed.
-2026.12.19.1 Linked folders: Link folders / Unlink button in Both Panes (after
-             Swap); opening a linked folder opens its partner in the other pane;
-             link symbol + "Linked folder or snapshot" color in the history
-             drop-downs; Linked folders table in Settings -> Options.
-2026.12.19.2 Narrow window: Global File Filter and Quick Options meet in the
-             middle below Both Panes once it ends above them.
-2026.12.19.3 Duplicate Finder mode too: Global File Filter and Extra copies keep
-             meet below Both Panes in a narrow window.
-2026.12.19.4 Bottom groups meet sooner (measured to their frame line); Both Panes
-             bottom margin as the side groups; File Filter checkbox texts clip
-             instead of pushing Apply past the group edge.
-2026.12.19.5 Minimum window width 850 px (was 800).
-2026.12.19.6 Hide button toggles to "Unhide" (this pane) while nothing is selected;
-             unhidden items get selected; Unhide color rows in Select Buttons.
-2026.12.19.7 Settings "Panel buttons" (was Panel Button Colors): General block with
-             the panel buttons' Font size (sizes follow) and Compact buttons.
-2026.12.19.8 Panel buttons font size also for the File Filter, Quick Options and
-             Duplicate Finder groups (both modes); fixed-size buttons follow.
-2026.12.19.9 Panel buttons font also after a Symmetrical (ish) GUI toggle; Duplicate
-             Finder File Filter and Extra copies keep always level.
-2026.12.19.10 Global Settings -> GUI Accessibility: GUI font size (whole app and
-             Settings tab), Level 1/2 title sizes (Level 3 = normal bold), overview,
-             File List View, diff totals and Statistics View font sizes, Panel and
-             Other buttons font size + Compact. Window rebuild with a progress bar.
-2026.12.19.11 Compact panel buttons: no gap between buttons. Settings tab: Global
-             Settings blocks fill open areas again (13 blocks were past the
-             re-order limit); stray "0%" box at the page's top-left removed.
-2026.12.19.12 Compact panel buttons: the panel area groups' bottom margin 3 px.
-             Reload Defaults after a GUI Accessibility change rebuilds once.
-2026.12.19.13 Statistics View: y-axis labels inside a y-axis band selection are
-             in the selection color, like selected bins' x-axis labels.
+2026.12.16.10 Byte-based transfer progress (speed, time left), Cancel confirm,
+             File Operations menu, FLV sticky scroll, collapsed-folder markers.
+2026.12.17.5 FLV drag-select, date formats, Statistics View selection reworked.
+2026.12.18.6 Main tab layout tweaks: history drop-down in the title row, one
+             status-line progress bar, Cancel in Both Panes; tooltip colors.
+2026.12.19.5 Linked folders: Link / Unlink in Both Panes, linked partner opens in
+             the other pane, marked in the history drop-downs, table in Settings.
+             Narrow window: bottom groups meet below Both Panes; min. width 850 px.
+2026.12.19.13 GUI Accessibility (Global Settings): font sizes for the GUI, titles,
+             File List View, Statistics View and buttons, Compact buttons.
+             Hide button toggles to Unhide; Settings layout and SV tweaks.

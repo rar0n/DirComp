@@ -15,7 +15,7 @@ Both per theme, like the other font sizes.
 """
 
 from PySide6.QtGui import QFont, QFontMetrics
-from PySide6.QtWidgets import QApplication, QComboBox, QPushButton, QWidget
+from PySide6.QtWidgets import QApplication, QComboBox, QLineEdit, QPushButton, QWidget
 
 from custom_widgets import fitting_button_text
 
@@ -110,6 +110,24 @@ class PanelButtonsMixin:
                 widget.setFixedHeight(max(1, h))
                 if base_w is not None and w is not None:
                     widget.setFixedWidth(max(1, w))
+            # Drop-downs and text fields sized by their layout are kept to
+            # the buttons' height, so a group is no taller than its buttons
+            # make it (e.g. Extra copies keep's "Keep:" drop-down, which made
+            # that group taller than the Global File Filter beside it).
+            button_h = (fm.height() + 6) if compact else (app_fm.height() + 10 + dh)
+            for widget in group.findChildren(QComboBox) + group.findChildren(QLineEdit):
+                if not hasattr(widget, "_base_dims"):
+                    widget.setMaximumHeight(button_h)
+        # Duplicate Finder mode: the Global File Filter and Extra copies keep
+        # sit level, so they get the same height (the taller one's).
+        pair = [getattr(self, "filter_frame_group", None), getattr(self, "extra_copies_keep_group", None)]
+        if all(g is not None for g in pair):
+            for g in pair:
+                g.setMinimumHeight(0)
+                g.layout().activate()
+            tallest = max(g.sizeHint().height() for g in pair)
+            for g in pair:
+                g.setMinimumHeight(tallest)
         # Duplicate Finder mode's excerpt measures its arrangements once.
         if getattr(self, "comparison_copy_group", None) is not None:
             self._excerpt_needs = None

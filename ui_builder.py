@@ -1050,6 +1050,9 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             self._build_ui()
             self.tabs.setCurrentIndex(current_tab)
             self._restore_ui_state(state)
+            # Settings -> Panel buttons, for whatever was rebuilt since the
+            # Main tab was finished (e.g. Symmetrical (ish) GUI toggled).
+            self._apply_panel_buttons(relayout=True)
         finally:
             self._rebuild_running = False
         if getattr(self, "_rebuild_pending", False):

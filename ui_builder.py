@@ -899,9 +899,6 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         group.setAlignment(Qt.AlignHCenter)
 
         self.swap_pane_button = QPushButton("Swap")
-        self.swap_pane_button.setToolTip(
-            "Swap: swap the two panes' folders, histories, expansions and selections."
-        )
         self.swap_pane_button.setFixedSize(uniform_w, uniform_h)
         self.swap_pane_button.clicked.connect(lambda checked=False: self._swap_panes())
         # One row tall like the rest of the group, always (the group keeps
@@ -946,7 +943,6 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         self.cancel_button = QPushButton("Cancel")
         self.cancel_button.setFixedSize(uniform_w, uniform_h)
         self.cancel_button.setStyleSheet(self._cancel_button_stylesheet())
-        self.cancel_button.setToolTip("Stop the current operation (either pane's)")
         self.cancel_button.clicked.connect(self._on_cancel_button_clicked)
         self.cancel_button.setEnabled(False)
         # Code that picks "this side's Cancel" still works: both are this one.
@@ -1943,8 +1939,6 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         self.clear_filter_button.setFixedSize(*self._refresh_button_size())
         self.clear_filter_button.setStyleSheet(_bevel_button_stylesheet(*self._main_button_color_for("filter_clear")))
         self.clear_filter_button.clicked.connect(self.clear_filter)
-        self.clear_filter_button.setToolTip(
-            "Clear: clear the filter text and Invert.")
         # Lower left corner of the group, under the dropdown.
         grid.addWidget(self.clear_filter_button, 1, 0, Qt.AlignLeft | Qt.AlignVCenter)
 

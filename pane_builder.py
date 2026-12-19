@@ -918,6 +918,7 @@ class PaneBuilderMixin:
         diff_folders_button.toggled.connect(
             lambda checked, p=pane: self.select_diff_folders(p, select=checked)
         )
+        diff_folders_button.setToolTip("Diff Items: select the folders whose contents differ from their counterpart's.")
         diff_folders_button.setFixedSize(_select_button_width, _select_button_height)
         fg, bg = self._select_colors["diff_folders"]
         diff_folders_button.setStyleSheet(_bevel_button_stylesheet(bg, fg))
@@ -1015,6 +1016,7 @@ class PaneBuilderMixin:
 
         delete_button = QPushButton("Delete")
         delete_button.clicked.connect(lambda checked=False, p=pane: self.delete_selected(p))
+        delete_button.setToolTip("Delete: move the selected items to the trash, in this pane only (even with Synchronize Views on).")
         delete_button.setIconSize(QSize(14, 14))
         delete_button.setFixedSize(uniform_w, uniform_h)
         delete_bg, delete_fg = self._main_button_color_for("delete")
@@ -1069,8 +1071,6 @@ class PaneBuilderMixin:
         # Paste: as in a file explorer -- every item directly into this
         # pane's folder, by name (asks first if a name is taken there).
         paste_button = QPushButton("Paste")
-        paste_button.setToolTip(
-            "Paste: paste the clipboard items into this pane's folder, asking before replacing anything.")
         paste_button.clicked.connect(lambda checked=False, p=pane: self.paste_from_clipboard(p, keep_path=False))
         paste_button.setIconSize(QSize(14, 14))
         paste_button.setFixedSize(uniform_w, uniform_h)
@@ -1095,6 +1095,7 @@ class PaneBuilderMixin:
         # wider than its first, in the wide/grid arrangement.
         paste_folders_button = QPushButton("Paste Folders")
         paste_folders_button.clicked.connect(lambda checked=False, p=pane: self.paste_folders_from_clipboard(p))
+        paste_folders_button.setToolTip("Paste Folders: recreate only the copied folders (empty, no files) in this pane's folder.")
         paste_folders_button.setIconSize(QSize(14, 14))
         paste_folders_button.setFixedHeight(uniform_h)
 
@@ -1102,6 +1103,7 @@ class PaneBuilderMixin:
         # TransferMixin.copy_flat_to_clipboard).
         copy_flat_button = QPushButton("Copy flat")
         copy_flat_button.clicked.connect(lambda checked=False, p=pane: self.copy_flat_to_clipboard(p))
+        copy_flat_button.setToolTip("Copy flat: copy the selected items without their folder structure, so they all paste into one folder.")
         copy_flat_button.setIconSize(QSize(14, 14))
         copy_flat_button.setFixedSize(uniform_w, uniform_h)
 

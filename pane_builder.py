@@ -1246,15 +1246,15 @@ class PaneBuilderMixin:
         itself is built), this method's own footer -- row1, the single
         row of buttons/options below the chart -- normally isn't
         mirrored left/right for the right pane: same order both sides.
-        The Settings tab's "Include footer buttons and options in
+        The Settings tab's "Include plot axis and footer buttons in
         Symmetrical GUI" option (Statistics View section) opts back into
         mirroring here too, when it and Symmetrical GUI are both on:
         row1's own RightToLeft direction flip (rather than rebuilding it
         in reverse) mirrors the widgets' visual order while every
         reference (pane.tl_auto_vrange_cb etc.) still points at the same
         real widget either way. set_mirrored on the TimelineWidget
-        itself does the same for its own hover/selection text -- axis
-        and bins are never mirrored, by design.
+        itself does the same for its own hover/selection text, y-axis
+        and angled x-axis labels (the x-axis still runs left to right).
 
         The behavior these widgets trigger (data feed, selection sync,
         scrollbar<->view-range sync) all lives in TimelineOpsMixin;

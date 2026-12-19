@@ -257,11 +257,13 @@ class TimelineWidget(QWidget):
         self.setAcceptDrops(True)
         self._drops_enabled = True
 
-        #: When True, flips the hover/selection readout text (top-left
-        #: <-> top-right) horizontally -- everything else (bars, axis,
-        #: bin edges) stays exactly where it is. Set via set_mirrored,
-        #: from the Settings tab's "Include Buttons in Symmetrical GUI"
-        #: option (only meaningful for the right pane's own view, and
+        #: When True, the y-axis (line, tick labels, wheel/drag zone) sits
+        #: on the plot's right, the hover/selection readout text flips
+        #: (top-left <-> top-right), and angled x-axis labels lean the
+        #: other way, ending under their bins -- the x-axis itself still
+        #: increases to the right (2026-12-19). Set via set_mirrored,
+        #: from the Settings tab's "Include plot axis and footer buttons
+        #: in Symmetrical (ish) GUI" option (only meaningful for the right pane's own view, and
         #: only while the main Symmetrical GUI setting is also on -- see
         #: ui_builder._build_statistics_panel).
         self._mirrored: bool = False
@@ -858,8 +860,9 @@ class TimelineWidget(QWidget):
         self.update()
 
     def set_mirrored(self, mirrored: bool):
-        """Flip the hover/selection readout text horizontally -- bars,
-        axis, and bin edges are unaffected. See the docstring on
+        """Mirror the y-axis to the plot's right, flip the hover/selection
+        readout text and lean angled x-axis labels the other way -- the
+        x-axis still runs left to right. See the docstring on
         self._mirrored in __init__."""
         self._mirrored = bool(mirrored)
         self.update()
@@ -1405,7 +1408,16 @@ class TimelineWidget(QWidget):
         return max(MARGIN_LEFT_MIN, self._y_axis_label_left_pad() + text_w + HOVER_READOUT_X_OFFSET)
 
     def _plot_rect(self) -> QRectF:
-        margin_left = self._y_axis_margin_left()
+        axis_margin = self._y_axis_margin_left()
+        if self._mirrored:
+            # The y-axis column on the right (see self._mirrored).
+            return QRectF(
+                MARGIN_RIGHT,
+                MARGIN_TOP,
+                max(1.0, self.width() - axis_margin - MARGIN_RIGHT),
+                max(1.0, self.height() - MARGIN_TOP - self._margin_bottom),
+            )
+        margin_left = axis_margin
         return QRectF(
             margin_left,
             MARGIN_TOP,
@@ -1856,6 +1868,14 @@ class TimelineWidget(QWidget):
                 continue
             y = rect.bottom() - self._count_to_frac(v) * (rect.height() - 4)
             label = self._format_count(v)
+            if self._mirrored:
+                # Right of the axis, flush against it.
+                x0 = rect.right() + HOVER_READOUT_X_OFFSET
+                painter.drawText(
+                    QRectF(x0, y - 8, max(1.0, self.width() - left_pad - x0), 16),
+                    Qt.AlignLeft | Qt.AlignVCenter, label,
+                )
+                continue
             painter.drawText(
                 QRectF(left_pad, y - 8, rect.left() - left_pad - HOVER_READOUT_X_OFFSET, 16),
                 Qt.AlignRight | Qt.AlignVCenter, label,
@@ -2013,7 +2033,10 @@ class TimelineWidget(QWidget):
         painter.setPen(h_pen)
         painter.drawLine(rect.bottomLeft(), rect.bottomRight())
         painter.setPen(v_pen)
-        painter.drawLine(rect.topLeft(), rect.bottomLeft())
+        if self._mirrored:
+            painter.drawLine(rect.topRight(), rect.bottomRight())
+        else:
+            painter.drawLine(rect.topLeft(), rect.bottomLeft())
 
         # y-axis tick labels (drawn in the left margin, unclipped, so they
         # sit outside the plot area rather than over the bars)
@@ -2099,16 +2122,15 @@ class TimelineWidget(QWidget):
         self._draw_readout_segments(painter, readout_rect, self._mirrored, segments)
         if hover_segment is not None:
             # It would have run into the selection readout (see the test
-            # above), so it goes on its own line instead, just under the first one and after the vertical axis
-            # -- always the top left of the chart itself: the plot never
-            # mirrors (its axis stays on the left), even when the readout
-            # line above it does. It's drawn over the plot area, so it can
-            # sit on top of a tall bin.
+            # above), so it goes on its own line instead, just under the first one and next to the vertical axis
+            # -- the top left of the chart itself (top right when
+            # mirrored: the axis is on the right then). It's drawn over
+            # the plot area, so it can sit on top of a tall bin.
             hover_rect = QRectF(
                 rect.left() + HOVER_READOUT_X_OFFSET, rect.top() + 2,
                 max(1.0, rect.width() - 2 * HOVER_READOUT_X_OFFSET), 18,
             )
-            self._draw_readout_segments(painter, hover_rect, False, [hover_segment])
+            self._draw_readout_segments(painter, hover_rect, self._mirrored, [hover_segment])
 
         # Upper-right readout (upper-left when self._mirrored): how many
         # files are currently selected (from a click/drag here, or from
@@ -2343,6 +2365,18 @@ class TimelineWidget(QWidget):
         max_x = self.width() - X_LABEL_EDGE_INSET
 
         at_start = self.axis.label_at_bin_start
+        # Mirrored (see self._mirrored): the layout below runs in a
+        # horizontally flipped frame (x -> width - x), where it is the
+        # usual one; each label's origin there is its text's *end* in the
+        # real widget, the text leaning up-right into it (see
+        # _draw_x_axis_labels). A centered label stays centered; one too
+        # long for its bin ends at the bin's end instead of starting at
+        # its start; a label_at_bin_start one ends at the bin's start
+        # tick. Same walk order (least value first) either way.
+        mirrored = self._mirrored
+        width = self.width()
+        if mirrored:
+            bins = [(i, width - cx, width - (cx if at_start else x1), width - x0) for i, cx, x0, x1 in bins]
         kept = []
         for i, cx, x0, x1 in bins:
             # Compared with the last label actually kept, so a transition on
@@ -2376,6 +2410,8 @@ class TimelineWidget(QWidget):
                     break
             if not clash:
                 kept.append((label, ox, w, i, cx))
+        if mirrored:
+            kept = [(label, width - ox, w, i, width - cx) for label, ox, w, i, cx in kept]
         return kept
 
     def _x_label_color(self, i: int, cx: float, range_px) -> QColor:
@@ -2435,12 +2471,21 @@ class TimelineWidget(QWidget):
             # TextDontClip so drawText never chops a long label's tail.
             painter.save()
             painter.translate(ox, rect.bottom() + y_offset)
-            painter.rotate(self._effective_tick_angle_deg)
-            painter.drawText(
-                QRectF(0, -label_h / 2, label_w + 4, label_h),
-                Qt.AlignLeft | Qt.AlignVCenter | Qt.TextDontClip,
-                label,
-            )
+            if self._mirrored:
+                # ox is where the text ends; it leans the other way.
+                painter.rotate(-self._effective_tick_angle_deg)
+                painter.drawText(
+                    QRectF(-(label_w + 4), -label_h / 2, label_w + 4, label_h),
+                    Qt.AlignRight | Qt.AlignVCenter | Qt.TextDontClip,
+                    label,
+                )
+            else:
+                painter.rotate(self._effective_tick_angle_deg)
+                painter.drawText(
+                    QRectF(0, -label_h / 2, label_w + 4, label_h),
+                    Qt.AlignLeft | Qt.AlignVCenter | Qt.TextDontClip,
+                    label,
+                )
             painter.restore()
 
     # ------------------------------------------------------------------ zoom
@@ -2781,8 +2826,8 @@ class TimelineWidget(QWidget):
             kind = "pan"
         elif pos.y() > rect.bottom():
             kind = "x"      # below the x-axis line: an x range
-        elif pos.x() < rect.left():
-            kind = "y"      # left of the y-axis: a y band
+        elif (pos.x() > rect.right()) if self._mirrored else (pos.x() < rect.left()):
+            kind = "y"      # outside the y-axis (left of it; right when mirrored): a y band
         else:
             kind = "rect"
         self._drag_kind = kind
@@ -3083,7 +3128,10 @@ class TimelineWidget(QWidget):
         "vertical" over the y-axis/its left margin, "horizontal"
         everywhere else - shared by wheelEvent (to act on it) and
         mouseMoveEvent (to highlight it) so the two can't drift apart."""
-        return "vertical" if x <= self._plot_rect().left() else "horizontal"
+        rect = self._plot_rect()
+        if self._mirrored:
+            return "vertical" if x >= rect.right() else "horizontal"
+        return "vertical" if x <= rect.left() else "horizontal"
 
     def wheelEvent(self, event):
         if self.view_start is None:

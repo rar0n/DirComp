@@ -2559,15 +2559,15 @@ class SettingsTabMixin:
         stats_options_outer.addLayout(stats_subgrid_row)
 
         stats_footer_row = QHBoxLayout()
-        self.mirror_statistics_buttons_cb = QCheckBox("Include footer buttons/options in Symmetrical (ish) GUI")
+        self.mirror_statistics_buttons_cb = QCheckBox("Include plot axis and footer buttons in Symmetrical (ish) GUI")
         self.mirror_statistics_buttons_cb.setToolTip(
             "Only while the main Symmetrical (ish) GUI setting is also on: mirror the right "
-            "pane's Statistics View footer -- the buttons/options row(s) below the "
-            "chart -- and its hover/selection text, horizontally -- same left/right "
-            "mirroring Symmetrical (ish) GUI already applies to the Select/Clipboard/File Op "
-            "groups. The Statistics View's own title line (above the chart) mirrors "
-            "whenever Symmetrical (ish) GUI is on, regardless of this setting. The axis and "
-            "bins themselves are never mirrored, on either pane."
+            "pane's Statistics View horizontally -- its y-axis and y-axis labels move to "
+            "the plot's right side, the hover/selection/bin info text swaps sides, angled "
+            "x-axis labels lean the other way (ending under their bins), and the footer "
+            "buttons/options row(s) below the chart mirror too. The x-axis still increases "
+            "to the right. The Statistics View's own title line (above the chart) mirrors "
+            "whenever Symmetrical (ish) GUI is on, regardless of this setting."
         )
         self.mirror_statistics_buttons_cb.setChecked(self._mirror_statistics_buttons)
         self.mirror_statistics_buttons_cb.toggled.connect(self._on_mirror_statistics_buttons_changed)

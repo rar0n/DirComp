@@ -103,3 +103,5 @@ Earlier entries have dates only. Dates before 2026-11-07 are approximate
              unhidden items get selected; Unhide color rows in Select Buttons.
 2026.12.19.7 Settings "Panel buttons" (was Panel Button Colors): General block with
              the panel buttons' Font size (sizes follow) and Compact buttons.
+2026.12.19.8 Panel buttons font size also for the File Filter, Quick Options and
+             Duplicate Finder groups (both modes); fixed-size buttons follow.

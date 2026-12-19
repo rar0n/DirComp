@@ -1390,6 +1390,8 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         # freshly repopulated -- _restore_ui_state's own navigate call
         # doesn't know about this override on its own.
         self._recolor_all_items()
+        # Settings -> Panel buttons, for whatever the switch rebuilt since.
+        self._apply_panel_buttons(relayout=True)
 
     def _on_force_single_date_column_changed(self, checked):
         self._force_single_date_column = bool(checked)

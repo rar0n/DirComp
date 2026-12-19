@@ -7,11 +7,15 @@ and Both Panes groups -- and "Compact buttons".
 - Compact buttons: no padding above or below the text, and one narrower
   width for all of them that still fits the longest label. Relative Paste
   and Paste Folders are the exceptions, as always: their own width.
+- The font size also goes for the other groups of that area, in both
+  modes (2026-12-19): Global File Filter, Quick Options, and Duplicate
+  Finder mode's Comparison Options excerpt and Extra copies keep -- their
+  fixed-size buttons and drop-downs follow it (and Compact buttons) too.
 Both per theme, like the other font sizes.
 """
 
 from PySide6.QtGui import QFont, QFontMetrics
-from PySide6.QtWidgets import QApplication, QPushButton
+from PySide6.QtWidgets import QApplication, QComboBox, QPushButton, QWidget
 
 from custom_widgets import fitting_button_text
 
@@ -53,6 +57,64 @@ class PanelButtonsMixin:
         if getattr(self, "both_panes_group", None) is not None:
             groups.append(self.both_panes_group)
         return groups
+
+    def _panel_area_groups(self):
+        """The other groups of the button panel area (see the module
+        docstring), whichever exist in this mode."""
+        return [g for g in (getattr(self, attr, None) for attr in (
+            "filter_frame_group", "global_options_group", "comparison_copy_group", "extra_copies_keep_group"))
+            if g is not None]
+
+    def _apply_area_group_fonts(self, font):
+        """Font of the area groups, and the sizes of their fixed-size
+        buttons/drop-downs: normal -- as built, grown or shrunk by what the
+        font change does to their text; compact (buttons) -- the text's own
+        size plus the bevel border."""
+        app_fm = QFontMetrics(self.font())
+        fm = QFontMetrics(font)
+        dh = fm.height() - app_fm.height()
+        compact = self._compact_panel_buttons
+        compact_value = "true" if compact else "false"
+        for group in self._panel_area_groups():
+            group.setFont(font)
+            # Each child too: one with a style sheet of its own (most of
+            # them) does not take its parent's font.
+            for child in group.findChildren(QWidget):
+                child.setFont(font)
+            for widget in group.findChildren(QPushButton) + group.findChildren(QComboBox):
+                fixed_h = widget.minimumHeight() == widget.maximumHeight()
+                if not hasattr(widget, "_base_dims"):
+                    if not fixed_h:
+                        continue  # sized by its layout: the font is enough
+                    fixed_w = widget.minimumWidth() == widget.maximumWidth()
+                    widget._base_dims = (widget.minimumWidth() if fixed_w else None, widget.minimumHeight())
+                base_w, base_h = widget._base_dims
+                is_button = isinstance(widget, QPushButton)
+                if is_button and widget.property("compact") != compact_value:
+                    widget.setProperty("compact", compact_value)
+                    widget.style().unpolish(widget)
+                    widget.style().polish(widget)
+                text = widget.text() if is_button else ""
+                if compact and is_button:
+                    h = fm.height() + 4
+                    w = fm.horizontalAdvance(text) + 12
+                    if not widget.icon().isNull():
+                        w += widget.iconSize().width() + 4
+                elif compact:
+                    h = fm.height() + 6
+                    w = None
+                else:
+                    h = base_h + dh
+                    w = None if base_w is None else (
+                        base_w + fm.horizontalAdvance(text) - app_fm.horizontalAdvance(text))
+                widget.setFixedHeight(max(1, h))
+                if base_w is not None and w is not None:
+                    widget.setFixedWidth(max(1, w))
+        # Duplicate Finder mode's excerpt measures its arrangements once.
+        if getattr(self, "comparison_copy_group", None) is not None:
+            self._excerpt_needs = None
+            if hasattr(self, "_schedule_cmp_copy_offset"):
+                self._schedule_cmp_copy_offset()
 
     def _panel_buttons(self):
         """(uniform, own_width): the panel's buttons sharing one size, and
@@ -98,6 +160,9 @@ class PanelButtonsMixin:
             return
         font = self._panel_button_font()
         compact = "true" if self._compact_panel_buttons else "false"
+        for group in self._panel_groups():
+            group.setFont(font)  # its title too
+        self._apply_area_group_fonts(font)
         for btn in uniform + own_width:
             btn.setFont(font)
             if btn.property("compact") != compact:

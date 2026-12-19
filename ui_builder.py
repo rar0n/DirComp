@@ -1022,6 +1022,46 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         except RuntimeError:
             return  # replaced by a UI rebuild
 
+    def _show_layout_busy(self):
+        """While the window is being resized (button groups and Settings
+        sections re-arranging), the status-line bar -- and its Settings
+        tab copy -- shows busy; it goes back to idle once no resize has
+        come in for a moment (the timer only fires when the event loop is
+        idle again, i.e. after the relayout work is done). Left alone
+        while an operation drives the bar (2026-12-19)."""
+        bar = getattr(self, "progress_bar", None)
+        if bar is None or getattr(self, "active_transfer_progress", None) is not None:
+            return
+        try:
+            if not bar.property("busy"):
+                bar.setProperty("busy", True)
+                bar.style().unpolish(bar)
+                bar.style().polish(bar)
+                bar.setRange(0, 0)
+        except RuntimeError:
+            return  # replaced by a UI rebuild
+        timer = getattr(self, "_layout_busy_timer", None)
+        if timer is None:
+            timer = QTimer(self)
+            timer.setSingleShot(True)
+            timer.setInterval(300)
+            timer.timeout.connect(self._clear_layout_busy)
+            self._layout_busy_timer = timer
+        timer.start()
+
+    def _clear_layout_busy(self):
+        bar = getattr(self, "progress_bar", None)
+        if bar is None or getattr(self, "active_transfer_progress", None) is not None:
+            return
+        try:
+            bar.setProperty("busy", False)
+            bar.style().unpolish(bar)
+            bar.style().polish(bar)
+            bar.setRange(0, 1)
+            bar.setValue(0)
+        except RuntimeError:
+            pass  # replaced by a UI rebuild
+
     def _capture_ui_state(self) -> dict:
         return {
             "left_path": self.left.entry.text() if getattr(self.left, "entry", None) else "",

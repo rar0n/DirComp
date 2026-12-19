@@ -121,6 +121,9 @@ class ResponsiveLayoutMixin:
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
+        # Busy bar while the layout re-arranges (see _show_layout_busy).
+        if self.isVisible():
+            self._show_layout_busy()
         self._update_responsive_layout()
 
     def showEvent(self, event):

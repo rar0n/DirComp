@@ -254,8 +254,10 @@ class SyncMixin:
         tree = pane.tree
         paths = list(dict.fromkeys([*kept, os.path.normpath(folder)]))
         tree.clearSelection()
-        self._select_paths_in_tree(tree, paths, auto_expand=False, select_subtree=False,
-                                   expand_matched_dirs=False)
+        # Expand To Selection: open the folders down to the trail's
+        # deeper selected folders.
+        self._select_paths_in_tree(tree, paths, auto_expand=self._expand_folders_matching_selection_enabled(),
+                                   select_subtree=False, expand_matched_dirs=False)
         target = os.path.normcase(os.path.normpath(folder))
         for i in range(tree.topLevelItemCount()):
             item = tree.topLevelItem(i)

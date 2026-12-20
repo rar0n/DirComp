@@ -100,5 +100,5 @@ One entry per day, under that day's last version, naming the main features
              Select... (the Select group's functions).
 2026.12.20.17 Change dates (File Op group's Dates button, right-click): set, year only, shift,
              copy from the other pane / another date / the name; undoable.
-2026.12.20.19 Statistics View "Zoom to" button removed; going up a folder adds
+2026.12.20.20 Statistics View "Zoom to" button removed; going up a folder adds
              the folder you came from to the selection.

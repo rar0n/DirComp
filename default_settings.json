@@ -26,6 +26,8 @@
   "compact_settings_layout": false,
   "binary_sizes": false,
   "pane_drag_and_drop": false,
+  "show_buttons": true,
+  "show_statistics_view": true,
   "context_menu_separator": 1,
   "context_menu_column_spaces": 2,
   "context_menu_indent_spaces": 2,

@@ -63,7 +63,7 @@ _SHARED_WIDGET_KEYS = frozenset({
     "ignore_file_extensions", "first_name_only",
     "cache_hashed_folders",
     "folder_counts_include_subfolders", "compact_settings_layout",
-    "binary_sizes", "pane_drag_and_drop", "tooltips", "undo_levels", "undo_mode", "undo_folder_name", "undo_max_gb", "undo_max_days", "undo_external_mode", "context_menu_separator", "context_menu_column_spaces", "context_menu_indent_spaces",
+    "binary_sizes", "pane_drag_and_drop", "tooltips", "show_buttons", "show_statistics_view", "undo_levels", "undo_mode", "undo_folder_name", "undo_max_gb", "undo_max_days", "undo_external_mode", "context_menu_separator", "context_menu_column_spaces", "context_menu_indent_spaces",
     "context_menu_nice_format",
     "sync_warn_enabled", "sync_warn_percent", "sync_min_enabled", "sync_min_files", "sync_overwrite",
     "mouse_drag_tolerance", "date_format", "date_format_custom",
@@ -230,6 +230,8 @@ class SettingsMixin:
             "binary_sizes": getattr(self, "use_binary_sizes_cb", None),
             "pane_drag_and_drop": getattr(self, "pane_dnd_cb", None),
             "tooltips": getattr(self, "tooltips_cb", None),
+            "show_buttons": getattr(self, "show_buttons_cb", None),
+            "show_statistics_view": getattr(self, "show_statistics_view_cb", None),
             "undo_levels": getattr(self, "undo_levels_spin", None),
             "undo_mode": getattr(self, "undo_mode_combo", None),
             "undo_folder_name": getattr(self, "undo_folder_name_edit", None),
@@ -613,10 +615,15 @@ class SettingsMixin:
             if not quiet:
                 self._set_settings_status(f"Could not load settings: {exc}")
             return
-        for name, widget in self._settings_widgets().items():
+        for name in list(self._settings_widgets()):
             if name not in data or name not in _SHARED_WIDGET_KEYS:
                 continue  # per-theme values are applied with their set below
-            self._set_widget_value(widget, data[name])
+            # Looked up afresh each time: a value that rebuilds the window
+            # (Symmetrical (ish) GUI) replaces the widgets after it, and a
+            # value set on a replaced one would be lost (2026-12-20).
+            widget = self._settings_widgets().get(name)
+            if widget is not None:
+                self._set_widget_value(widget, data[name])
         for side in ("left", "right"):
             pane = getattr(self, side, None)
             if pane is None:

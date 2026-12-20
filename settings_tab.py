@@ -557,14 +557,32 @@ class SettingsTabMixin:
         # independent, and deliberately placed alongside Unnatural
         # scrolling since the two are meant to be combinable (see either
         # one's tooltip).
-        # A blank line (row 3) sets the two scroll options apart from the
+        # Row 3 (2026-12-20): "Buttons" under Symmetrical (ish) GUI and
+        # "Statistics View" beside it, under Scan expanded folders (not
+        # indented). The real settings: the Main tab's copies (Quick
+        # Options, and Extra copies keep in Duplicate Finder mode while the
+        # buttons are hidden) mirror these -- see PanelVisibilityMixin.
+        self.show_buttons_cb = QCheckBox("Buttons")
+        self.show_buttons_cb.setChecked(self._show_buttons)
+        self.show_buttons_cb.setToolTip(
+            "Buttons: show the button groups under the panes; off gives the File List and Statistics Views the room.")
+        self.show_buttons_cb.toggled.connect(self._on_show_buttons_toggled)
+        global_grid.addWidget(self.show_buttons_cb, 3, 0)
+        self.show_statistics_view_cb = QCheckBox("Statistics View")
+        self.show_statistics_view_cb.setChecked(self._show_statistics_view)
+        self.show_statistics_view_cb.setToolTip(
+            "Statistics View: show each pane's Statistics View; off gives the File List View the room.")
+        self.show_statistics_view_cb.toggled.connect(self._on_show_statistics_view_toggled)
+        global_grid.addWidget(self.show_statistics_view_cb, 3, 2)
+
+        # A blank line (row 4) sets the two scroll options apart from the
         # options above them.
         scroll_gap = QWidget()
         scroll_gap.setFixedHeight(QFontMetrics(self.font()).height())
-        global_grid.addWidget(scroll_gap, 3, 0, 1, 7)
-        _add_synced("unnatural_scrolling_cb", "Unnatural scrolling", 4, 0)
-        _add_synced("invert_statistics_zoom_cb", "Invert scrollwheel zoom direction", 4, 2)
-        # Row 3, column 4 (under Use Binary sizes): how this tab packs its blocks (see
+        global_grid.addWidget(scroll_gap, 4, 0, 1, 7)
+        _add_synced("unnatural_scrolling_cb", "Unnatural scrolling", 5, 0)
+        _add_synced("invert_statistics_zoom_cb", "Invert scrollwheel zoom direction", 5, 2)
+        # Row 2, column 4 (under Use Binary sizes): how this tab packs its blocks (see
         # FlowLayout's `compact`). Only exists here, no Main-tab primary.
         self.compact_settings_layout_cb = QCheckBox("Settings compacter 2")
         self.compact_settings_layout_cb.setChecked(self._compact_settings_layout)
@@ -574,12 +592,12 @@ class SettingsTabMixin:
         self.compact_settings_layout_cb.toggled.connect(self._on_compact_settings_layout_toggled)
         global_grid.addWidget(self.compact_settings_layout_cb, 2, 4)
 
-        # Row 4, column 4: "Tooltips" -- show tooltips anywhere in the app.
+        # Row 5, column 4: "Tooltips" -- show tooltips anywhere in the app.
         self.tooltips_cb = QCheckBox("Tooltips")
         self.tooltips_cb.setChecked(self._tooltips_enabled)
         self.tooltips_cb.setToolTip("Show tooltips like this one when hovering buttons and options.")
         self.tooltips_cb.toggled.connect(self._on_tooltips_toggled)
-        global_grid.addWidget(self.tooltips_cb, 4, 4)
+        global_grid.addWidget(self.tooltips_cb, 5, 4)
         set_tooltips_enabled(self._tooltips_enabled)
 
         # Row 7: File List View folder-open history -- how many entries

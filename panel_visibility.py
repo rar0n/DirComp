@@ -1,0 +1,101 @@
+"""
+PanelVisibilityMixin: Settings tab -> Options -> "Buttons" and "Statistics
+View" (2026-12-20), with copies in Quick Options (both modes) and, in
+Duplicate Finder mode while the buttons are hidden, in "Extra copies keep".
+
+Buttons off: the button groups under the panes (each pane's Select / File
+Op / Clipboard and the central Both Panes group) are hidden; in Duplicate
+Finder mode the Comparison Options excerpt and Quick Options too. What is
+left of that row -- the Global File Filter and Quick Options (Duplicate
+Finder: "Extra copies keep") -- meets in the middle (CenterSplitLayout), so
+the File List and Statistics Views above get the room.
+
+Statistics View off: each pane's Statistics View (the lower half of the
+pane's splitter) is hidden, so its File List View gets the whole height.
+
+Only visibility changes: nothing is rebuilt, so the panes keep their
+contents, selection and expanded folders.
+"""
+
+from PySide6.QtWidgets import QCheckBox
+
+
+class PanelVisibilityMixin:
+
+    # ------------------------------------------------------------ Handlers
+
+    def _on_show_buttons_toggled(self, checked):
+        self._show_buttons = bool(checked)
+        self._apply_buttons_visibility()
+
+    def _on_show_statistics_view_toggled(self, checked):
+        self._show_statistics_view = bool(checked)
+        self._apply_statistics_visibility()
+
+    # ------------------------------------------------------------- Copies
+
+    def _visibility_copies(self) -> tuple[QCheckBox, QCheckBox]:
+        """New (Buttons, Statistics View) checkboxes for the Main tab, kept in
+        step with the Settings tab's (see ComparisonCopyMixin._mirror_checkbox)."""
+        return (self._mirror_checkbox(self.show_buttons_cb),
+                self._mirror_checkbox(self.show_statistics_view_cb))
+
+    # -------------------------------------------------------------- Apply
+
+    def _apply_panel_visibility(self):
+        """Both settings, for a freshly built Main tab (_finish_main_tab)."""
+        self._apply_buttons_visibility()
+        self._apply_statistics_visibility()
+
+    def _apply_buttons_visibility(self):
+        show = bool(getattr(self, "_show_buttons", True))
+        dual = self._dual_pane_enabled
+        left_cluster = getattr(self.left, "cluster_container", None)
+        if left_cluster is None:
+            return  # mid-construction
+        try:
+            left_cluster.setVisible(show)
+            right_cluster = getattr(self.right, "cluster_container", None)
+            if right_cluster is not None:
+                # Duplicate Finder mode never shows the right pane's buttons.
+                right_cluster.setVisible(show and dual)
+            for name in ("both_panes_group",):
+                group = getattr(self, name, None)
+                if group is not None:
+                    group.setVisible(show)
+            if not dual:
+                # The upper part of the Duplicate Finder block; "Extra copies
+                # keep" stays, and takes over Buttons / Statistics View.
+                for name in ("comparison_copy_group", "global_options_group"):
+                    group = getattr(self, name, None)
+                    if group is not None:
+                        group.setVisible(show)
+                for cb in getattr(self, "_keep_visibility_copies", ()):
+                    cb.setVisible(not show)
+        except RuntimeError:
+            return  # replaced by a UI rebuild
+        row_layout = getattr(self, "_cluster_row_layout", None)
+        if row_layout is not None:
+            row_layout.invalidate()
+        if show:
+            # Arranged for the width they have now (it may have changed
+            # while they were hidden).
+            self._relayout_all_clusters(force=True)
+            if not dual:
+                self._schedule_cmp_copy_offset()
+
+    def _apply_statistics_visibility(self):
+        show = bool(getattr(self, "_show_statistics_view", True))
+        for pane in (self.left, self.right):
+            stats = getattr(pane, "_stats_widget", None)
+            splitter = getattr(pane, "file_stats_splitter", None)
+            if stats is None:
+                continue
+            try:
+                if stats.isHidden() == show:
+                    stats.setVisible(show)
+                    if show and splitter is not None:
+                        # Back at the File List / Statistics View ratio.
+                        self._apply_file_list_ratio_to_splitter(splitter)
+            except RuntimeError:
+                pass  # replaced by a UI rebuild

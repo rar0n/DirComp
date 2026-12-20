@@ -199,6 +199,7 @@ python main.py
 In any case, I will suggest that you make 2 dummy test folders with unimportant files and folders in them, some of which are copies of each other's contents.
 Add each folder to it's own left / right pane, and just play with the software to see how it works.
 
+(I think this will be my main instruction - the "self tutorial")
 
 ## **IMPORTANT NOTE ! (Again)**
 **Use this at your own risk!**
@@ -208,7 +209,7 @@ Back up your files!
 ### NOTE!
 File listings depend on:
 - **Hidden items** made from selections (using the "Select" group **Hide** button)
-- **Global File Filter** (lower left) Aany selections are OR-ed, optionally everything inverted
+- **Global File Filter** (lower left) Any selections are OR-ed, optionally everything inverted
 - **Recursive Folder Selections** (lower right or settings tab) Whether or not to scan inside non-expanded folders in the upper tree view
 
 **These can all be reset by the central "Show all" button in "Both Panes" button group**
@@ -229,7 +230,7 @@ File listings depend on:
 
   The right-side pane is re-used, listing duplicates found in the left pane's folder in the treeview / File List View.
   2 modes:
-  - In folders - Shows the parent folders of any duplicate files)
+  - In folders - Shows the parent folders of any duplicate files
   - In file sets - Shows just the file listed pr. duplicate set.
 
   In this mode, the right pane's button groups is swapped for most of the **Comparison Options** settings.
@@ -247,7 +248,7 @@ Each pane (left and right) shows files or folders in 2 different views
 
 
 - ### Button panels
-  The buttons at the bottom part is divided into a few groups
+  The buttons at the bottom part is divided into a few groups (Most functions are also in the context menu). Buttons can be hidden.
   - Select
   - File Op
   - Clipboard

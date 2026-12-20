@@ -88,7 +88,7 @@ One entry per day, under that day's last version, naming the main features
 2026.12.19.13 GUI Accessibility (Global Settings): font sizes for the GUI, titles,
              File List View, Statistics View and buttons, Compact buttons.
              Hide button toggles to Unhide; Settings layout and SV tweaks.
-2026.12.20.5 Undo (top of Both Panes, Ctrl+Z, history on right-click, Settings ->
+2026.12.20.6 Undo (top of Both Panes, Ctrl+Z, history on right-click, Settings ->
              Undo levels) for Rename, Copy/Move, Paste, drops, New Folder and
              Delete (back from the trash); F2 renames. Batch rename dialog
              (find/replace, name patterns, case, live preview). "Unhide both" removed.

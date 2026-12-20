@@ -264,23 +264,28 @@ class UndoOpsMixin:
         problems = []
         QApplication.setOverrideCursor(Qt.WaitCursor)
         try:
-            self._undo_entries_run(entries, restored, problems)
+            changed = self._undo_entries_run(entries, restored, problems)
         finally:
             QApplication.restoreOverrideCursor()
         self._update_undo_button()
         self._update_undo_settings_label()
-        if restored:
+        # Re-read the panes whenever anything changed on disk -- also when
+        # nothing is left to select (an undone copy just goes away).
+        if changed or restored:
             self._after_undo(restored)
         if problems:
             QMessageBox.warning(self, "Undo completed with problems",
                                 "These items were left as they are:\n\n" + "\n".join(problems[:30])
                                 + (f"\n... and {len(problems) - 30} more" if len(problems) > 30 else ""))
 
-    def _undo_entries_run(self, entries, restored, problems):
+    def _undo_entries_run(self, entries, restored, problems) -> bool:
+        """Undo `entries` in order; True if any of them was (partly) undone."""
+        changed = False
         for entry in entries:
             done, entry_problems, paths = self._undo_one_entry(entry)
             restored.extend(paths)
             if done:
+                changed = True
                 problems.extend(entry_problems)
                 self._undo_journal().remove(entry)
                 continue
@@ -296,6 +301,7 @@ class UndoOpsMixin:
             if answer == QMessageBox.Yes:
                 self._undo_journal().remove(entry)
             break
+        return changed
 
     def _undo_one_entry(self, entry: dict):
         """(done, problems, restored paths) for one entry. `done`: some of
@@ -558,6 +564,8 @@ class UndoOpsMixin:
             self._clear_cut_marks()
         first = next(iter(by_pane.values()), (None, None))[0]
         self.update_listings(initiating_pane=first)
+        if not by_pane:
+            return
         # Only the items themselves: a restored folder is neither opened
         # nor has its contents selected; its parents open only with Expand
         # To Selection on.

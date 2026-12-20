@@ -1,11 +1,14 @@
 # DirComp - Directory Compare and Duplicate Finder
-Python app for Windows and Linux (Tested Windows 10 and Linux Mint 21.3)
+And file structure exploration
+
+Python app for Windows and Linux (Tested Windows 10 (not everything yet) and Linux Mint 21.3)
 
 ## Two modes
 - Compare Folders
 - Duplicate Finder
 
-**WIP! (Work in progress)**
+**Ta-daa!** Kinda finished! (When are these things really finished?) In spin-down WIP phase. Expect some minor tweaks, maybe debugging if something is found.
+
 
 ## **IMPORTANT NOTE !**
 **Use this at your own risk!**
@@ -15,17 +18,18 @@ Back up your files! (And also your folders!)
 
 ### Compare Folders (My Dark based colorful theme)
 
-<img width="1780" height="1218" alt="image" src="https://github.com/user-attachments/assets/b692a096-993c-4fcf-baab-362282eff868" />
+<img width="1780" height="1218" alt="image" src="https://github.com/user-attachments/assets/65fb382b-3fe3-49ec-a92f-48f6a335f8f9" />
 
 
 ### Duplicate Finder  (Gloaming Grey theme)
 
-<img width="1780" height="1218" alt="image" src="https://github.com/user-attachments/assets/d51c6e78-8152-420f-9354-290c0036c7df" />
+<img width="1780" height="1218" alt="image" src="https://github.com/user-attachments/assets/d285814c-0fc6-4c1e-88e3-b10778b88488" />
 
 
 ### Settings (Light theme)
 
-<img width="1780" height="1218" alt="image" src="https://github.com/user-attachments/assets/50d46182-87dd-4085-8763-e252d24ec131" />
+<img width="1780" height="1218" alt="image" src="https://github.com/user-attachments/assets/a683cc8d-03b9-4499-a252-54525e1dcd7d" />
+
 
 
 
@@ -48,26 +52,28 @@ Back up your files! (And also your folders!)
   - Filename filter (filename extensions etc.)
 
 ### Nice-to-have
+- Undo! (It may take space and some use trash, so if you empty it = only partial undo)
 - Lots of customization
   - GUI accessibility
     - Font size and GUI element (buttons etc) sizes mostly
   - Colors. Lots of colors!
+- Batch rename
+- Batch re-date
 - Link folders to sync (opening one in a pane loads the other in the other pane)
-- Save selected items as a plain text list
 - Sticky scroll (VSCode like but for folders)
   - Pin outermost or innermost folders, up to a portion of the treeview / FLV
 - Indentation lines in different styles
   - Optional indentation line breaks for collapsed folders or sticky scroll pinned folders
   - Color gradients for deeper levels.
+- Save selected items as a plain text list
 - Dynamically re-organized Settings tab groups
   - (Better GUI utilization with different GUI sizes)
   - Should work on a pretty small-ish screen on say 1366x768 (if you also set a small font, compact buttons and resize window)
 
 ### Road map / planned wish list / Maybe
-
+Basically done, but who knows
+- Finish this readme? (Starting to doubt it)
 - Layout tweaks (always)
-- Undo? (maybe)
-- Batch rename
 - Other?
 
 ### Vibe coded
@@ -77,9 +83,7 @@ Yes. I don't know Python that well. Claude does though :-)
 Started with Claude 5.something free over a couple of months (August 2026), continued for a couple more with a sub, mostly Claude Sonnet 5.5 at medium effort. Currently using Claude Opus 5.5.
 This is not a one-shot slop (if I may say so myself). Ok so it might have been a bit janky in the beginning, but it's a lot less now imho. I'm happy with how this has turned out so far.
 
-Note: Most of the source code comments is Claude's. Some (not all) of the
-      reasoning behind _why_ something is done is Claude's assumption and
-      _may_ be a bit off. But a lot is on-point as well!
+Note: Most of the source code comments is Claude's.
 
 
 ## Install

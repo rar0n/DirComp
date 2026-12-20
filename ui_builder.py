@@ -337,6 +337,13 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             # Settings tab -> Undo -> "Undo levels" (UndoOpsMixin): how many
             # undo entries are kept; 0 = Undo off.
             self._undo_levels = 20
+            # ... "Undo mode" (0 Full: overwritten items kept in undo
+            # folders, 1 Partial: not kept, 2 Off), the undo folders' name,
+            # and limits on them (0 = none).
+            self._undo_mode_value = 0
+            self._undo_folder_name_value = ".DirComp-undo"
+            self._undo_max_gb = 10
+            self._undo_max_days = 30
             # Settings tab -> Sync Settings (see FolderSyncMixin._sync_mismatch).
             self._sync_warn_enabled = True
             self._sync_warn_percent = 50

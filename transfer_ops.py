@@ -1294,6 +1294,7 @@ class TransferMixin:
                     continue
 
             replaced = os.path.exists(dest)
+            backup = None  # where the replaced item was kept, for Undo
             if replaced:
                 if overwrite_policy is None:
                     choice = QMessageBox.question(
@@ -1319,12 +1320,16 @@ class TransferMixin:
                 # A file copied in chunks (see _copy_file_in_chunks)
                 # replaces the old one only once complete, so a Cancel
                 # midway leaves the old file as it was: keep it until then.
+                # Undo mode Full: the old item goes to its drive's undo
+                # folder instead of away (see UndoOpsMixin._undo_backup).
                 if not (pending_bytes >= _CHUNK_MIN and os.path.isfile(dest)):
+                    backup = self._undo_backup(dest)
                     try:
-                        if os.path.isdir(dest):
-                            shutil.rmtree(dest)
-                        else:
-                            os.remove(dest)
+                        if backup is None:
+                            if os.path.isdir(dest):
+                                shutil.rmtree(dest)
+                            else:
+                                os.remove(dest)
                     except OSError as e:
                         errors.append(f"{dest}: {e}")
                         advance(pending_bytes)
@@ -1334,7 +1339,15 @@ class TransferMixin:
                 if pending_bytes >= _CHUNK_MIN:
                     # Big file, really copied (a copy, or a move to
                     # another drive): in chunks, the bar moving with it.
-                    status = self._copy_file_in_chunks(src, dest, advance)
+                    # Replacing one with Undo mode Full: the old version
+                    # goes to the undo folder once the new one is complete.
+                    before = None
+                    if replaced and os.path.isfile(dest) and self.__dict__.get("_undo_stash") is not None:
+                        held = {}
+                        before = lambda d=dest, h=held: h.update(self._undo_backup(d) or {})
+                    status = self._copy_file_in_chunks(src, dest, advance, before_replace=before)
+                    if before is not None:
+                        backup = held or None
                     if status == "partial":
                         errors.append(f"{dest}: cancelled while overwriting -- this file is incomplete")
                     if status != "done":
@@ -1356,7 +1369,8 @@ class TransferMixin:
             # Undo: a move goes back, a new copy goes to the trash; what
             # an overwrite replaced is gone (Undo reports it).
             if replaced:
-                self._undo_capture_add({"k": "overwrite", "src": src, "dest": dest, "move": bool(move)})
+                self._undo_capture_add({"k": "overwrite", "src": src, "dest": dest, "move": bool(move),
+                                        **(backup or {}), **self._undo_file_stamp(dest)})
             else:
                 self._undo_capture_add({"k": "move" if move else "copy", "src": src, "dest": dest,
                                         **self._undo_file_stamp(dest)})

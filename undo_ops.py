@@ -17,7 +17,11 @@ _UNDO_ENTRY_HANDLERS that undoes a whole entry; later ops (Paste, Move,
 Delete, Sync, date edits) add theirs there.
 
 Settings tab -> Global Settings -> Undo: "Undo levels" (how many entries
-are kept; 0 = Undo off) and "Clear undo history".
+are kept; 0 = Undo off), "Undo mode" (Full: overwritten items are kept in
+each drive's undo folder, see undo_folders; Partial: they aren't; Off),
+the undo folder name, "Max size per drive", "Max age" and "Clear undo
+history" (entries and undo folders). At startup the history is checked
+against the undo folders (_undo_startup_check).
 """
 
 from __future__ import annotations
@@ -26,13 +30,14 @@ import os
 import shutil
 import time
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import QApplication, QMenu, QMessageBox
 
 import batch_rename
 import trash_restore
 from trash_compat import send2trash, SEND2TRASH_AVAILABLE
+import undo_folders
 from undo_journal import UndoJournal
 
 # How many entries the history menu lists (the rest: "... N older").
@@ -52,18 +57,82 @@ class UndoOpsMixin:
     def _undo_levels_value(self) -> int:
         return int(getattr(self, "_undo_levels", 20))
 
-    def _undo_record(self, op: str, label: str, actions: list, backup_dirs=None):
+    # Settings tab -> Undo -> "Undo mode".
+    UNDO_FULL, UNDO_PARTIAL, UNDO_OFF = 0, 1, 2
+
+    def _undo_mode(self) -> int:
+        return int(getattr(self, "_undo_mode_value", self.UNDO_FULL))
+
+    def _undo_folder_name(self) -> str:
+        name = (getattr(self, "_undo_folder_name_value", "") or "").strip()
+        return name if name and os.sep not in name and "/" not in name else undo_folders.DEFAULT_FOLDER_NAME
+
+    def _undo_record(self, op: str, label: str, actions: list, backup_dirs=None, extra=None):
         """Called by a file operation once it is done: remember how to
-        undo it. Does nothing with Undo off (Undo levels 0)."""
-        self._undo_journal().add(op, label, actions, self._undo_levels_value(), backup_dirs)
+        undo it. Does nothing with Undo off (Undo mode Off or Undo levels
+        0) -- then the backups made for it go at once."""
+        if self._undo_mode() == self.UNDO_OFF or self._undo_levels_value() <= 0:
+            for d in backup_dirs or []:
+                shutil.rmtree(d, ignore_errors=True)
+            return
+        self._undo_journal().add(op, label, actions, self._undo_levels_value(), backup_dirs, extra)
+        self._undo_trim_limits()
         self._update_undo_button()
+        self._update_undo_settings_label()
+
+    def _undo_trim_limits(self):
+        """Settings -> Undo: entries older than "Max age" days go, and the
+        oldest entries holding backups on a drive go while that drive's
+        undo folder holds more than "Max size per drive" (0 = no limit)."""
+        journal = self._undo_journal()
+        days = int(getattr(self, "_undo_max_days", 0) or 0)
+        limit_gb = float(getattr(self, "_undo_max_gb", 0) or 0)
+        entries = journal.entries()
+        if days > 0:
+            cutoff = time.time() - days * 86400
+            for entry in [e for e in entries if (e.get("time") or 0) < cutoff]:
+                journal.remove(entry)
+                entries.remove(entry)
+        if limit_gb > 0:
+            limit = limit_gb * 1e9
+            totals = {}
+            for entry in entries:
+                for undo_dir, size in (entry.get("bytes_by_undo_dir") or {}).items():
+                    totals[undo_dir] = totals.get(undo_dir, 0) + size
+            for entry in list(entries):  # oldest first
+                over = [d for d, size in (entry.get("bytes_by_undo_dir") or {}).items()
+                        if totals.get(d, 0) > limit]
+                if not over:
+                    continue
+                for undo_dir, size in (entry.get("bytes_by_undo_dir") or {}).items():
+                    totals[undo_dir] -= size
+                journal.remove(entry)
+
+    def _undo_backup(self, path: str) -> "dict | None":
+        """An operation is about to overwrite `path`: with Undo mode Full,
+        move it into its drive's undo folder first. {"backup": where} or
+        None (Partial/Off, or no undo folder possible on that drive --
+        the caller then goes on as without undo)."""
+        stash = self.__dict__.get("_undo_stash")
+        if stash is None:
+            return None
+        saved = stash.stash(path)
+        if saved is None:
+            return None
+        self._cache_path_deleted(path)
+        return {"backup": saved["stash"]}
 
     # -------------------------------------------- recording file operations
 
     def _undo_capture_begin(self):
         """Start collecting the actions of one operation (a Paste, Move,
-        ...); _undo_capture_commit makes them one undo entry."""
+        ...); _undo_capture_commit makes them one undo entry. With Undo
+        mode Full, overwritten items go to the undo folders meanwhile."""
         self.__dict__["_undo_capture"] = []
+        recording = self._undo_mode() != self.UNDO_OFF and self._undo_levels_value() > 0
+        self.__dict__["_undo_stash"] = (
+            undo_folders.UndoStash(time.time_ns(), self._undo_folder_name())
+            if recording and self._undo_mode() == self.UNDO_FULL else None)
 
     def _undo_capture_add(self, action: dict):
         capture = self.__dict__.get("_undo_capture")
@@ -72,8 +141,14 @@ class UndoOpsMixin:
 
     def _undo_capture_commit(self, label: str, op: str = "transfer"):
         actions = self.__dict__.pop("_undo_capture", None)
+        stash = self.__dict__.pop("_undo_stash", None)
+        dirs = stash.session_dirs if stash is not None else []
         if actions:
-            self._undo_record(op, label, actions)
+            extra = {"bytes_by_undo_dir": stash.bytes_by_undo_dir} if stash is not None else None
+            self._undo_record(op, label, actions, backup_dirs=dirs, extra=extra)
+        else:
+            for d in dirs:
+                shutil.rmtree(d, ignore_errors=True)
 
     def _makedirs_recorded(self, path: str):
         """os.makedirs, noting each folder it really creates (for Undo)."""
@@ -132,7 +207,8 @@ class UndoOpsMixin:
         if button is None:
             return
         try:
-            newest = self._undo_journal().newest() if self._undo_levels_value() > 0 else None
+            newest = (self._undo_journal().newest()
+                      if self._undo_levels_value() > 0 and self._undo_mode() != self.UNDO_OFF else None)
             button.setEnabled(newest is not None)
             if newest is None:
                 tip = "Undo: revert the last file operation (nothing to undo now)."
@@ -171,24 +247,92 @@ class UndoOpsMixin:
         clear.setEnabled(bool(entries))
         menu.exec(button.mapToGlobal(pos))
 
+    def _known_undo_dirs(self) -> "set[str]":
+        """Every drive's undo folder DirComp knows of: those the history
+        uses, and those of the drives the panes show."""
+        dirs = set()
+        for entry in self._undo_journal().entries():
+            for d in entry.get("backup_dirs") or []:
+                dirs.add(os.path.normpath(os.path.dirname(d)))
+        for pane in (getattr(self, "left", None), getattr(self, "right", None)):
+            root = pane.entry.text() if pane is not None else ""
+            if root and os.path.isdir(root):
+                for d in undo_folders.undo_dir_candidates(root, self._undo_folder_name()):
+                    dirs.add(os.path.normpath(d))
+        return dirs
+
     def _on_clear_undo_history(self):
         n = self._undo_journal().count()
-        if not n:
+        undo_dirs = {d for d in self._known_undo_dirs() if os.path.isdir(d)}
+        if not n and not undo_dirs:
             return
         answer = QMessageBox.question(
             self, "Clear undo history",
-            f"Forget all {n} undo entr{'y' if n == 1 else 'ies'}? This can't be undone.")
+            f"Forget all {n} undo entr{'y' if n == 1 else 'ies'} and delete the undo folders "
+            "(with the overwritten items kept there)? This can't be undone.")
         if answer == QMessageBox.Yes:
             self._undo_journal().clear()
+            for d in undo_dirs:
+                undo_folders.remove_session_dirs_in(d)
             self._update_undo_button()
             self._update_undo_settings_label()
+
+    def _on_undo_mode_changed(self, index):
+        self._undo_mode_value = int(index)
+        self._update_undo_button()
+
+    def _on_undo_limits_changed(self, _value=None):
+        spin_gb = getattr(self, "undo_max_gb_spin", None)
+        spin_days = getattr(self, "undo_max_days_spin", None)
+        if spin_gb is not None:
+            self._undo_max_gb = spin_gb.value()
+        if spin_days is not None:
+            self._undo_max_days = spin_days.value()
+        self._undo_trim_limits()
+        self._update_undo_button()
+        self._update_undo_settings_label()
+
+    def _undo_startup_check(self):
+        """Once, after startup: the history against the undo folders.
+        - An entry whose kept items' folder is gone (deleted by hand)
+          while its drive is there is marked "(partial)": Undo still does
+          the rest and lists what it can't. A drive that isn't there now
+          (unplugged) is skipped, not counted as missing.
+        - Operation folders in an undo folder that no entry refers to
+          are deleted (left over, e.g. after the history was deleted)."""
+        journal = self._undo_journal()
+        referenced = set()
+        for entry in journal.entries():
+            missing = False
+            for d in entry.get("backup_dirs") or []:
+                d = os.path.normpath(d)
+                referenced.add(d)
+                undo_dir = os.path.dirname(d)
+                drive_there = os.path.isdir(os.path.dirname(undo_dir))
+                if drive_there and not os.path.isdir(d):
+                    missing = True
+            if missing and not entry.get("partial"):
+                entry["partial"] = True
+                entry["label"] = f"{entry.get('label', '?')} (partial: kept items deleted)"
+                journal.update(entry)
+        for undo_dir in self._known_undo_dirs():
+            if os.path.isdir(undo_dir):
+                undo_folders.remove_session_dirs_in(undo_dir, keep=referenced)
+        self._update_undo_button()
+        self._update_undo_settings_label()
 
     def _update_undo_settings_label(self):
         label = getattr(self, "undo_history_count_label", None)
         if label is not None:
             try:
-                n = self._undo_journal().count()
-                label.setText(f"{n} entr{'y' if n == 1 else 'ies'} kept")
+                entries = self._undo_journal().entries()
+                n = len(entries)
+                kept = sum(sum((e.get("bytes_by_undo_dir") or {}).values()) for e in entries)
+                text = f"{n} entr{'y' if n == 1 else 'ies'} kept"
+                if kept:
+                    text += (f", {kept / 1e9:.2f} GB" if kept >= 1e8 else f", {kept / 1e6:.1f} MB"
+                             if kept >= 1e5 else f", {max(1, round(kept / 1e3))} kB") + " in undo folders"
+                label.setText(text)
             except RuntimeError:
                 pass
 
@@ -210,6 +354,8 @@ class UndoOpsMixin:
         keeps Ctrl+Z for its own text."""
         if self.__dict__.get("_undo_shortcuts"):
             return
+        # The history against the undo folders, once the window is up.
+        QTimer.singleShot(3000, self._undo_startup_check)
         undo = QShortcut(QKeySequence.Undo, self)
         undo.setContext(Qt.WindowShortcut)
         undo.activated.connect(self._on_undo_shortcut)
@@ -442,8 +588,48 @@ class UndoOpsMixin:
             elif k == "mkdir":
                 mkdirs.append(a["path"])
             elif k == "overwrite":
-                problems.append(f"{a['dest']}: replaced an older item, which can't be brought back yet, "
-                                "so the new one was left there.")
+                dest, src = a["dest"], a.get("src")
+                if not a.get("backup"):
+                    problems.append(f"{dest}: replaced an older item that wasn't kept (Undo mode Partial, "
+                                    "no undo folder possible, or overwriting without undo), so the new one "
+                                    "was left there.")
+                    continue
+                if not os.path.lexists(a["backup"]):
+                    problems.append(f"{dest}: its older version is no longer in the undo folder, so the "
+                                    "new one was left there.")
+                    continue
+                if not os.path.lexists(dest) or not self._stamp_matches(dest, a):
+                    problems.append(f"{dest}: changed since, so it was left there (its older version is "
+                                    f"still in {a['backup']}).")
+                    continue
+                if a.get("move"):
+                    if not src or os.path.lexists(src):
+                        problems.append(f"{src}: that name is taken again, so {dest} was left there.")
+                        continue
+                    try:
+                        os.makedirs(os.path.dirname(src), exist_ok=True)
+                        shutil.move(dest, src)
+                    except OSError as e:
+                        problems.append(f"{dest}: {e}")
+                        continue
+                    moved_back.append((dest, src))
+                    restored.append(src)
+                else:
+                    try:
+                        if SEND2TRASH_AVAILABLE:
+                            send2trash(dest)
+                        else:
+                            os.remove(dest)  # a copy of a file that still exists
+                    except Exception as e:  # noqa: BLE001 -- send2trash raises various
+                        problems.append(f"{dest}: {e}")
+                        continue
+                    self._cache_path_deleted(dest)
+                why = undo_folders.restore_stashed(a["backup"], dest)
+                if why:
+                    problems.append(f"{dest}: the older version couldn't be put back -- {why}.")
+                else:
+                    restored.append(dest)
+                done = True
         if moved_back:
             self._cache_files_moved(moved_back)
 

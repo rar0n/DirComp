@@ -3,9 +3,9 @@ FolderSyncMixin: the Both Panes group's "Sync" button -- makes the two
 panes' folders equal by copying, in both directions, whatever the other
 side lacks or has an older version of (newest Modified date wins).
 
-Nothing is ever deleted. A file that is overwritten is first sent to the
-trash (send2trash, as Delete does), so every change can be undone from
-there. Before anything happens a full overview is shown (see
+Nothing is ever deleted. A file that is overwritten is first moved to its
+drive's undo folder (Undo mode Full, see UndoOpsMixin) or else sent to the
+trash (send2trash, as Delete does); Undo reverts a whole Sync. Before anything happens a full overview is shown (see
 _sync_confirm) with a warning, the number and size of the copies in each
 direction, the files that will go to the trash, the conflicts that will be
 skipped and -- while a File Filter is active -- how many items it leaves
@@ -367,8 +367,10 @@ class FolderSyncMixin:
                     f"{updates} older file{'' if updates == 1 else 's'} will be OVERWRITTEN -- "
                     "no undo is possible (they do not go to the trash)."))
             elif updates:
-                bottom.append(f"<p>{updates} older file{'' if updates == 1 else 's'} will be moved to the "
-                              "trash before being replaced. Nothing is deleted otherwise.</p>")
+                where = ("their drive's undo folder (the trash where that's not possible), so Undo can "
+                         "put them back" if self._undo_mode() == self.UNDO_FULL else "the trash")
+                bottom.append(f"<p>{updates} older file{'' if updates == 1 else 's'} will be moved to "
+                              f"{where} before being replaced. Nothing is deleted otherwise.</p>")
             if conflicts_html:
                 bottom.append(conflicts_html)
             if name_filter.active:
@@ -599,7 +601,10 @@ class FolderSyncMixin:
                 parent = up
             os.makedirs(path, exist_ok=True)
             arrived[self.right if direction == _LR else self.left].extend(missing)
+            for d in reversed(missing):  # for Undo, outermost first
+                self._undo_capture_add({"k": "mkdir", "path": d})
 
+        self._undo_capture_begin()
         try:
             for index, (side, d_ops, d_mkdirs) in enumerate(phases):
                 if index:
@@ -630,6 +635,7 @@ class FolderSyncMixin:
                     else:
                         pane.tree.clearSelection()
         finally:
+            self._undo_capture_commit("2-way Sync")
             self._finish_transfer_progress()
             for side, _ops, _mk in phases:
                 if side in copied:
@@ -693,6 +699,15 @@ class FolderSyncMixin:
                     errors.append(f"{dest}: {e}")
                     advance(size)
                     continue
+                # Undo mode Full: the old version goes to its drive's undo
+                # folder (Undo puts it back); else, or if that's not
+                # possible there, to the trash as before.
+                held = {}
+
+                def keep_old(d=dest, h=held):
+                    h.update(self._undo_backup(d) or {})
+                    if not h:
+                        send2trash(d)
                 if size >= _CHUNK_MIN:
                     # Big file: copied in chunks to a part-file; the old
                     # version goes to the trash (or is overwritten) only
@@ -700,7 +715,7 @@ class FolderSyncMixin:
                     # error leaves it where it was.
                     try:
                         status = self._copy_file_in_chunks(
-                            src, dest, advance, before_replace=(lambda d=dest: send2trash(d)) if to_trash else None)
+                            src, dest, advance, before_replace=keep_old if to_trash else None)
                     except Exception as e:  # send2trash raises several kinds
                         errors.append(f"{dest}: {e}")
                         continue
@@ -711,8 +726,8 @@ class FolderSyncMixin:
                 else:
                     try:
                         if to_trash:
-                            # The old version is kept in the trash.
-                            send2trash(dest)
+                            # The old version is kept (undo folder or trash).
+                            keep_old()
                     except Exception as e:  # send2trash raises several kinds
                         errors.append(f"{dest}: {e}")
                         advance(size)
@@ -727,6 +742,11 @@ class FolderSyncMixin:
                     advance(size)
                 copied[side] += 1
                 pairs.append((src, dest))
+                if op["kind"] == "update":
+                    self._undo_capture_add({"k": "overwrite", "src": src, "dest": dest, "move": False,
+                                            **held, **self._undo_file_stamp(dest)})
+                else:
+                    self._undo_capture_add({"k": "copy", "src": src, "dest": dest, **self._undo_file_stamp(dest)})
                 arrived[self.right if op["dir"] == _LR else self.left].append(dest)
         finally:
             progress.cancel_verb = None

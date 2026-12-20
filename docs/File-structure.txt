@@ -43,6 +43,7 @@ transfer_ops.py        - 1,368 - Clipboard group, Move/Copy, New Folder, transfe
 trash_restore.py       -   190 - finding where Delete put items in the trash and putting them back, for Undo (TrashWatch, restore; no Qt)
 trash_compat.py        -    15 - optional send2trash shim for Delete
 ui_builder.py          - 1990 - window skeleton, status line, filter and global options (UiBuilderMixin)
+undo_folders.py        -   190 - per-drive undo folders: overwritten items kept for Undo (UndoStash), restore, cleanup (no Qt)
 undo_journal.py        -   200 - undo history on disk: one JSON file per entry in Undo/ (UndoJournal), no Qt
 undo_ops.py            -   330 - Undo button (Both Panes), its right-click history, Ctrl+Z, F2 rename, Undo settings (UndoOpsMixin)
 

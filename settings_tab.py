@@ -2942,10 +2942,58 @@ class SettingsTabMixin:
         lay.addWidget(spin_slider_inline(levels_label, self.undo_levels_spin,
                                          SpinSlider(self.undo_levels_spin, live=False)), 0, Qt.AlignLeft)
 
+        mode_row = QHBoxLayout()
+        mode_row.setContentsMargins(0, 0, 0, 0)
+        mode_row.addWidget(QLabel("Undo mode:"))
+        self.undo_mode_combo = QComboBox()
+        self.undo_mode_combo.addItems(["Full", "Partial", "Off"])
+        self.undo_mode_combo.setCurrentIndex(int(getattr(self, "_undo_mode_value", 0)))
+        self.undo_mode_combo.setToolTip(
+            "Undo mode: Full keeps overwritten items in undo folders so Undo can bring them back; "
+            "Partial undoes everything else; Off records nothing.")
+        self.undo_mode_combo.currentIndexChanged.connect(self._on_undo_mode_changed)
+        mode_row.addWidget(self.undo_mode_combo)
+        mode_row.addSpacing(12)
+        mode_row.addWidget(QLabel("Undo folder name:"))
+        self.undo_folder_name_edit = QLineEdit(getattr(self, "_undo_folder_name_value", ".DirComp-undo"))
+        self.undo_folder_name_edit.setToolTip(
+            "Undo folder name: the folder at the top of each drive where overwritten items are kept (Undo mode Full).")
+        self.undo_folder_name_edit.textChanged.connect(
+            lambda t: setattr(self, "_undo_folder_name_value", t.strip()))
+        mode_row.addWidget(self.undo_folder_name_edit)
+        mode_row.addStretch(1)
+        lay.addLayout(mode_row)
+
+        self.undo_max_gb_spin = SliderSpinBox()
+        self.undo_max_gb_spin.setRange(0, 1000)
+        self.undo_max_gb_spin.setSuffix(" GB")
+        self.undo_max_gb_spin.setValue(int(getattr(self, "_undo_max_gb", 10)))
+        self.undo_max_gb_spin.setToolTip(
+            "Max size per drive: the oldest undo entries go once a drive's undo folder holds more (0 = no limit).")
+        self.undo_max_gb_spin.valueChanged.connect(self._on_undo_limits_changed)
+        gb_label = QLabel("Max size per drive:")
+        self._sibling_aligned_rows.append((gb_label, self.undo_max_gb_spin))
+        lay.addWidget(spin_slider_inline(gb_label, self.undo_max_gb_spin,
+                                         SpinSlider(self.undo_max_gb_spin, live=False)), 0, Qt.AlignLeft)
+
+        self.undo_max_days_spin = SliderSpinBox()
+        self.undo_max_days_spin.setRange(0, 365)
+        self.undo_max_days_spin.setSuffix(" days")
+        self.undo_max_days_spin.setValue(int(getattr(self, "_undo_max_days", 30)))
+        self.undo_max_days_spin.setToolTip(
+            "Max age: undo entries older than this go, with what they kept in the undo folders (0 = no limit).")
+        self.undo_max_days_spin.valueChanged.connect(self._on_undo_limits_changed)
+        days_label = QLabel("Max age:")
+        self._sibling_aligned_rows.append((days_label, self.undo_max_days_spin))
+        lay.addWidget(spin_slider_inline(days_label, self.undo_max_days_spin,
+                                         SpinSlider(self.undo_max_days_spin, live=False)), 0, Qt.AlignLeft)
+
         row = QHBoxLayout()
         row.setContentsMargins(0, 0, 0, 0)
         clear_button = QPushButton("Clear undo history")
-        clear_button.setToolTip("Clear undo history: forget every undo entry (the Undo button's right-click menu lists them).")
+        clear_button.setToolTip(
+            "Clear undo history: forget every undo entry and delete the undo folders "
+            "(the Undo button's right-click menu lists the entries).")
         clear_button.clicked.connect(self._on_clear_undo_history)
         row.addWidget(clear_button)
         row.addSpacing(12)
@@ -2954,11 +3002,6 @@ class SettingsTabMixin:
         row.addStretch(1)
         lay.addLayout(row)
         self._update_undo_settings_label()
-
-        note = QLabel("Undoable so far: Rename, batch rename, Copy/Move, Paste, drops, Paste Folders, New Folder and Delete (not overwrites yet).")
-        note.setWordWrap(True)
-        note.setEnabled(False)
-        lay.addWidget(note)
 
         outer.addWidget(box)
         return group

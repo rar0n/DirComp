@@ -4,10 +4,12 @@ View" (2026-12-20), with copies in Quick Options (both modes) and, in
 Duplicate Finder mode while the buttons are hidden, in "Extra copies keep".
 
 Buttons off: the button groups under the panes (each pane's Select / File
-Op / Clipboard and the central Both Panes group) are hidden; in Duplicate
+Op / Clipboard) are hidden, and the central Both Panes group is cut down to
+Undo and Cancel; in Duplicate
 Finder mode the Comparison Options excerpt and Quick Options too. What is
-left of that row -- the Global File Filter and Quick Options (Duplicate
-Finder: "Extra copies keep") -- meets in the middle (CenterSplitLayout), so
+left of that row -- the Global File Filter, the short Both Panes group and
+Quick Options (Duplicate Finder: "Extra copies keep") -- gets the row's
+whole width (CenterSplitLayout), so
 the File List and Statistics Views above get the room.
 
 Statistics View off: each pane's Statistics View (the lower half of the
@@ -59,10 +61,17 @@ class PanelVisibilityMixin:
             if right_cluster is not None:
                 # Duplicate Finder mode never shows the right pane's buttons.
                 right_cluster.setVisible(show and dual)
-            for name in ("both_panes_group",):
-                group = getattr(self, name, None)
-                if group is not None:
-                    group.setVisible(show)
+            # Both Panes stays, abbreviated to Undo and Cancel (his two
+            # exceptions, 2026-12-20), between the Global File Filter and
+            # Quick Options / Extra copies keep.
+            kept = {getattr(self, "undo_button", None), getattr(self, "cancel_button", None)}
+            for button in getattr(self, "_both_panes_buttons", ()):
+                if button not in kept:
+                    button.setVisible(show)
+            group = getattr(self, "both_panes_group", None)
+            if group is not None and group.layout() is not None:
+                group.layout().invalidate()
+                group.updateGeometry()
             if not dual:
                 # The upper part of the Duplicate Finder block; "Extra copies
                 # keep" stays, and takes over Buttons / Statistics View.

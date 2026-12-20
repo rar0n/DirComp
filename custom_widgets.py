@@ -3308,7 +3308,9 @@ class CenterSplitLayout(QLayout):
             if side is not None and self._bottom(side) is not None:
                 h += self._gap + bottom_h
             heights.append(h)
-        return max(heights or [bottom_h])
+        # The bottom cells count on their own too: with the side cells
+        # hidden (Settings -> Buttons off) only the center item is left.
+        return max(heights + [bottom_h])
 
     def sizeHint(self):
         margins = self.contentsMargins()

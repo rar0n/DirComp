@@ -1325,7 +1325,7 @@ class TransferMixin:
                 if not (pending_bytes >= _CHUNK_MIN and os.path.isfile(dest)):
                     backup = self._undo_backup(dest)
                     try:
-                        if backup is None:
+                        if backup is None or backup.get("not_kept"):
                             if os.path.isdir(dest):
                                 shutil.rmtree(dest)
                             else:

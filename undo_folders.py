@@ -89,6 +89,22 @@ def item_size(path: str) -> int:
         return 0
 
 
+# Settings -> Undo -> "External drives: kept items go to".
+EXTERNAL_OWN, EXTERNAL_DIRCOMP_DRIVE, EXTERNAL_NOT_KEPT = 0, 1, 2
+
+
+def is_external(path: str) -> bool:
+    """A USB or other external drive, as far as can be told simply: on
+    Linux one mounted under /media, /run/media or /mnt (macOS: /Volumes);
+    on Windows any drive but the system drive."""
+    if sys.platform.startswith("win"):
+        drive = os.path.splitdrive(os.path.abspath(path))[0].upper()
+        system = (os.environ.get("SystemDrive") or "C:").upper()
+        return bool(drive) and drive != system
+    top = _mount_top(path)
+    return any(top == p or top.startswith(p + os.sep) for p in ("/media", "/run/media", "/mnt", "/Volumes"))
+
+
 def is_session_dir_name(name: str) -> bool:
     return name.isdigit() and len(name) >= 15
 
@@ -96,9 +112,10 @@ def is_session_dir_name(name: str) -> bool:
 class UndoStash:
     """The undo folders of one operation (one undo entry)."""
 
-    def __init__(self, stamp: int, folder_name: str = DEFAULT_FOLDER_NAME):
+    def __init__(self, stamp: int, folder_name: str = DEFAULT_FOLDER_NAME, external_mode: int = EXTERNAL_OWN):
         self.stamp = str(stamp)
         self.folder_name = folder_name or DEFAULT_FOLDER_NAME
+        self.external_mode = external_mode
         self._by_device = {}       # st_dev -> this operation's folder (or None: none usable)
         self.session_dirs = []     # every operation folder made
         self.bytes_by_undo_dir = {}  # undo folder -> bytes stashed there
@@ -125,7 +142,16 @@ class UndoStash:
     def stash(self, path: str) -> "dict | None":
         """Move `path` into this operation's undo folder on its drive.
         {"stash": where it is now, "size": bytes} or None (no undo folder
-        on that drive, or the move failed -- `path` is then untouched)."""
+        on that drive, or the move failed -- `path` is then untouched), or
+        {"skip": True} for an external drive whose items are not kept.
+
+        External drives (is_external) follow external_mode: their own
+        undo folder, DirComp's drive's (the item is copied there, then
+        removed -- slower, and only if there is room), or not kept."""
+        if self.external_mode != EXTERNAL_OWN and is_external(path):
+            if self.external_mode == EXTERNAL_NOT_KEPT:
+                return {"skip": True}
+            return self._stash_by_copy(path)
         session = self._session_dir_for(path)
         if session is None:
             return None
@@ -141,6 +167,39 @@ class UndoStash:
                 os.rmdir(slot)
             except OSError:
                 pass
+            return None
+        if session not in self.session_dirs:
+            self.session_dirs.append(session)
+        undo_dir = os.path.dirname(session)
+        self.bytes_by_undo_dir[undo_dir] = self.bytes_by_undo_dir.get(undo_dir, 0) + size
+        return {"stash": target, "size": size}
+
+
+    def _stash_by_copy(self, path: str) -> "dict | None":
+        """Copy `path` into the undo folder on DirComp's own drive (the
+        one the user's home is on), then remove it."""
+        session = self._session_dir_for(os.path.expanduser("~"))
+        if session is None:
+            return None
+        size = item_size(path)
+        try:
+            if shutil.disk_usage(os.path.dirname(session)).free < size + 64 * 1024 * 1024:
+                return None
+        except OSError:
+            return None
+        self._count += 1
+        slot = os.path.join(session, str(self._count))
+        target = os.path.join(slot, os.path.basename(os.path.normpath(path)))
+        try:
+            os.makedirs(slot, exist_ok=True)
+            if os.path.isdir(path) and not os.path.islink(path):
+                shutil.copytree(path, target, symlinks=True)
+                shutil.rmtree(path)
+            else:
+                shutil.copy2(path, target, follow_symlinks=False)
+                os.remove(path)
+        except OSError:
+            shutil.rmtree(slot, ignore_errors=True)
             return None
         if session not in self.session_dirs:
             self.session_dirs.append(session)

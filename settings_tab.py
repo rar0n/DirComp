@@ -2964,6 +2964,22 @@ class SettingsTabMixin:
         mode_row.addStretch(1)
         lay.addLayout(mode_row)
 
+        ext_row = QHBoxLayout()
+        ext_row.setContentsMargins(0, 0, 0, 0)
+        ext_row.addWidget(QLabel("External drives: kept items go to"))
+        self.undo_external_combo = QComboBox()
+        self.undo_external_combo.addItems(["Their own undo folder", "DirComp's drive's undo folder", "Not kept"])
+        self.undo_external_combo.setCurrentIndex(int(getattr(self, "_undo_external_mode", 0)))
+        self.undo_external_combo.setToolTip(
+            "External drives: where overwritten items on USB/external drives are kept for Undo -- that drive's own "
+            "undo folder, copied to the undo folder on DirComp's drive (slower, needs room there), or not kept at all "
+            "(external: under /media, /run/media or /mnt on Linux; not the system drive on Windows).")
+        self.undo_external_combo.currentIndexChanged.connect(
+            lambda i: setattr(self, "_undo_external_mode", int(i)))
+        ext_row.addWidget(self.undo_external_combo)
+        ext_row.addStretch(1)
+        lay.addLayout(ext_row)
+
         self.undo_max_gb_spin = SliderSpinBox()
         self.undo_max_gb_spin.setRange(0, 1000)
         self.undo_max_gb_spin.setSuffix(" GB")

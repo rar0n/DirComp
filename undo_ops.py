@@ -112,11 +112,14 @@ class UndoOpsMixin:
         """An operation is about to overwrite `path`: with Undo mode Full,
         move it into its drive's undo folder first. {"backup": where} or
         None (Partial/Off, or no undo folder possible on that drive --
-        the caller then goes on as without undo)."""
+        the caller then goes on as without undo), or {"not_kept": True}
+        (an external drive set to "Not kept": just overwrite it)."""
         stash = self.__dict__.get("_undo_stash")
         if stash is None:
             return None
         saved = stash.stash(path)
+        if saved is not None and saved.get("skip"):
+            return {"not_kept": True}  # an external drive set to "Not kept"
         if saved is not None:
             self._cache_path_deleted(path)
             return {"backup": saved["stash"]}
@@ -144,7 +147,8 @@ class UndoOpsMixin:
         self.__dict__["_undo_capture"] = []
         recording = self._undo_mode() != self.UNDO_OFF and self._undo_levels_value() > 0
         self.__dict__["_undo_stash"] = (
-            undo_folders.UndoStash(time.time_ns(), self._undo_folder_name())
+            undo_folders.UndoStash(time.time_ns(), self._undo_folder_name(),
+                                   int(getattr(self, "_undo_external_mode", 0)))
             if recording and self._undo_mode() == self.UNDO_FULL else None)
 
     def _undo_capture_add(self, action: dict):

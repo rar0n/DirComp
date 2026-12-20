@@ -92,6 +92,6 @@ One entry per day, under that day's last version, naming the main features
              Undo levels) for Rename, Copy/Move, Paste, drops, New Folder and
              Delete (back from the trash); F2 renames. Batch rename dialog
              (find/replace, name patterns, case, live preview). "Unhide both" removed.
-2026.12.20.10 Undo folders per drive: overwritten items (Copy/Move/Paste, Sync's
+2026.12.20.11 Undo folders per drive: overwritten items (Copy/Move/Paste, Sync's
              older versions) kept for Undo; Sync undoable; Undo mode Full/
              Partial/Off, size and age limits, startup check, Clear removes folders.

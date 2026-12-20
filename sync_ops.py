@@ -708,6 +708,8 @@ class FolderSyncMixin:
                     h.update(self._undo_backup(d) or {})
                     if not h:
                         send2trash(d)
+                    # "not_kept" (an external drive set so): the copy
+                    # just replaces it.
                 if size >= _CHUNK_MIN:
                     # Big file: copied in chunks to a part-file; the old
                     # version goes to the trash (or is overwritten) only

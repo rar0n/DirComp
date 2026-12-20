@@ -344,6 +344,8 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             self._undo_folder_name_value = ".DirComp-undo"
             self._undo_max_gb = 10
             self._undo_max_days = 30
+            # ... "External drives: kept items go to" (undo_folders.EXTERNAL_*).
+            self._undo_external_mode = 0
             # Settings tab -> Sync Settings (see FolderSyncMixin._sync_mismatch).
             self._sync_warn_enabled = True
             self._sync_warn_percent = 50

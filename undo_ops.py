@@ -398,6 +398,9 @@ class UndoOpsMixin:
         done = False
         copies, mkdirs = [], []
         moved_back = []
+        # What the operation acted on: after a move, these are selected
+        # again once back (not the files inside them).
+        tops = [a["path"] for a in actions if a.get("k") == "top" and a.get("move")]
         for a in reversed(actions):
             k = a.get("k")
             if k == "rmdir_src":
@@ -492,6 +495,8 @@ class UndoOpsMixin:
                     problems.append(f"{d}: a folder it created is not empty now, so it was kept.")
         if not actions:
             done = True
+        if tops:
+            restored = [t for t in tops if os.path.lexists(t)]
         return done or not problems, problems, restored
 
     def _undo_delete(self, entry: dict):
@@ -543,8 +548,7 @@ class UndoOpsMixin:
         return best
 
     def _after_undo(self, restored):
-        """Re-read the panes and select what was put back, like after a
-        Paste."""
+        """Re-read the panes and select what was put back."""
         by_pane = {}
         for path in restored:
             pane = self._pane_for_path(path)
@@ -554,5 +558,11 @@ class UndoOpsMixin:
             self._clear_cut_marks()
         first = next(iter(by_pane.values()), (None, None))[0]
         self.update_listings(initiating_pane=first)
+        # Only the items themselves: a restored folder is neither opened
+        # nor has its contents selected; its parents open only with Expand
+        # To Selection on.
+        expand = self._expand_folders_matching_selection_enabled()
         for pane, paths in by_pane.values():
-            self._select_paths_in_tree(pane.tree, paths)
+            pane.tree.clearSelection()
+            self._select_paths_in_tree(pane.tree, self._dedupe_nested_paths(paths), auto_expand=expand,
+                                       select_subtree=False, expand_matched_dirs=False)

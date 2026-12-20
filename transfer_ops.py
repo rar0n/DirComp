@@ -1225,6 +1225,10 @@ class TransferMixin:
             return progress.advance(_units(n_bytes) + (_ITEM_UNITS if item else 0))
 
         tops = [os.path.normpath(os.path.abspath(p)) for p in paths]
+        # Undo selects these (the items picked, not what is inside them)
+        # once they are back where they were.
+        for top in tops:
+            self._undo_capture_add({"k": "top", "path": top, "move": bool(move)})
         top_names = {}
         for p in paths:
             top = os.path.normpath(os.path.abspath(p))

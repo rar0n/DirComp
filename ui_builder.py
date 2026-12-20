@@ -831,11 +831,12 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
 
         self._apply_mode_button_colors()
 
-        # Compare Folders mode with Symmetrical GUI off: no centered mode
-        # switch -- each pane's row reads the same (title, entry, button),
-        # with Compare Folders at the left pane's end and Duplicate Finder at
-        # the right edge (2026-12-19). See PaneTitleRowLayout.
-        split_switch = self._dual_pane_enabled and not self._symmetrical_buttons
+        # Symmetrical GUI off (either mode): no centered mode switch -- each
+        # pane's row reads the same (title, entry, button), with Compare
+        # Folders at the left pane's end and Duplicate Finder at the right
+        # edge (2026-12-19; Duplicate Finder mode too since 2026-12-20, its
+        # big title taking the entry's place). See PaneTitleRowLayout.
+        split_switch = not self._symmetrical_buttons
         if split_switch:
             for button in (self.mode_compare_button, self.mode_duplicate_button):
                 cluster_layout.removeWidget(button)

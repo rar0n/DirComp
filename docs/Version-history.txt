@@ -95,4 +95,4 @@ One entry per day, under that day's last version, naming the main features
 2026.12.20.11 Undo folders per drive: overwritten items (Copy/Move/Paste, Sync's
              older versions) kept for Undo; Sync undoable; Undo mode Full/
              Partial/Off, size and age limits, startup check, Clear removes folders.
-2026.12.20.12 Right-click no longer selects: the menu acts on the clicked item alone.
+2026.12.20.13 Right-click no longer selects: the menu acts on the selection.

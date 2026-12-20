@@ -27,9 +27,9 @@ File operations > New Folder creates the folder in the right-clicked
 spot's own folder only (the clicked folder, the clicked file's folder, or
 the pane's folder on empty space), however many items are selected.
 
-Right-clicking an already-selected item acts on the whole selection.
-Right-clicking an unselected item acts on that item alone and does not
-select it: the selection stays as it was (2026-12-20).
+Right-clicking never changes the selection (2026-12-20): the menu acts on
+the current selection, and the right-clicked spot only decides where Paste
+and New Folder go (and whose hash / fingerprint Copy Metadata copies).
 """
 
 import configparser
@@ -271,15 +271,16 @@ class ContextMenuMixin:
         tree = pane.tree
         clicked = getattr(tree, "_menu_item", None) or tree.itemAt(pos)
         tree._menu_item = None
-        # Right-clicking an unselected item never changes the selection
-        # (2026-12-20): the menu then acts on that item alone, and the
-        # selection stays as it was (see run_on_clicked below).
+        # Right-clicking never changes the selection (2026-12-20, his
+        # choice): the menu acts on the current selection; the clicked
+        # spot only decides where Paste and New Folder go (and whose
+        # hash / fingerprint Copy Metadata copies).
         on_clicked = clicked is not None and not clicked.isSelected()
-        selected = [clicked] if on_clicked else tree.selectedItems()
+        selected = tree.selectedItems()
         # Plain strings from here on: a paste/refresh rebuilds the tree
         # and would leave any QTreeWidgetItem reference dangling.
         paths = [p for p in (it.data(0, PATH_ROLE) for it in selected) if p]
-        targets = self._paste_targets_for_selection(pane, clicked, selected)
+        targets = self._paste_targets_for_selection(pane, clicked, [clicked] if on_clicked else selected)
         # A snapshot's items don't exist on disk: no clipboard, open or
         # properties actions for them.
         has_sel = bool(paths) and not getattr(pane, "snapshot_file", None)
@@ -293,8 +294,6 @@ class ContextMenuMixin:
             act.setEnabled(enabled)
             handlers[act] = handler
             return act
-        keeps_selection_free = set()  # handlers that need no selection swap
-        changes_listing = set()       # handlers that rebuild the list and select results
 
         add(menu, "Open", lambda: self._open_paths(paths), has_sel)
         if IS_WINDOWS or not has_sel:
@@ -309,7 +308,7 @@ class ContextMenuMixin:
         # lists the left pane's duplicates, so a snapshot counts.)
         can_select_all = bool(pane.entry.text()) or (
             self._duplicate_mode_active() and pane is self.right and pane.snapshot_root is not None)
-        keeps_selection_free.add(handlers[add(menu, "Select all", lambda: self.select_all(pane), can_select_all)])
+        add(menu, "Select all", lambda: self.select_all(pane), can_select_all)
         add(menu, "Copy", lambda: self.copy_to_clipboard(pane), has_sel)
         # Copy Metadata: the right-clicked item's name, size and dates (as
         # listed in the file list), and a file's stored hash / fingerprint,
@@ -341,14 +340,14 @@ class ContextMenuMixin:
         add(menu, "Cut", lambda: self.cut_to_clipboard(pane), has_sel)
         # Paste: directly into the target folder(s) (a Cut only fits one).
         paste_ok = can_paste and bool(targets) and (len(targets) == 1 or not self._clipboard_is_cut())
-        keeps_selection_free.add(handlers[add(menu, "Paste",
-            lambda: self.paste_from_clipboard(pane, list(targets), keep_path=False), paste_ok)])
+        add(menu, "Paste",
+            lambda: self.paste_from_clipboard(pane, list(targets), keep_path=False), paste_ok)
         special = menu.addMenu("Paste special")
-        keeps_selection_free.add(handlers[add(special, "Relative Paste",
-            lambda: self.paste_from_clipboard(pane, list(targets), keep_path=True), paste_ok)])
-        keeps_selection_free.add(handlers[add(special, "Paste Folders only",
+        add(special, "Relative Paste",
+            lambda: self.paste_from_clipboard(pane, list(targets), keep_path=True), paste_ok)
+        add(special, "Paste Folders only",
             lambda: self.paste_folders_from_clipboard(pane, list(targets)),
-            can_paste and bool(targets))])
+            can_paste and bool(targets))
         # File operations: the File Op group's buttons, same order. New
         # Folder goes into the right-clicked spot's folder; Rename and
         # Delete (to the trash, with its usual confirmation) act on the
@@ -358,56 +357,20 @@ class ContextMenuMixin:
         if clicked_path:
             new_folder_dir = clicked_path if clicked.data(0, IS_DIR_ROLE) else os.path.dirname(clicked_path)
         new_folder_dir = new_folder_dir or pane.entry.text()
-        keeps_selection_free.add(handlers[add(file_ops, "New Folder", lambda: self.create_new_folder(pane, new_folder_dir),
-            bool(new_folder_dir) and not getattr(pane, "snapshot_file", None))])
+        add(file_ops, "New Folder", lambda: self.create_new_folder(pane, new_folder_dir),
+            bool(new_folder_dir) and not getattr(pane, "snapshot_file", None))
         # Several items selected: the batch rename dialog.
-        changes_listing.add(handlers[add(file_ops, "Rename", lambda: self.rename_selected(pane),
-            has_sel and not getattr(pane, "snapshot_file", None))])
-        changes_listing.add(handlers[add(file_ops, "Delete", lambda: self.delete_selected(pane), has_sel)])
+        add(file_ops, "Rename", lambda: self.rename_selected(pane),
+            has_sel and not getattr(pane, "snapshot_file", None))
+        add(file_ops, "Delete", lambda: self.delete_selected(pane), has_sel)
 
         menu.addSeparator()
         add(menu, "Properties", lambda: self._show_properties(paths), has_sel)
 
         chosen = menu.exec(tree.viewport().mapToGlobal(pos))
         handler = handlers.get(chosen)
-        if handler is None:
-            return
-        if not on_clicked or handler in keeps_selection_free:
+        if handler is not None:
             handler()
-            return
-        # The Clipboard / File Op handlers read the tree's selection: for
-        # the moment they run, it is just the clicked item -- unseen
-        # (signals blocked), and put back afterwards unless the operation
-        # rebuilt the list and selected its own results (Rename, Delete).
-        self._run_on_item(tree, clicked, handler, restore=handler not in changes_listing)
-
-    def _run_on_item(self, tree, item, handler, restore: bool):
-        """Run `handler` with `item` as the tree's whole selection, without
-        the selection change being seen (no repaint, no status line or
-        Synchronize Views reaction), then put the old selection back."""
-        from PySide6.QtCore import QItemSelection, QItemSelectionModel, QSignalBlocker
-        model = tree.selectionModel()
-        saved = QItemSelection(model.selection())
-        blocker = QSignalBlocker(model)
-        try:
-            model.select(tree.indexFromItem(item, 0),
-                         QItemSelectionModel.ClearAndSelect | QItemSelectionModel.Rows)
-        finally:
-            del blocker
-        try:
-            handler()
-        finally:
-            if restore:
-                try:
-                    model = tree.selectionModel()
-                    blocker = QSignalBlocker(model)
-                    try:
-                        model.select(saved, QItemSelectionModel.ClearAndSelect)
-                    finally:
-                        del blocker
-                    tree.viewport().update()
-                except RuntimeError:
-                    pass  # the list was rebuilt meanwhile
 
     # ------------------------------------------------------------------
     # Copy File List View Data

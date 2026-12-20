@@ -1538,8 +1538,8 @@ class DirDropTreeWidget(QTreeWidget):
         hit = self._sticky_hit(event.position().toPoint())
         if event.button() == Qt.RightButton:
             # A right-click never changes the selection (2026-12-20): the
-            # right-click menu acts on the clicked item without selecting
-            # it. On a pinned (sticky) row the menu is about that folder,
+            # right-click menu acts on the selection, the clicked spot only
+            # decides where Paste / New Folder go. On a pinned (sticky) row the menu is about that folder,
             # not the real row hidden underneath (see
             # ContextMenuMixin._show_flv_context_menu).
             self._menu_item = hit[0] if hit is not None else None

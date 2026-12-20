@@ -26,7 +26,7 @@ TIMELINE_SCROLLBAR_RANGE = 100_000
 # Shown in the window title: YYYY.MM.DD.N -- the date of the change, N
 # counting the versions made on the same day (1, 2, ...). Bump on every batch
 # (every branch/commit batch that changes the program), not just now and then.
-APP_VERSION = "2026.12.20.9"
+APP_VERSION = "2026.12.20.10"
 # The author tag shown in front of the version in the window title.
 APP_AUTHOR = "raron"
 # The app's name: in full in the title bar, short on the startup splash.
@@ -89,7 +89,7 @@ TAG_COLORS = {
     # Duplicate Finder mode (Compare folders off): a folder with no files
     # anywhere below it (Settings -> File List View Colors -> "Empty folder").
     "empty_dir": (None, "blue"),  # no Bg: the file list's own (Duplicate Finder mode only)
-    # Compare folders mode: a matching / uncompared folder with no files
+    # Compare folders mode: an uncompared folder with no files
     # anywhere below it (display only -- the stored tag, and so the Select
     # buttons, stay as they were; see ListingMixin._display_tag).
     "empty_dir_cmp": ("#D4DCE8", "blue"),

@@ -45,6 +45,16 @@ def _device(path: str):
         return None
 
 
+def _nearest_existing(path: str) -> str:
+    path = os.path.abspath(path)
+    while not os.path.exists(path):
+        parent = os.path.dirname(path)
+        if parent == path:
+            break
+        path = parent
+    return path
+
+
 def _usable_dir(path: str) -> bool:
     try:
         os.makedirs(path, exist_ok=True)
@@ -102,8 +112,9 @@ class UndoStash:
             return self._by_device[dev]
         found = None
         for undo_dir in undo_dir_candidates(path, self.folder_name):
-            parent = os.path.dirname(undo_dir)
-            if _device(parent) != dev and _device(undo_dir) != dev:
+            # The drive it would be on: that of its nearest existing
+            # folder (the user data folder may not exist yet).
+            if _device(_nearest_existing(undo_dir)) != dev:
                 continue  # another drive: stashing would mean copying
             if _usable_dir(undo_dir) and _device(undo_dir) == dev:
                 found = os.path.join(undo_dir, self.stamp)

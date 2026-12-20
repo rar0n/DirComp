@@ -1834,14 +1834,16 @@ class ListingMixin:
         """The tag whose colors a row actually shows. Display only -- the
         item's stored tag (and with it the Select buttons) is never
         changed. A recursive-mode differing folder reads as the single
-        "folder differs" color; in Compare folders mode a matching (or
-        uncompared) folder with no files anywhere below it takes the
-        "Empty folder" color, while Missing/differing folders keep theirs."""
+        "folder differs" color; in Compare folders mode an uncompared
+        folder with no files anywhere below it takes the "Empty folder"
+        color, while compared ones (Matching, Missing, differing) keep
+        their comparison colors (his rule 2026-12-20: comparison colors
+        come first)."""
         if not item.data(0, IS_DIR_ROLE):
             return tag
         if tag in self._DIR_DIFF_TAGS and self._recursive_folder_contents_enabled():
             return "diff_content_dir"
-        if (self._dual_pane_enabled and tag in ("directory", "common_dir")
+        if (self._dual_pane_enabled and tag == "directory"
                 and self._folder_has_no_files(self._snapshot_lookup(item.data(0, PATH_ROLE)))):
             return "empty_dir_cmp"
         return tag

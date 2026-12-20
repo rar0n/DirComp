@@ -438,9 +438,10 @@ class UndoOpsMixin:
         if changed or restored:
             self._after_undo(restored)
         if problems:
-            QMessageBox.warning(self, "Undo completed with problems",
-                                "These items were left as they are:\n\n" + "\n".join(problems[:30])
-                                + (f"\n... and {len(problems) - 30} more" if len(problems) > 30 else ""))
+            self._undo_problems_box(
+                "Undo completed with problems",
+                f"Undo is done, but {len(problems)} item{' was' if len(problems) == 1 else 's were'} "
+                "left as they are.", problems).exec()
 
     def _undo_entries_run(self, entries, restored, problems) -> bool:
         """Undo `entries` in order; True if any of them was (partly) undone."""
@@ -456,16 +457,27 @@ class UndoOpsMixin:
             # Nothing of this entry could be undone: keep it unless the
             # user says it can go, and stop (older entries may depend on it).
             QApplication.restoreOverrideCursor()
-            answer = QMessageBox.question(
-                self, "Undo",
-                f"Nothing of \"{entry.get('label', '?')}\" could be undone:\n\n"
-                + "\n".join(entry_problems[:10])
-                + "\n\nRemove it from the undo history?")
+            box = self._undo_problems_box(
+                "Undo", f"Nothing of \"{entry.get('label', '?')}\" could be undone.\n\n"
+                "Remove it from the undo history?", entry_problems, question=True)
+            answer = box.exec()
             QApplication.setOverrideCursor(Qt.WaitCursor)
             if answer == QMessageBox.Yes:
                 self._undo_journal().remove(entry)
             break
         return changed
+
+    def _undo_problems_box(self, title: str, text: str, problems, question: bool = False) -> QMessageBox:
+        """A compact box: the summary and the first few items; "Show
+        Details..." reveals the whole list (like the Sync overview)."""
+        box = QMessageBox(QMessageBox.Question if question else QMessageBox.Warning, title, text, parent=self)
+        shown = problems[:3]
+        more = len(problems) - len(shown)
+        box.setInformativeText("\n".join(shown) + (f"\n... and {more} more" if more > 0 else ""))
+        if more > 0:
+            box.setDetailedText("\n".join(problems))
+        box.setStandardButtons(QMessageBox.Yes | QMessageBox.No if question else QMessageBox.Ok)
+        return box
 
     def _undo_one_entry(self, entry: dict):
         """(done, problems, restored paths) for one entry. `done`: some of

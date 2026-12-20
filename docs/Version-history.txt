@@ -103,9 +103,9 @@ One entry per day, under that day's last version, naming the main features
 2026.12.20.21 Statistics View "Zoom to" button removed; going up a folder adds
              the folder you came from to the selection. Settings -> Undo shows the
              size kept in the trash too.
-2026.12.20.29 Settings -> Options "Statistics View" and "Buttons" (also in Quick Options):
+2026.12.20.30 Settings -> Options "Statistics View" and "Buttons" (also in Quick Options):
              hide the button panel (Both Panes keeps Undo and Cancel) or the Statistics
              Views so the views get the room. Right-click menu: Both Panes... sub-menu.
              Extra copies keep "Shortest path" = fewest folder levels (then characters), the default.
              Windows: Delete no longer fails with "cannot find the path" (slashes); items with
-             paths of 260+ characters: asked first (the Recycle Bin can't take them).
+             paths of 260+ characters can go to the undo folder (the Recycle Bin can't take them).

@@ -141,6 +141,9 @@ class UndoOpsMixin:
 
     # -------------------------------------------- recording file operations
 
+    def _undo_recording(self) -> bool:
+        return self._undo_mode() != self.UNDO_OFF and self._undo_levels_value() > 0
+
     def _undo_capture_begin(self):
         """Start collecting the actions of one operation (a Paste, Move,
         ...); _undo_capture_commit makes them one undo entry. With Undo
@@ -354,7 +357,7 @@ class UndoOpsMixin:
                 # Deleted items wait in the trash (emptying it ends their
                 # undo); their sizes were noted when they were deleted.
                 trashed = sum(a.get("size") or 0 for e in entries if e.get("op") == "delete"
-                              for a in (e.get("actions") or []))
+                              for a in (e.get("actions") or []) if a.get("k") != "stash")
 
                 def size(b):
                     return (f"{b / 1e9:.2f} GB" if b >= 1e8 else f"{b / 1e6:.1f} MB"
@@ -765,9 +768,19 @@ class UndoOpsMixin:
         return done or not problems, problems, restored
 
     def _undo_delete(self, entry: dict):
-        """Delete: each item back from the trash to where it was."""
+        """Delete: each item back from the trash (or, for a path too long
+        for the Windows Recycle Bin, from the undo folder) to where it was."""
         problems, restored = [], []
         for a in entry.get("actions") or []:
+            if a.get("k") == "stash":
+                why = undo_folders.restore_stashed(a["backup"], a["path"])
+                if why is None:
+                    restored.append(a["path"])
+                    continue
+                if os.path.lexists(a["path"]) and not os.path.lexists(a["backup"]):
+                    continue  # restored already
+                problems.append(f"{a['path']}: {why}")
+                continue
             why = trash_restore.restore(a["path"], a["data"], a["info"])
             if why is None:
                 restored.append(a["path"])

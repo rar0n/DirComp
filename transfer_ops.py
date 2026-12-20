@@ -850,7 +850,8 @@ class TransferMixin:
         # characters (or with such a path inside it) -- Windows would
         # delete it for good, so ask first (see trash_compat).
         long_paths = [p for p in paths if too_long_for_trash(p)]
-        permanent = []
+        permanent, to_stash = [], []
+        undo_on = self._undo_recording()
         if long_paths:
             n = len(long_paths)
             names = "\n".join(os.path.basename(p) for p in long_paths[:10])
@@ -863,27 +864,38 @@ class TransferMixin:
                 f"{n} of the {len(paths)} selected item{'' if len(paths) == 1 else 's'} "
                 f"{'has a path' if n == 1 else 'have paths'} of 260 characters or more "
                 "(or something inside with one).\n\n"
-                "Windows can't put these in the Recycle Bin, so they can only be "
-                "deleted permanently -- Undo can't bring them back.\n\n" + names)
+                "Windows can't put these in the Recycle Bin. "
+                + ("They can go to DirComp's undo folder on their drive instead "
+                   f"({self._undo_folder_name()}), so Undo can bring them back, "
+                   "or be deleted permanently.\n\n"
+                   if undo_on else
+                   "With Undo off (Settings -> Undo) they can only be deleted "
+                   "permanently.\n\n")
+                + names)
+            stash_btn = (box.addButton("Move them to the undo folder", QMessageBox.AcceptRole)
+                         if undo_on else None)
             delete_btn = box.addButton("Delete them permanently", QMessageBox.DestructiveRole)
-            skip_btn = box.addButton("Skip them", QMessageBox.AcceptRole)
+            skip_btn = box.addButton("Skip them", QMessageBox.RejectRole)
             box.addButton(QMessageBox.Cancel)
-            box.setDefaultButton(skip_btn)
+            box.setDefaultButton(stash_btn or skip_btn)
             box.exec()
             clicked = box.clickedButton()
             if clicked is delete_btn:
                 permanent = long_paths
+            elif stash_btn is not None and clicked is stash_btn:
+                to_stash = long_paths
             elif clicked is not skip_btn:
                 return
             paths = [p for p in paths if p not in long_paths]
-            if not paths and not permanent:
+            if not paths and not permanent and not to_stash:
                 return
 
         if paths:
+            also = (f"\n(And delete {len(permanent)} permanently.)" if permanent else
+                    f"\n(And move {len(to_stash)} to the undo folder.)" if to_stash else "")
             choice = QMessageBox.question(
                 self, "Move to Trash",
-                f"Move {len(paths)} item{'' if len(paths) == 1 else 's'} to trash?"
-                + (f"\n(And delete {len(permanent)} permanently.)" if permanent else ""),
+                f"Move {len(paths)} item{'' if len(paths) == 1 else 's'} to trash?" + also,
                 QMessageBox.Yes | QMessageBox.No,
             )
             if choice != QMessageBox.Yes:
@@ -910,9 +922,30 @@ class TransferMixin:
                 self._cache_path_deleted(path)
             except Exception as e:  # noqa: BLE001
                 errors.append(f"{os.path.basename(path)}: {e}")
+        actions = []
+        # Too long for the Recycle Bin: into the drive's undo folder (the
+        # same one Sync's overwritten files go to -- see undo_folders).
+        stash = None
+        if to_stash:
+            stash = undo_folders.UndoStash(time.time_ns(), self._undo_folder_name(),
+                                           int(getattr(self, "_undo_external_mode", 0)))
+            for path in to_stash:
+                saved = None
+                try:
+                    saved = stash.stash(os.path.normpath(path))
+                except OSError:
+                    pass
+                if saved is None or saved.get("skip"):
+                    why = ("its drive is set to not keep deleted items (Settings -> Undo)"
+                           if saved else "it couldn't be moved to the undo folder")
+                    errors.append(f"{os.path.basename(path)}: {why}, so it was left where it is.")
+                    continue
+                deleted_count += 1
+                self._cache_path_deleted(path)
+                actions.append({"k": "stash", "path": path, "backup": saved["stash"],
+                                "size": saved.get("size", 0)})
         if watch is not None and trashed:
             found = watch.new_entries()
-            actions = []
             for path in trashed:
                 hit = found.get(os.path.normcase(os.path.normpath(os.path.abspath(path))))
                 if hit:
@@ -922,10 +955,15 @@ class TransferMixin:
                 else:
                     errors.append(f"{os.path.basename(path)}: deleted, but not found in the "
                                   "trash, so Undo can't bring it back.")
-            # Nothing to undo if none of them was found in the trash.
-            if actions:
-                n = len(actions)
-                self._undo_record("delete", f"Delete {n} item{'s' if n != 1 else ''}", actions)
+        # Nothing to undo if none of them was found in the trash.
+        if actions:
+            n = len(actions)
+            self._undo_record("delete", f"Delete {n} item{'s' if n != 1 else ''}", actions,
+                              backup_dirs=stash.session_dirs if stash else None,
+                              extra={"bytes_by_undo_dir": stash.bytes_by_undo_dir} if stash else None)
+        elif stash is not None:
+            for d in stash.session_dirs:
+                shutil.rmtree(d, ignore_errors=True)
 
         if pane is self._cut_source_pane:
             self._clear_cut_marks()

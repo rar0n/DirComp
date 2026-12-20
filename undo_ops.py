@@ -34,6 +34,7 @@ from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import QApplication, QMenu, QMessageBox
 
+import date_change
 import batch_rename
 import trash_restore
 from trash_compat import send2trash, SEND2TRASH_AVAILABLE
@@ -547,6 +548,30 @@ class UndoOpsMixin:
         self._cache_path_renamed(new, old)
         return "done", old, None
 
+    def _undo_dates_action(self, action: dict):
+        """Change dates: put the old dates back, unless the item was
+        modified since (then it keeps its dates)."""
+        path = action.get("path")
+        old, new = action.get("old") or {}, action.get("new") or {}
+        if not path or not old:
+            return "failed", None, "A damaged undo entry (no dates)."
+        try:
+            now = date_change.read_dates(path)
+        except OSError:
+            return "failed", None, f"{path}: no longer there (moved or deleted since)."
+        tol = 2 * date_change.NS  # FAT keeps 2-second dates
+        if all(now.get(f) is not None and abs(now[f] - ns) <= tol for f, ns in old.items()
+               if f != date_change.FIELD_ACCESSED and ns is not None) and date_change.FIELD_MODIFIED in old:
+            return "already", None, None
+        m_new = new.get(date_change.FIELD_MODIFIED)
+        if m_new is not None and abs(now[date_change.FIELD_MODIFIED] - m_new) > tol:
+            return "failed", None, f"{path}: modified since its dates were changed, so it kept its dates."
+        try:
+            date_change.set_dates(path, {f: ns for f, ns in old.items() if ns is not None})
+        except OSError as e:
+            return "failed", None, f"{path}: {e.strerror or e}"
+        return "done", path, None
+
     def _undo_batch_rename(self, entry: dict):
         """A batch rename is undone as one batch (see batch_rename.execute),
         so swapped names swap back. Folders first, then what was inside
@@ -751,6 +776,7 @@ class UndoOpsMixin:
     # Ops undone one action at a time, newest first...
     _UNDO_HANDLERS = {
         "rename": _undo_rename_action,
+        "dates": _undo_dates_action,
     }
     # ...and ops undone as a whole: handler(self, entry) -> (done, problems,
     # restored paths).

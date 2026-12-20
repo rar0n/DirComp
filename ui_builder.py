@@ -1800,7 +1800,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
                 **pane._clipboard_buttons,
                 "copy_across": across.get("copy"), "move_across": across.get("move"),
                 "new_folder": pane.new_folder_button, "delete": pane.delete_button,
-                "rename": pane.rename_button,
+                "rename": pane.rename_button, "dates": getattr(pane, "dates_button", None),
                 "up": getattr(pane, "up_button", None),
                 "select_dir": getattr(pane, "select_button", None),
                 "hash": getattr(pane, "hash_button", None),

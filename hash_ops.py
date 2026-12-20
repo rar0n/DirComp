@@ -901,7 +901,7 @@ class HashOpsMixin:
             # The buttons themselves too: in the narrow layout they live in
             # the Controls group instead, so the group-level disable above
             # doesn't reach them.
-            own = [getattr(pane, a, None) for a in ("rename_button", "new_folder_button", "delete_button")]
+            own = [getattr(pane, a, None) for a in ("rename_button", "dates_button", "new_folder_button", "delete_button")]
             own += list((getattr(pane, "_clipboard_buttons", None) or {}).values())
             for b in own:
                 if b is not None:

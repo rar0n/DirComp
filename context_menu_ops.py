@@ -8,7 +8,7 @@ ContextMenuMixin: the File List View's right-click menu.
     Clipboard special...  >  Copy flat, Copy --> (<-- Copy), Move --> (<-- Move),
                              Relative Paste, Paste Folders only, Copy Metadata >
     ------------------
-    File operations...  >  New Folder, Rename, Delete   (the File Op group's)
+    File operations...  >  New Folder, Rename, Change dates..., Delete   (the File Op group's)
     ------------------
     Select all / Clear selection
     Select...  >  the rest of the Select group (Invert, Hide, Missing, ...)
@@ -390,6 +390,8 @@ class ContextMenuMixin:
         add(file_ops, "New Folder", lambda: self.create_new_folder(pane, new_folder_dir),
             bool(new_folder_dir) and not getattr(pane, "snapshot_file", None))
         add(file_ops, "Rename", lambda: self.rename_selected(pane),
+            has_sel and not getattr(pane, "snapshot_file", None))
+        add(file_ops, "Change dates...", lambda: self.change_dates(pane),
             has_sel and not getattr(pane, "snapshot_file", None))
         add(file_ops, "Delete", lambda: self.delete_selected(pane), has_sel)
         menu.addSeparator()

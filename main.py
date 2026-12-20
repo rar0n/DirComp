@@ -48,6 +48,7 @@ from panel_button_ops import PanelButtonsMixin
 from gui_access_ops import GuiAccessMixin, apply_startup_font
 from context_menu_ops import ContextMenuMixin
 from undo_ops import UndoOpsMixin
+from date_ops import DateOpsMixin
 from ui_builder import UiBuilderMixin, PANE_TIMELINE_HEIGHT
 from custom_widgets import install_spinbox_wheel_guard
 from constants import APP_AUTHOR, APP_NAME, APP_SHORT_NAME, APP_VERSION
@@ -81,6 +82,7 @@ class DirectoryComparisonApp(
     PanelButtonsMixin,
     GuiAccessMixin,
     ContextMenuMixin,
+    DateOpsMixin,
     UndoOpsMixin,
     QMainWindow,
 ):

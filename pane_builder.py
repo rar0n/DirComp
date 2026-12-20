@@ -1008,6 +1008,16 @@ class PaneBuilderMixin:
         rename_button.setStyleSheet(_bevel_button_stylesheet(*self._main_button_color_for("rename")))
         pane.rename_button = rename_button
 
+        dates_button = QPushButton("Dates")
+        dates_button.setToolTip(
+            "Change dates: set the modified/accessed dates (also created on Windows) of the selected items, "
+            "with a preview (Undo reverts it)."
+        )
+        dates_button.clicked.connect(lambda checked=False, p=pane: self.change_dates(p))
+        dates_button.setFixedSize(uniform_w, uniform_h)
+        dates_button.setStyleSheet(_bevel_button_stylesheet(*self._main_button_color_for("dates")))
+        pane.dates_button = dates_button
+
         new_folder_button = QPushButton("New Folder")
         new_folder_button.setToolTip(
             "Create a new folder here (in both panes at once if "

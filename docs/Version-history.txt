@@ -98,3 +98,5 @@ One entry per day, under that day's last version, naming the main features
 2026.12.20.15 Right-click no longer selects: the menu acts on the selection.
              Right-click menu reordered: Clipboard special..., File operations...,
              Select... (the Select group's functions).
+2026.12.20.16 Change dates (File Op group's Dates button, right-click): set, shift,
+             copy from the other pane / another date / the name; undoable.

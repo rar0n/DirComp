@@ -2669,7 +2669,7 @@ class SettingsTabMixin:
             ("copy_across", "Copy -->"), ("move_across", "Move -->"),
         ])
         file_op_colors_group = self._main_button_color_table(
-            [("new_folder", "New Folder"), ("rename", "Rename"), ("delete", "Delete")]
+            [("new_folder", "New Folder"), ("rename", "Rename"), ("dates", "Dates"), ("delete", "Delete")]
         )
 
         # Both Panes Buttons: the central Both Panes group's buttons

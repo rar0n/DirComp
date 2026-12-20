@@ -73,9 +73,9 @@ _GROUP_KEYS = ("select", "file_op", "clipboard")
 # columns of 4 rows).
 _NATURAL_COLS = {"select": 4, "file_op": 1, "clipboard": 2}
 # The column counts a group may use, so no row is left ragged (File Op: 3
-# buttons -> 1 or 3 columns; Clipboard: 8 buttons -> 1, 2, 4 or 8 columns;
+# buttons -> 1, 2 or 4 columns; Clipboard: 8 buttons -> 1, 2, 4 or 8 columns;
 # Select wraps whole semantic columns, so any count up to 4 works).
-_VALID_COLS = {"select": (1, 2, 3, 4), "file_op": (1, 3), "clipboard": (1, 2, 4, 8)}
+_VALID_COLS = {"select": (1, 2, 3, 4), "file_op": (1, 2, 4), "clipboard": (1, 2, 4, 8)}
 _MAX_COLS = {key: max(cols) for key, cols in _VALID_COLS.items()}
 # Cells per semantic Select column (the first column's third cell is empty --
 # Clear sits below it, in the lower left corner).
@@ -187,7 +187,7 @@ class ResponsiveLayoutMixin:
                 sp["clear"], None, sp["all_childs"], sp["item_childs"],
             ]
         if key == "file_op":
-            return [pane.new_folder_button, pane.rename_button, pane.delete_button]
+            return [pane.new_folder_button, pane.rename_button, pane.dates_button, pane.delete_button]
         b = pane._clipboard_buttons
         across = pane._across_buttons
         # Clipboard (8 buttons): the order depends on how many columns it

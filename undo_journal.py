@@ -131,7 +131,7 @@ class UndoJournal:
     # ------------------------------------------------------------ write
 
     def add(self, op: str, label: str, actions: list, max_levels: int,
-            backup_dirs: "list[str] | None" = None) -> bool:
+            backup_dirs: "list[str] | None" = None, extra: "dict | None" = None) -> bool:
         """Record one entry, then trim the history to `max_levels`
         entries (0 = undo off: nothing recorded, the history cleared).
         True if it was written."""
@@ -146,7 +146,7 @@ class UndoJournal:
         stamp = max(time.time_ns(), self._last_stamp + 1)
         self._last_stamp = stamp
         entry = {"format": FORMAT_VERSION, "op": op, "label": label, "time": time.time(),
-                 "actions": actions, "backup_dirs": list(backup_dirs or [])}
+                 "actions": actions, "backup_dirs": list(backup_dirs or []), **(extra or {})}
         final = os.path.join(d, f"{stamp}{_SUFFIX}")
         tmp = final + ".tmp"
         try:
@@ -173,12 +173,31 @@ class UndoJournal:
         backup folders it owns."""
         for backup in entry.get("backup_dirs") or []:
             shutil.rmtree(backup, ignore_errors=True)
+            try:
+                os.rmdir(os.path.dirname(backup))  # the drive's undo folder, once empty
+            except OSError:
+                pass
         path = entry.get("_file")
         if path:
             try:
                 os.remove(path)
             except OSError:
                 pass
+
+    def update(self, entry: dict) -> bool:
+        """Write a changed entry back to its own file."""
+        path = entry.get("_file")
+        if not path:
+            return False
+        data = {k: v for k, v in entry.items() if k != "_file"}
+        tmp = path + ".tmp"
+        try:
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(data, f, ensure_ascii=False, indent=1)
+            os.replace(tmp, path)
+            return True
+        except (OSError, TypeError, ValueError):
+            return False
 
     def clear(self):
         """Forget the whole history, and remove the Undo folder itself (it

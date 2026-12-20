@@ -2569,7 +2569,7 @@ class SettingsTabMixin:
         info_colors_block = self._l2_block("Info text colors", info_colors_group, "half")
 
         # ---- Buttons -- every button in the Statistics view: the Files/
-        # Folders mode switch and Zoom to/Reset view in its title line, Fit Range and the
+        # Folders mode switch and Reset view in its title line, Fit Range and the
         # +/- zoom buttons in its footer. A third Level 3 table next to
         # Graph colors/Info text colors. None of them has a color set
         # here until the user actually picks one -- see
@@ -2579,7 +2579,7 @@ class SettingsTabMixin:
         # along with the buttons themselves.) ----
         _STATS_BUTTON_ROWS = [
             ("mode_unpressed", "Mode switch (released)"), ("mode_pressed", "Mode switch (pressed)"),
-            ("zoom_to", "Zoom to"), ("reset", "Reset view"), ("fit_range", "Fit Range"),
+            ("reset", "Reset view"), ("fit_range", "Fit Range"),
             ("zoom_in", "Zoom in (+)"), ("zoom_out", "Zoom out (-)"),
         ]
         stats_buttons_table = QTableWidget(len(_STATS_BUTTON_ROWS), 3)
@@ -2669,7 +2669,7 @@ class SettingsTabMixin:
             ("copy_across", "Copy -->"), ("move_across", "Move -->"),
         ])
         file_op_colors_group = self._main_button_color_table(
-            [("new_folder", "New Folder"), ("rename", "Rename"), ("delete", "Delete")]
+            [("new_folder", "New Folder"), ("rename", "Rename"), ("dates", "Dates"), ("delete", "Delete")]
         )
 
         # Both Panes Buttons: the central Both Panes group's buttons
@@ -2942,10 +2942,74 @@ class SettingsTabMixin:
         lay.addWidget(spin_slider_inline(levels_label, self.undo_levels_spin,
                                          SpinSlider(self.undo_levels_spin, live=False)), 0, Qt.AlignLeft)
 
+        mode_row = QHBoxLayout()
+        mode_row.setContentsMargins(0, 0, 0, 0)
+        mode_row.addWidget(QLabel("Undo mode:"))
+        self.undo_mode_combo = QComboBox()
+        self.undo_mode_combo.addItems(["Full", "Partial", "Off"])
+        self.undo_mode_combo.setCurrentIndex(int(getattr(self, "_undo_mode_value", 0)))
+        self.undo_mode_combo.setToolTip(
+            "Undo mode: Full keeps overwritten items in undo folders so Undo can bring them back; "
+            "Partial undoes everything else; Off records nothing.")
+        self.undo_mode_combo.currentIndexChanged.connect(self._on_undo_mode_changed)
+        mode_row.addWidget(self.undo_mode_combo)
+        mode_row.addSpacing(12)
+        mode_row.addWidget(QLabel("Undo folder name:"))
+        self.undo_folder_name_edit = QLineEdit(getattr(self, "_undo_folder_name_value", ".DirComp-undo"))
+        self.undo_folder_name_edit.setToolTip(
+            "Undo folder name: the folder at the top of each drive where overwritten items are kept (Undo mode Full).")
+        self.undo_folder_name_edit.textChanged.connect(
+            lambda t: setattr(self, "_undo_folder_name_value", t.strip()))
+        mode_row.addWidget(self.undo_folder_name_edit)
+        mode_row.addStretch(1)
+        lay.addLayout(mode_row)
+
+        ext_row = QHBoxLayout()
+        ext_row.setContentsMargins(0, 0, 0, 0)
+        ext_row.addWidget(QLabel("External drives: kept items go to"))
+        self.undo_external_combo = QComboBox()
+        self.undo_external_combo.addItems(["Their own undo folder", "DirComp's drive's undo folder", "Not kept"])
+        self.undo_external_combo.setCurrentIndex(int(getattr(self, "_undo_external_mode", 0)))
+        self.undo_external_combo.setToolTip(
+            "External drives: where overwritten items on USB/external drives are kept for Undo -- that drive's own "
+            "undo folder, copied to the undo folder on DirComp's drive (slower, needs room there), or not kept at all "
+            "(external: under /media, /run/media or /mnt on Linux; not the system drive on Windows).")
+        self.undo_external_combo.currentIndexChanged.connect(
+            lambda i: setattr(self, "_undo_external_mode", int(i)))
+        ext_row.addWidget(self.undo_external_combo)
+        ext_row.addStretch(1)
+        lay.addLayout(ext_row)
+
+        self.undo_max_gb_spin = SliderSpinBox()
+        self.undo_max_gb_spin.setRange(0, 1000)
+        self.undo_max_gb_spin.setSuffix(" GB")
+        self.undo_max_gb_spin.setValue(int(getattr(self, "_undo_max_gb", 10)))
+        self.undo_max_gb_spin.setToolTip(
+            "Max size per drive: the oldest undo entries go once a drive's undo folder holds more (0 = no limit).")
+        self.undo_max_gb_spin.valueChanged.connect(self._on_undo_limits_changed)
+        gb_label = QLabel("Max size per drive:")
+        self._sibling_aligned_rows.append((gb_label, self.undo_max_gb_spin))
+        lay.addWidget(spin_slider_inline(gb_label, self.undo_max_gb_spin,
+                                         SpinSlider(self.undo_max_gb_spin, live=False)), 0, Qt.AlignLeft)
+
+        self.undo_max_days_spin = SliderSpinBox()
+        self.undo_max_days_spin.setRange(0, 365)
+        self.undo_max_days_spin.setSuffix(" days")
+        self.undo_max_days_spin.setValue(int(getattr(self, "_undo_max_days", 30)))
+        self.undo_max_days_spin.setToolTip(
+            "Max age: undo entries older than this go, with what they kept in the undo folders (0 = no limit).")
+        self.undo_max_days_spin.valueChanged.connect(self._on_undo_limits_changed)
+        days_label = QLabel("Max age:")
+        self._sibling_aligned_rows.append((days_label, self.undo_max_days_spin))
+        lay.addWidget(spin_slider_inline(days_label, self.undo_max_days_spin,
+                                         SpinSlider(self.undo_max_days_spin, live=False)), 0, Qt.AlignLeft)
+
         row = QHBoxLayout()
         row.setContentsMargins(0, 0, 0, 0)
         clear_button = QPushButton("Clear undo history")
-        clear_button.setToolTip("Clear undo history: forget every undo entry (the Undo button's right-click menu lists them).")
+        clear_button.setToolTip(
+            "Clear undo history: forget every undo entry and delete the undo folders "
+            "(the Undo button's right-click menu lists the entries).")
         clear_button.clicked.connect(self._on_clear_undo_history)
         row.addWidget(clear_button)
         row.addSpacing(12)
@@ -2954,11 +3018,6 @@ class SettingsTabMixin:
         row.addStretch(1)
         lay.addLayout(row)
         self._update_undo_settings_label()
-
-        note = QLabel("Undoable so far: Rename, batch rename, Copy/Move, Paste, drops, Paste Folders, New Folder and Delete (not overwrites yet).")
-        note.setWordWrap(True)
-        note.setEnabled(False)
-        lay.addWidget(note)
 
         outer.addWidget(box)
         return group

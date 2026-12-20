@@ -127,7 +127,6 @@ class DirectoryPane:
         self.tl_reset_button = None  # QPushButton | None
         self.tl_zoom_in_button = None  # QPushButton | None
         self.tl_zoom_out_button = None  # QPushButton | None
-        self.tl_zoom_sel_button = None  # QPushButton | None
         # (tl_clear_sel_button removed -- Select group's own "Clear"
         # already does this job; see pane_builder._build_statistics_panel.)
         # Statistics view mode: False (default) plots files, True plots

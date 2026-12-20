@@ -25,6 +25,7 @@ from PySide6.QtWidgets import (QApplication, QDialog, QHBoxLayout, QInputDialog,
 from constants import IS_DIR_ROLE, PATH_ROLE, GNOME_COPIED_FILES_MIME
 import batch_rename
 import trash_restore
+import undo_folders
 from batch_rename_dialog import BatchRenameDialog, KIND_BOTH
 from custom_widgets import _bevel_button_stylesheet
 from listing_ops import COLUMN_COUNT
@@ -873,7 +874,9 @@ class TransferMixin:
             for path in trashed:
                 hit = found.get(os.path.normcase(os.path.normpath(os.path.abspath(path))))
                 if hit:
-                    actions.append({"k": "trash", "path": path, "data": hit[0], "info": hit[1]})
+                    # Its size, for Settings -> Undo's "kept in the trash".
+                    actions.append({"k": "trash", "path": path, "data": hit[0], "info": hit[1],
+                                    "size": undo_folders.item_size(hit[0])})
             n = len(trashed)
             self._undo_record("delete", f"Delete {n} item{'s' if n != 1 else ''}", actions)
 
@@ -1294,6 +1297,7 @@ class TransferMixin:
                     continue
 
             replaced = os.path.exists(dest)
+            backup = None  # where the replaced item was kept, for Undo
             if replaced:
                 if overwrite_policy is None:
                     choice = QMessageBox.question(
@@ -1319,12 +1323,16 @@ class TransferMixin:
                 # A file copied in chunks (see _copy_file_in_chunks)
                 # replaces the old one only once complete, so a Cancel
                 # midway leaves the old file as it was: keep it until then.
+                # Undo mode Full: the old item goes to its drive's undo
+                # folder instead of away (see UndoOpsMixin._undo_backup).
                 if not (pending_bytes >= _CHUNK_MIN and os.path.isfile(dest)):
+                    backup = self._undo_backup(dest)
                     try:
-                        if os.path.isdir(dest):
-                            shutil.rmtree(dest)
-                        else:
-                            os.remove(dest)
+                        if backup is None or backup.get("not_kept"):
+                            if os.path.isdir(dest):
+                                shutil.rmtree(dest)
+                            else:
+                                os.remove(dest)
                     except OSError as e:
                         errors.append(f"{dest}: {e}")
                         advance(pending_bytes)
@@ -1334,7 +1342,15 @@ class TransferMixin:
                 if pending_bytes >= _CHUNK_MIN:
                     # Big file, really copied (a copy, or a move to
                     # another drive): in chunks, the bar moving with it.
-                    status = self._copy_file_in_chunks(src, dest, advance)
+                    # Replacing one with Undo mode Full: the old version
+                    # goes to the undo folder once the new one is complete.
+                    before = None
+                    if replaced and os.path.isfile(dest) and self.__dict__.get("_undo_stash") is not None:
+                        held = {}
+                        before = lambda d=dest, h=held: h.update(self._undo_backup(d) or {})
+                    status = self._copy_file_in_chunks(src, dest, advance, before_replace=before)
+                    if before is not None:
+                        backup = held or None
                     if status == "partial":
                         errors.append(f"{dest}: cancelled while overwriting -- this file is incomplete")
                     if status != "done":
@@ -1356,7 +1372,8 @@ class TransferMixin:
             # Undo: a move goes back, a new copy goes to the trash; what
             # an overwrite replaced is gone (Undo reports it).
             if replaced:
-                self._undo_capture_add({"k": "overwrite", "src": src, "dest": dest, "move": bool(move)})
+                self._undo_capture_add({"k": "overwrite", "src": src, "dest": dest, "move": bool(move),
+                                        **(backup or {}), **self._undo_file_stamp(dest)})
             else:
                 self._undo_capture_add({"k": "move" if move else "copy", "src": src, "dest": dest,
                                         **self._undo_file_stamp(dest)})

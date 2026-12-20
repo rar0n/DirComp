@@ -602,7 +602,7 @@ class PaneBuilderMixin:
         # currently plotted (see _update_timeline_totals_label).
         # Three parts so the Files/Folders totals sit centered between the
         # nearest buttons on each side: [title + Files/Folders] <totals>
-        # [Zoom to + Reset], equal stretches on both sides of the totals.
+        # [Reset], equal stretches on both sides of the totals.
         timeline_title_row = QHBoxLayout()
         title_left_box = QWidget()
         title_left = QHBoxLayout(title_left_box)
@@ -635,16 +635,9 @@ class PaneBuilderMixin:
         reset_button.setFixedSize(self._view_button_width(), uniform_h)
         reset_button.setStyleSheet(_bevel_button_stylesheet(*self._stats_button_color_for("reset")))
         pane.tl_reset_button = reset_button
-        # "Zoom to" (Zoom to selection) and Reset now sit together at the
-        # right end of this row, where the across-pane Move-->/Copy-->
-        # buttons used to be (added after the stretch below). Zoom to is
-        # built here so it can go into the row in the right order; its
-        # click is wired to the timeline in _build_statistics_panel,
-        # along with the +/- zoom buttons.
-        zoom_sel_button = QPushButton("Zoom to")
-        zoom_sel_button.setFixedHeight(uniform_h)
-        zoom_sel_button.setStyleSheet(_bevel_button_stylesheet(*self._stats_button_color_for("zoom_to")))
-        pane.tl_zoom_sel_button = zoom_sel_button
+        # Reset sits at the right end of this row (added after the stretch
+        # below). The "Zoom to" (selection) button beside it was removed
+        # (2026-12-20).
         title_left.addSpacing(10)
 
         timeline_mode_group = QButtonGroup(self)
@@ -684,7 +677,6 @@ class PaneBuilderMixin:
         pane._stats_atoms = []
         pane._stats_title_row = timeline_title_row
         title_right.addStretch(1)
-        title_right.addWidget(zoom_sel_button)
         title_right.addWidget(reset_button)
         timeline_title_row.addWidget(title_left_box, 0)
         timeline_title_row.addStretch(1)
@@ -1008,6 +1000,16 @@ class PaneBuilderMixin:
         rename_button.setStyleSheet(_bevel_button_stylesheet(*self._main_button_color_for("rename")))
         pane.rename_button = rename_button
 
+        dates_button = QPushButton("Dates")
+        dates_button.setToolTip(
+            "Change dates: set the modified/accessed dates (also created on Windows) of the selected items, "
+            "with a preview (Undo reverts it)."
+        )
+        dates_button.clicked.connect(lambda checked=False, p=pane: self.change_dates(p))
+        dates_button.setFixedSize(uniform_w, uniform_h)
+        dates_button.setStyleSheet(_bevel_button_stylesheet(*self._main_button_color_for("dates")))
+        pane.dates_button = dates_button
+
         new_folder_button = QPushButton("New Folder")
         new_folder_button.setToolTip(
             "Create a new folder here (in both panes at once if "
@@ -1254,8 +1256,7 @@ class PaneBuilderMixin:
         self._apply_stats_palette(pane)
         tl_layout.addWidget(timeline, stretch=1)
 
-        # Reset (pane.tl_reset_button) and Zoom to (pane.tl_zoom_sel_button)
-        # were built up in the title row, before this TimelineWidget
+        # Reset (pane.tl_reset_button) was built up in the title row, before this TimelineWidget
         # existed -- see _build_directory_widgets. Wire their clicks up
         # now that it does (the +/- zoom buttons are wired further down).
         pane.tl_reset_button.clicked.connect(timeline.reset_view)
@@ -1385,7 +1386,6 @@ class PaneBuilderMixin:
             setattr(pane, attr, btn)
 
         pane.tl_zoom_in_button.clicked.connect(lambda checked=False, t=timeline: t.zoom(0.7))
-        pane.tl_zoom_sel_button.clicked.connect(timeline.zoom_to_selection)
         pane.tl_zoom_out_button.clicked.connect(lambda checked=False, t=timeline: t.zoom(1 / 0.7))
         # (Clear Selection button removed -- the Select group's own
         # "Clear" already does this job; see plain_buttons above.)

@@ -337,6 +337,15 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             # Settings tab -> Undo -> "Undo levels" (UndoOpsMixin): how many
             # undo entries are kept; 0 = Undo off.
             self._undo_levels = 20
+            # ... "Undo mode" (0 Full: overwritten items kept in undo
+            # folders, 1 Partial: not kept, 2 Off), the undo folders' name,
+            # and limits on them (0 = none).
+            self._undo_mode_value = 0
+            self._undo_folder_name_value = ".DirComp-undo"
+            self._undo_max_gb = 10
+            self._undo_max_days = 30
+            # ... "External drives: kept items go to" (undo_folders.EXTERNAL_*).
+            self._undo_external_mode = 0
             # Settings tab -> Sync Settings (see FolderSyncMixin._sync_mismatch).
             self._sync_warn_enabled = True
             self._sync_warn_percent = 50
@@ -1702,7 +1711,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
 
     def _apply_stats_button_colors(self):
         """Re-applies self._stats_button_colors to the live Statistics-
-        view buttons on both panes (Files/Folders mode switch, Zoom to, Reset, Fit
+        view buttons on both panes (Files/Folders mode switch, Reset, Fit
         Range, Zoom in/out), without a full rebuild -- called by each
         color swatch's own change handler (see
         _on_stats_button_color_changed) and once after Load Settings.
@@ -1714,7 +1723,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
                 if button is not None:
                     button.setStyleSheet(self._stats_mode_button_sheet())
             for key, attr in (
-                ("zoom_to", "tl_zoom_sel_button"), ("reset", "tl_reset_button"),
+                ("reset", "tl_reset_button"),
                 ("zoom_in", "tl_zoom_in_button"), ("zoom_out", "tl_zoom_out_button"),
             ):
                 button = getattr(pane, attr, None)
@@ -1791,7 +1800,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
                 **pane._clipboard_buttons,
                 "copy_across": across.get("copy"), "move_across": across.get("move"),
                 "new_folder": pane.new_folder_button, "delete": pane.delete_button,
-                "rename": pane.rename_button,
+                "rename": pane.rename_button, "dates": getattr(pane, "dates_button", None),
                 "up": getattr(pane, "up_button", None),
                 "select_dir": getattr(pane, "select_button", None),
                 "hash": getattr(pane, "hash_button", None),

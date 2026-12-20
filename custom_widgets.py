@@ -237,7 +237,7 @@ _MAIN_BUTTON_ICON_KINDS = {"cut": "cut", "copy": "copy", "copy_flat": "copy", "p
 # buttons around the File List View (File List View Colors -> Button
 # Colors).
 _THEME_DEFAULT_MAIN_BUTTON_KEYS = (
-    "rename", "copy_across", "move_across", "refresh",
+    "rename", "dates", "copy_across", "move_across", "refresh",
     "up", "select_dir", "clear_view", "expand_all", "collapse_all", "hash", "pane_refresh", "save_snapshot",
     "mode_unpressed", "swap_pane", "sync", "dup_list_unpressed",
     "filter_clear", "filter_apply", "undo", "show_all", "prefer_clear", "link",
@@ -251,7 +251,7 @@ _THEME_DEFAULT_MAIN_BUTTON_KEYS = (
 # themselves (into the Clipboard group). "mode_unpressed"/"mode_pressed"
 # are the Files/Folders mode switch's released and pressed-in looks (they
 # replaced separate "files"/"folders" entries).
-_STATS_BUTTON_KEYS = ("mode_unpressed", "mode_pressed", "zoom_to", "reset", "fit_range", "zoom_in", "zoom_out")
+_STATS_BUTTON_KEYS = ("mode_unpressed", "mode_pressed", "reset", "fit_range", "zoom_in", "zoom_out")
 
 class ElidedLabel(QLabel):
     """A one-line QLabel that never forces its parent wider: text that does

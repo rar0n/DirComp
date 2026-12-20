@@ -11,6 +11,7 @@ Which dates can be set:
 
 Ways to get the new date (Rules.mode):
     MODE_SET    a fixed date and time
+    MODE_YEAR   only the year (each item keeps its month, day and time)
     MODE_SHIFT  plus/minus a number of seconds
     MODE_OTHER  the same date of the matching item in the other pane
     MODE_FIELD  another date of the same item (e.g. Modified = Created)
@@ -47,7 +48,7 @@ SOURCES = (FIELD_MODIFIED, FIELD_ACCESSED, FIELD_CREATED) if IS_WINDOWS else (
 # What this system can set.
 SETTABLE = (FIELD_MODIFIED, FIELD_ACCESSED, FIELD_CREATED) if IS_WINDOWS else (FIELD_MODIFIED, FIELD_ACCESSED)
 
-MODE_SET, MODE_SHIFT, MODE_OTHER, MODE_FIELD, MODE_NAME = range(5)
+MODE_SET, MODE_SHIFT, MODE_OTHER, MODE_FIELD, MODE_NAME, MODE_YEAR = range(6)
 
 NS = 1_000_000_000
 
@@ -60,6 +61,7 @@ class Rules:
     shift_seconds: int = 0          # MODE_SHIFT
     source_field: str = FIELD_MODIFIED  # MODE_FIELD
     name_format: str = ""           # MODE_NAME: "" = the common patterns
+    year: int = 2000                # MODE_YEAR
 
 
 @dataclass
@@ -214,6 +216,18 @@ def make_plan(entries, rules: Rules, counterpart=None) -> Plan:
             continue
         if rules.mode == MODE_SET:
             values = {f: rules.set_ns for f in fields}
+        elif rules.mode == MODE_YEAR:
+            values = {}
+            for f in fields:
+                if it.old.get(f) is None:
+                    continue
+                old_ns = it.old[f]
+                dt = datetime.fromtimestamp(old_ns // NS)
+                try:
+                    dt = dt.replace(year=rules.year)
+                except ValueError:  # 29 February in a year without one
+                    dt = dt.replace(year=rules.year, day=28)
+                values[f] = int(time.mktime(dt.timetuple())) * NS + old_ns % NS
         elif rules.mode == MODE_SHIFT:
             values = {f: it.old[f] + rules.shift_seconds * NS for f in fields if it.old.get(f) is not None}
         elif rules.mode == MODE_OTHER:

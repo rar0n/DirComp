@@ -98,13 +98,26 @@ class ChangeDatesDialog(QDialog):
         self.set_edit.setDisplayFormat("yyyy-MM-dd HH:mm:ss")
         self.set_edit.setCalendarPopup(True)
         self.set_edit.setDateTime(QDateTime.fromMSecsSinceEpoch(rules.set_ns // 1_000_000))
-        self.set_edit.setToolTip("Set to: the new date and time (local time).")
+        self.set_edit.setToolTip("Set to: the new date and time (local time); click a part, e.g. the year, and type or use the arrows / mouse wheel.")
         set_row = QHBoxLayout()
         set_row.addWidget(self.set_edit)
         set_row.addStretch(1)
         hg.addLayout(set_row, 0, 1)
 
-        mode_radio(dc.MODE_SHIFT, "Shift by", "Shift by: move the chosen dates later (or earlier, with minus).", 1)
+        mode_radio(dc.MODE_YEAR, "Set year only",
+                   "Set year only: give the chosen dates this year, keeping each item's own month, day and time.", 1)
+        self.year_spin = self._spin(1970, 2100, rules.year if rules.year != 2000 else
+                                    QDateTime.currentDateTime().date().year(),
+                                    "Set year only: the new year (type it, or use the arrows or mouse wheel).")
+        year_row = QHBoxLayout()
+        year_row.addWidget(self.year_spin)
+        year_note = QLabel("each item keeps its own month, day and time")
+        year_note.setEnabled(False)
+        year_row.addWidget(year_note)
+        year_row.addStretch(1)
+        hg.addLayout(year_row, 1, 1)
+
+        mode_radio(dc.MODE_SHIFT, "Shift by", "Shift by: move the chosen dates later (or earlier, with minus).", 2)
         shift = rules.shift_seconds
         sign = -1 if shift < 0 else 1
         shift = abs(shift)
@@ -118,20 +131,20 @@ class ChangeDatesDialog(QDialog):
             shift_row.addWidget(spin)
             shift_row.addWidget(QLabel(text))
         shift_row.addStretch(1)
-        hg.addLayout(shift_row, 1, 1)
+        hg.addLayout(shift_row, 2, 1)
 
         self.other_rb = mode_radio(
             dc.MODE_OTHER, "From the other pane",
-            "From the other pane: copy each date from the matching item in the other pane (same place there).", 2)
+            "From the other pane: copy each date from the matching item in the other pane (same place there).", 3)
         other_note = QLabel("the matching item's same dates")
         other_note.setEnabled(False)
-        hg.addWidget(other_note, 2, 1)
+        hg.addWidget(other_note, 3, 1)
         if not other_pane_available:
             self.other_rb.setEnabled(False)
             self.other_rb.setToolTip("From the other pane: needs a different folder loaded in the other pane.")
 
         mode_radio(dc.MODE_FIELD, "From another date",
-                   "From another date: copy one of the item's own dates into the chosen ones.", 3)
+                   "From another date: copy one of the item's own dates into the chosen ones.", 4)
         self.source_combo = QComboBox()
         for f in dc.SOURCES:
             self.source_combo.addItem(dc.FIELD_NAMES[f], f)
@@ -141,15 +154,15 @@ class ChangeDatesDialog(QDialog):
         src_row = QHBoxLayout()
         src_row.addWidget(self.source_combo)
         src_row.addStretch(1)
-        hg.addLayout(src_row, 3, 1)
+        hg.addLayout(src_row, 4, 1)
 
         mode_radio(dc.MODE_NAME, "From the name",
-                   "From the name: read the date from the item's name, e.g. 2023-05-01 or IMG_20230501_143015.", 4)
+                   "From the name: read the date from the item's name, e.g. 2023-05-01 or IMG_20230501_143015.", 5)
         self.name_format_edit = QLineEdit(rules.name_format)
         self.name_format_edit.setPlaceholderText("common patterns (2023-05-01, 20230501_1430, 01.05.2023 ...), or a format like %Y%m%d")
         self.name_format_edit.setToolTip(
             "Name format: empty finds common date patterns; or %Y %y %m %d %H %M %S, with * for any text.")
-        hg.addWidget(self.name_format_edit, 4, 1)
+        hg.addWidget(self.name_format_edit, 5, 1)
         hg.setColumnStretch(1, 1)
 
         mode = rules.mode if (rules.mode != dc.MODE_OTHER or other_pane_available) else dc.MODE_SET
@@ -195,6 +208,7 @@ class ChangeDatesDialog(QDialog):
             spin.valueChanged.connect(self._changed)
         self.source_combo.currentIndexChanged.connect(self._changed)
         self.name_format_edit.textChanged.connect(self._changed)
+        self.year_spin.valueChanged.connect(self._changed)
 
         self.resize(900, 640)
         self._refresh()
@@ -219,6 +233,7 @@ class ChangeDatesDialog(QDialog):
             shift_seconds=shift,
             source_field=self.source_combo.currentData(),
             name_format=self.name_format_edit.text().strip(),
+            year=self.year_spin.value(),
         )
 
     def kinds(self) -> int:

@@ -476,6 +476,7 @@ class ComparisonCopyMixin:
         # copies of Statistics View / Buttons -- a grid, so the two columns
         # line up.
         buttons_cb, stats_cb = self._visibility_copies()
+        stats_cb.setText("Stat. View")  # short here (his ask, 2026-12-20)
         pairs = QGridLayout()
         pairs.setContentsMargins(0, 0, 0, 0)
         pairs.setHorizontalSpacing(12)

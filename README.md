@@ -26,9 +26,9 @@ Back up your files! (And also your folders!)
 <img width="1780" height="1218" alt="image" src="https://github.com/user-attachments/assets/d285814c-0fc6-4c1e-88e3-b10778b88488" />
 
 
-### Settings (Light theme)
+### Compare Folders again, button panel hidden (Light theme)
 
-<img width="1780" height="1218" alt="image" src="https://github.com/user-attachments/assets/a683cc8d-03b9-4499-a252-54525e1dcd7d" />
+<img width="1602" height="1134" alt="image" src="https://github.com/user-attachments/assets/27a4dda9-2365-46e2-b5d8-922fda48cf1f" />
 
 
 
@@ -54,6 +54,8 @@ Back up your files! (And also your folders!)
 ### Nice-to-have
 - Undo! (It may take space and some use trash, so if you empty it = only partial undo)
 - Lots of customization
+  - Hide Statistics View
+  - Hide Buttons panel
   - GUI accessibility
     - Font size and GUI element (buttons etc) sizes mostly
   - Colors. Lots of colors!

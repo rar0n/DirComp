@@ -849,9 +849,25 @@ class TransferMixin:
         # Windows: the Recycle Bin can't take an item with a path of 260+
         # characters (or with such a path inside it) -- Windows would
         # delete it for good, so ask first (see trash_compat).
-        long_paths = [p for p in paths if too_long_for_trash(p)]
         permanent, to_stash = [], []
         undo_on = self._undo_recording()
+        # Settings -> Undo -> "Always use DirComp undo folders": every item
+        # goes to its drive's undo folder instead (no Recycle Bin, so no
+        # long-path question either); those that can't go there fall back
+        # to the trash below.
+        always_folders = undo_on and bool(getattr(self, "_undo_always_folders", False))
+        if always_folders:
+            to_stash, paths = paths, []
+            n = len(to_stash)
+            choice = QMessageBox.question(
+                self, "Delete",
+                f"Move {n} item{'' if n == 1 else 's'} to DirComp's undo folder "
+                f"({self._undo_folder_name()})?",
+                QMessageBox.Yes | QMessageBox.No,
+            )
+            if choice != QMessageBox.Yes:
+                return
+        long_paths = [p for p in paths if too_long_for_trash(p)]
         if long_paths:
             n = len(long_paths)
             names = "\n".join(os.path.basename(p) for p in long_paths[:10])
@@ -904,6 +920,28 @@ class TransferMixin:
         self._begin_timed_operation(pane)
         errors = []
         deleted_count = 0
+        actions = []
+        # Too long for the Recycle Bin (or "Always use DirComp undo
+        # folders"): into the drive's undo folder (the same one Sync's
+        # overwritten files go to -- see undo_folders). Those that can't go
+        # there go to the trash instead (send2trash refuses long paths).
+        stash = None
+        if to_stash:
+            stash = undo_folders.UndoStash(time.time_ns(), self._undo_folder_name(),
+                                           int(getattr(self, "_undo_external_mode", 0)))
+            for path in to_stash:
+                saved = None
+                try:
+                    saved = stash.stash(os.path.normpath(path))
+                except OSError:
+                    pass
+                if saved is None or saved.get("skip"):
+                    paths.append(path)
+                    continue
+                deleted_count += 1
+                self._cache_path_deleted(path)
+                actions.append({"k": "stash", "path": path, "backup": saved["stash"],
+                                "size": saved.get("size", 0)})
         # Undo: where each item lands in the trash (see trash_restore).
         watch = trash_restore.TrashWatch(paths) if trash_restore.SUPPORTED else None
         trashed = []
@@ -922,32 +960,10 @@ class TransferMixin:
                 self._cache_path_deleted(path)
             except Exception as e:  # noqa: BLE001
                 errors.append(f"{os.path.basename(path)}: {e}")
-        actions = []
-        # Too long for the Recycle Bin: into the drive's undo folder (the
-        # same one Sync's overwritten files go to -- see undo_folders).
-        stash = None
-        if to_stash:
-            stash = undo_folders.UndoStash(time.time_ns(), self._undo_folder_name(),
-                                           int(getattr(self, "_undo_external_mode", 0)))
-            for path in to_stash:
-                saved = None
-                try:
-                    saved = stash.stash(os.path.normpath(path))
-                except OSError:
-                    pass
-                if saved is None or saved.get("skip"):
-                    why = ("its drive is set to not keep deleted items (Settings -> Undo)"
-                           if saved else "it couldn't be moved to the undo folder")
-                    errors.append(f"{os.path.basename(path)}: {why}, so it was left where it is.")
-                    continue
-                deleted_count += 1
-                self._cache_path_deleted(path)
-                actions.append({"k": "stash", "path": path, "backup": saved["stash"],
-                                "size": saved.get("size", 0)})
         if watch is not None and trashed:
-            found = watch.new_entries()
+            found = watch.match(trashed)
             for path in trashed:
-                hit = found.get(os.path.normcase(os.path.normpath(os.path.abspath(path))))
+                hit = found.get(path)
                 if hit:
                     # Its size, for Settings -> Undo's "kept in the trash".
                     actions.append({"k": "trash", "path": path, "data": hit[0], "info": hit[1],

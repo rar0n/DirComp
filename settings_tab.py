@@ -2998,6 +2998,20 @@ class SettingsTabMixin:
         ext_row.addStretch(1)
         lay.addLayout(ext_row)
 
+        # Delete: the drive's undo folder instead of the trash/Recycle Bin
+        # (see TransferMixin.delete_selected) -- no Windows long-path
+        # question then, and no dependence on finding items in the bin.
+        self.undo_always_folders_cb = QCheckBox("Always use DirComp undo folders")
+        self.undo_always_folders_cb.setChecked(bool(getattr(self, "_undo_always_folders", False)))
+        self.undo_always_folders_cb.setToolTip(
+            "Always use DirComp undo folders: Delete moves items to their drive's undo folder instead of the "
+            "trash / Recycle Bin, so Undo can always bring them back (paths too long for the Windows Recycle "
+            "Bin too). Items that can't go there (for example an external drive set to \"Not kept\") still go "
+            "to the trash. Needs Undo on.")
+        self.undo_always_folders_cb.toggled.connect(
+            lambda on: setattr(self, "_undo_always_folders", bool(on)))
+        lay.addWidget(self.undo_always_folders_cb, 0, Qt.AlignLeft)
+
         self.undo_max_gb_spin = SliderSpinBox()
         self.undo_max_gb_spin.setRange(0, 1000)
         self.undo_max_gb_spin.setSuffix(" GB")

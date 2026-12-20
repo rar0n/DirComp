@@ -134,7 +134,7 @@ class UndoOpsMixin:
         except Exception:  # noqa: BLE001 -- send2trash raises various
             return None
         self._cache_path_deleted(path)
-        hit = watch.new_entries().get(os.path.normcase(os.path.normpath(os.path.abspath(path))))
+        hit = watch.match([path]).get(path)
         # Trashed either way: an empty "backup_trash" still tells the
         # caller not to remove it again.
         return {"backup_trash": hit[0], "backup_info": hit[1]} if hit else {"backup_trash": ""}

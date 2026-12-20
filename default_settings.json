@@ -19,7 +19,7 @@
   "cache_hashed_folders": true,
   "ignore_empty_files": false,
   "scan_expanded_folders": true,
-  "extra_copies_keep": 5,
+  "extra_copies_keep": 0,
   "hash_same_size_files": true,
   "ignore_hard_links": false,
   "folder_counts_include_subfolders": true,

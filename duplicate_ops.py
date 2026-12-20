@@ -285,10 +285,18 @@ class DuplicateFinderMixin:
         if mode == 3:
             return nodes[0]
         if mode == 4:  # largest; equal sizes: the shortest path
-            return min(nodes, key=lambda n: (-n["size"], len(n["full_path"])))
+            return min(nodes, key=lambda n: (-n["size"], self._dup_path_rank(n)))
         if mode == 5:  # smallest; equal sizes: the shortest path
-            return min(nodes, key=lambda n: (n["size"], len(n["full_path"])))
-        return min(nodes, key=lambda n: len(n["full_path"]))
+            return min(nodes, key=lambda n: (n["size"], self._dup_path_rank(n)))
+        return min(nodes, key=self._dup_path_rank)
+
+    @staticmethod
+    def _dup_path_rank(node):
+        """"Shortest path": the fewest folder levels first, then the fewest
+        characters (2026-12-20, his rule); ties go to the first in tree order
+        (min keeps the first)."""
+        path = os.path.normpath(node["full_path"])
+        return path.count(os.sep), len(path)
 
     def _dup_select_set(self, pane, extra_only: bool) -> set:
         """Normalized paths the Duplicates (every copy) / Extra copies (all

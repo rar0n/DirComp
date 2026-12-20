@@ -1630,6 +1630,8 @@ class ThemeOpsMixin:
             moved = merged["stats_button_colors"].pop(old, None)
             if moved and not saved_stats.get(new):
                 merged["stats_button_colors"][new] = moved
+        # The Statistics View's "Zoom to" button was removed (2026-12-20).
+        merged["stats_button_colors"].pop("zoom_to", None)
         return merged
 
     def _load_color_set_into_live(self, cs: dict):

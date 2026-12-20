@@ -1711,7 +1711,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
 
     def _apply_stats_button_colors(self):
         """Re-applies self._stats_button_colors to the live Statistics-
-        view buttons on both panes (Files/Folders mode switch, Zoom to, Reset, Fit
+        view buttons on both panes (Files/Folders mode switch, Reset, Fit
         Range, Zoom in/out), without a full rebuild -- called by each
         color swatch's own change handler (see
         _on_stats_button_color_changed) and once after Load Settings.
@@ -1723,7 +1723,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
                 if button is not None:
                     button.setStyleSheet(self._stats_mode_button_sheet())
             for key, attr in (
-                ("zoom_to", "tl_zoom_sel_button"), ("reset", "tl_reset_button"),
+                ("reset", "tl_reset_button"),
                 ("zoom_in", "tl_zoom_in_button"), ("zoom_out", "tl_zoom_out_button"),
             ):
                 button = getattr(pane, attr, None)

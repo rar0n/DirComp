@@ -2569,7 +2569,7 @@ class SettingsTabMixin:
         info_colors_block = self._l2_block("Info text colors", info_colors_group, "half")
 
         # ---- Buttons -- every button in the Statistics view: the Files/
-        # Folders mode switch and Zoom to/Reset view in its title line, Fit Range and the
+        # Folders mode switch and Reset view in its title line, Fit Range and the
         # +/- zoom buttons in its footer. A third Level 3 table next to
         # Graph colors/Info text colors. None of them has a color set
         # here until the user actually picks one -- see
@@ -2579,7 +2579,7 @@ class SettingsTabMixin:
         # along with the buttons themselves.) ----
         _STATS_BUTTON_ROWS = [
             ("mode_unpressed", "Mode switch (released)"), ("mode_pressed", "Mode switch (pressed)"),
-            ("zoom_to", "Zoom to"), ("reset", "Reset view"), ("fit_range", "Fit Range"),
+            ("reset", "Reset view"), ("fit_range", "Fit Range"),
             ("zoom_in", "Zoom in (+)"), ("zoom_out", "Zoom out (-)"),
         ]
         stats_buttons_table = QTableWidget(len(_STATS_BUTTON_ROWS), 3)

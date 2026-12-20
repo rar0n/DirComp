@@ -10,8 +10,8 @@ pane behind.
 
 import os
 
-from PySide6.QtCore import Qt, QPoint
-from PySide6.QtWidgets import QMessageBox
+from PySide6.QtCore import QItemSelectionModel, QPoint, Qt
+from PySide6.QtWidgets import QAbstractItemView, QMessageBox
 
 from constants import PATH_ROLE
 from panes import DirectoryPane
@@ -192,9 +192,11 @@ class SyncMixin:
 
         if not self._synchronize_views_enabled():
             self._navigate_pane(pane, parent, record_history=False)
+            self._select_folder_came_from(pane, current)
             return
 
         other_pane = self.right if pane is self.left else self.left
+        other_current = other_pane.entry.text()
         pane_root, other_root = self._sync_reference_roots(pane)
         # Same idea as double-click, just in the other direction: the
         # parent we're headed to is above pane_root, so this needs
@@ -225,6 +227,27 @@ class SyncMixin:
             self._recount_all_panes()
         else:
             self._recount_pane_items_with_indicator(pane)
+        self._select_folder_came_from(pane, current)
+        if moved_other:
+            self._select_folder_came_from(other_pane, other_current)
+
+    def _select_folder_came_from(self, pane: DirectoryPane, folder: str):
+        """After going up a folder: select (only) the folder just left,
+        scrolled into view, so it's clear where one was."""
+        if not folder or os.path.dirname(os.path.normpath(folder)) != os.path.normpath(pane.entry.text() or ""):
+            return
+        tree = pane.tree
+        tree.clearSelection()
+        self._select_paths_in_tree(tree, [os.path.normpath(folder)], auto_expand=False, select_subtree=False,
+                                   expand_matched_dirs=False)
+        target = os.path.normcase(os.path.normpath(folder))
+        for i in range(tree.topLevelItemCount()):
+            item = tree.topLevelItem(i)
+            path = item.data(0, PATH_ROLE)
+            if path and os.path.normcase(os.path.normpath(path)) == target:
+                tree.setCurrentItem(item, 0, QItemSelectionModel.NoUpdate)
+                tree.scrollToItem(item, QAbstractItemView.PositionAtCenter)
+                break
 
     def _synchronize_views_enabled(self) -> bool:
         cb = getattr(self, "synchronize_views_cb", None)

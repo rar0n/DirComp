@@ -251,7 +251,7 @@ _THEME_DEFAULT_MAIN_BUTTON_KEYS = (
 # themselves (into the Clipboard group). "mode_unpressed"/"mode_pressed"
 # are the Files/Folders mode switch's released and pressed-in looks (they
 # replaced separate "files"/"folders" entries).
-_STATS_BUTTON_KEYS = ("mode_unpressed", "mode_pressed", "zoom_to", "reset", "fit_range", "zoom_in", "zoom_out")
+_STATS_BUTTON_KEYS = ("mode_unpressed", "mode_pressed", "reset", "fit_range", "zoom_in", "zoom_out")
 
 class ElidedLabel(QLabel):
     """A one-line QLabel that never forces its parent wider: text that does

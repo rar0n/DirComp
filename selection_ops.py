@@ -940,7 +940,7 @@ class SelectionMixin:
                 sep = metrics.horizontalAdvance(self._STATS_TOTALS_SEPARATOR)
                 widths = [metrics.horizontalAdvance(plain) for plain, _html in atoms]
                 row = pane._stats_title_row
-                # Totals sit centered between the Folders and Zoom to
+                # Totals sit centered between the Folders and Reset view
                 # buttons: the room for them is the pane minus the two
                 # button boxes and the row's four gaps.
                 boxes = getattr(pane, "_stats_title_boxes", ())

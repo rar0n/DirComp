@@ -8,7 +8,7 @@ ContextMenuMixin: the File List View's right-click menu.
     Clipboard special...  >  Copy flat, Copy --> (<-- Copy), Move --> (<-- Move),
                              Relative Paste, Paste Folders only, Copy Metadata >
     ------------------
-    File operations  >  New Folder, Rename, Delete   (the File Op group's)
+    File operations...  >  New Folder, Rename, Delete   (the File Op group's)
     ------------------
     Select all / Clear selection
     Select...  >  the rest of the Select group (Invert, Hide, Missing, ...)
@@ -294,6 +294,14 @@ class ContextMenuMixin:
 
         handlers = {}
         menu = QMenu(tree)
+        # The style draws menu separators nearly invisible (dark themes):
+        # a visible line, in a mid tone of the menu's own text color.
+        # The sub-menus are children of this menu, so they get it too.
+        line = menu.palette().color(menu.foregroundRole())
+        line.setAlpha(90)
+        menu.setStyleSheet(
+            "QMenu::separator { height: 1px; margin: 4px 8px; "
+            f"background: rgba({line.red()}, {line.green()}, {line.blue()}, {line.alpha()}); }}")
 
         def add(target_menu, text, handler, enabled=True):
             act = target_menu.addAction(text)
@@ -333,9 +341,6 @@ class ContextMenuMixin:
         add(copy_metadata, "Copy File List View Data + Hash / Fingerprint",
             lambda: self._copy_flv_data(pane, True),
             bool(selected) and selected_kind in (CMP_HASH, CMP_FINGERPRINT))
-        add(menu, "Cut", lambda: self.cut_to_clipboard(pane), has_sel)
-        # Paste: directly into the target folder(s) (a Cut only fits one).
-
         add(menu, "Open", lambda: self._open_paths(paths), has_sel)
         if IS_WINDOWS or not has_sel:
             add(menu, "Open with...", lambda: self._open_with_windows(paths), has_sel)
@@ -377,7 +382,7 @@ class ContextMenuMixin:
         # Folder goes into the right-clicked spot's folder; Rename (the
         # batch rename dialog for several items) and Delete (to the trash,
         # with its usual confirmation) act on the selection.
-        file_ops = menu.addMenu("File operations")
+        file_ops = menu.addMenu("File operations...")
         new_folder_dir = None
         if clicked_path:
             new_folder_dir = clicked_path if clicked.data(0, IS_DIR_ROLE) else os.path.dirname(clicked_path)

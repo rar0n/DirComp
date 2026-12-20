@@ -152,6 +152,25 @@ With a clone, `git pull` later fetches updates.
 
 (The venv prompt shows `(venv)` when it's active. Activate it again in each new terminal.)
 
+#### Long paths (over 260 characters)
+
+By default Windows limits paths to 260 characters. DirComp (Python) can go
+past that if Windows' **long paths** option is on (Windows 10 version 1607 and
+later). Turn it on, with admin rights, in one of these ways:
+
+- **Registry:** in `HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\FileSystem`,
+  set the DWORD `LongPathsEnabled` to `1`. From an admin PowerShell:
+  ```powershell
+  New-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem" -Name "LongPathsEnabled" -Value 1 -PropertyType DWORD -Force
+  ```
+- **Group Policy editor** (`gpedit.msc`, Pro editions): Computer Configuration >
+  Administrative Templates > System > Filesystem > **Enable Win32 long paths**.
+
+Restart DirComp afterwards (a sign-out or reboot may be needed). The Recycle
+Bin and Explorer still can't handle such paths: DirComp asks before deleting
+them, and Settings -> Undo -> **"Always use DirComp undo folders"** sends
+every Delete to DirComp's own undo folders instead of the Recycle Bin.
+
 
 ## Usage
 

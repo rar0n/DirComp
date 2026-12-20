@@ -149,6 +149,65 @@ class TrashWatch:
                     found[os.path.normcase(original)] = (data, info)
         return found
 
+    def match(self, paths) -> "dict[str, tuple[str, str]]":
+        """{path: (data path, info path)} for those of `paths` found among
+        the new entries. The Windows Recycle Bin may note an item under its
+        8.3 short path (send2trash's fallback backend passes that), so
+        entries not matched as they are get their folder expanded to its
+        long form and their name compared as a possible short name."""
+        found = self.new_entries()
+        result, left = {}, []
+        for path in paths:
+            key = os.path.normcase(os.path.normpath(os.path.abspath(path)))
+            hit = found.pop(key, None)
+            if hit:
+                result[path] = hit
+            else:
+                left.append(path)
+        if left and found and IS_WINDOWS:
+            unclaimed = []
+            for original, hit in found.items():
+                folder = os.path.normcase(os.path.normpath(_long_name(os.path.dirname(original))))
+                unclaimed.append((folder, os.path.basename(original), hit))
+            for path in left:
+                full = os.path.normpath(os.path.abspath(path))
+                folder = os.path.normcase(os.path.dirname(full))
+                name = os.path.basename(full)
+                cands = [u for u in unclaimed if u[0] == folder and _same_item_name(u[1], name)]
+                if len(cands) == 1:
+                    result[path] = cands[0][2]
+                    unclaimed.remove(cands[0])
+        return result
+
+
+def _long_name(path: str) -> str:
+    """Windows: the long form of an existing path (8.3 short names like
+    PROGRA~1 expanded); else, or on failure, path as is."""
+    if not IS_WINDOWS:
+        return path
+    try:
+        import ctypes
+        buf = ctypes.create_unicode_buffer(32768)
+        if ctypes.windll.kernel32.GetLongPathNameW(path, buf, len(buf)):
+            return buf.value
+    except (OSError, AttributeError):
+        pass
+    return path
+
+
+def _same_item_name(short: str, long: str) -> bool:
+    """`short` (a name from the Recycle Bin's $I file) may be the 8.3 short
+    name of `long`: same extension, and the stem's start before "~"."""
+    if os.path.normcase(short) == os.path.normcase(long):
+        return True
+    s_stem, s_ext = os.path.splitext(short)
+    l_stem, l_ext = os.path.splitext(long)
+    if "~" not in s_stem or s_ext.lower() != l_ext[:4].lower():
+        return False
+    head = s_stem.split("~", 1)[0].lower()
+    squeezed = "".join(c for c in l_stem if c not in " .").lower()
+    return squeezed.startswith(head)
+
 
 def restore(original: str, data: str, info: str) -> "str | None":
     """Move a trashed item back to `original`. None when done, else why

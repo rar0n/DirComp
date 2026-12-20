@@ -1536,6 +1536,17 @@ class DirDropTreeWidget(QTreeWidget):
     def mousePressEvent(self, event):
         self._sticky_swallow_release = False
         hit = self._sticky_hit(event.position().toPoint())
+        if event.button() == Qt.RightButton:
+            # A right-click never changes the selection (2026-12-20): the
+            # right-click menu acts on the clicked item without selecting
+            # it. On a pinned (sticky) row the menu is about that folder,
+            # not the real row hidden underneath (see
+            # ContextMenuMixin._show_flv_context_menu).
+            self._menu_item = hit[0] if hit is not None else None
+            if hit is not None:
+                self._sticky_swallow_release = True
+            event.accept()
+            return
         if hit is not None and event.button() != Qt.LeftButton:
             # Right/middle press on a pinned row: select the folder (if it
             # isn't already) without scrolling, so the right-click menu that

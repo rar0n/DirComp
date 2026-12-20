@@ -259,11 +259,13 @@ class BatchRenameDialog(QDialog):
                     cell.setBackground(tint)
                 self.table.setItem(row, col, cell)
         self.table.setUpdatesEnabled(True)
-        # Name columns follow their contents (within limits), the last
-        # one takes the rest.
+        # Name columns follow their contents, within the room the dialog
+        # gives them (see _fit_columns); the last one takes the rest.
+        self._wanted_widths = []
         for col in (0, 1):
             self.table.resizeColumnToContents(col)
-            self.table.setColumnWidth(col, min(max(self.table.columnWidth(col), 120), 340))
+            self._wanted_widths.append(self.table.columnWidth(col))
+        self._fit_columns()
         self.table.resizeRowsToContents()
 
         changes = len(self.plan.changes)
@@ -281,6 +283,21 @@ class BatchRenameDialog(QDialog):
         self.summary.setText(text)
         self.summary.setStyleSheet("color: #E04040;" if (error or problems) else "")
         self.buttons.button(QDialogButtonBox.Ok).setEnabled(bool(changes) and not problems and not error)
+
+    def _fit_columns(self):
+        """Old name / New name: as wide as their contents, but each at most
+        40 % of the table (they shrink and grow with the dialog), never
+        under 80 px."""
+        wanted = getattr(self, "_wanted_widths", None)
+        if not wanted:
+            return
+        room = self.table.viewport().width()
+        for col, want in enumerate(wanted):
+            self.table.setColumnWidth(col, max(80, min(want, int(room * 0.4))))
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._fit_columns()
 
     def accept(self):
         self._timer.stop()

@@ -31,7 +31,7 @@ from custom_widgets import _bevel_button_stylesheet
 from listing_ops import COLUMN_COUNT
 from panes import DirectoryPane
 from progress import _CancellableProgress
-from trash_compat import send2trash, SEND2TRASH_AVAILABLE
+from trash_compat import send2trash, SEND2TRASH_AVAILABLE, too_long_for_trash, delete_permanently
 
 # Transfer progress (see _transfer_paths): the bar counts work in units of
 # _UNIT bytes (so even terabytes fit a QProgressBar's int range), and each
@@ -846,13 +846,48 @@ class TransferMixin:
         # copy/move.
         paths = self._dedupe_nested_paths(paths)
 
-        choice = QMessageBox.question(
-            self, "Move to Trash",
-            f"Move {len(paths)} item{'' if len(paths) == 1 else 's'} to trash?",
-            QMessageBox.Yes | QMessageBox.No,
-        )
-        if choice != QMessageBox.Yes:
-            return
+        # Windows: the Recycle Bin can't take an item with a path of 260+
+        # characters (or with such a path inside it) -- Windows would
+        # delete it for good, so ask first (see trash_compat).
+        long_paths = [p for p in paths if too_long_for_trash(p)]
+        permanent = []
+        if long_paths:
+            n = len(long_paths)
+            names = "\n".join(os.path.basename(p) for p in long_paths[:10])
+            if n > 10:
+                names += f"\n... and {n - 10} more"
+            box = QMessageBox(self)
+            box.setIcon(QMessageBox.Warning)
+            box.setWindowTitle("Paths too long for the Recycle Bin")
+            box.setText(
+                f"{n} of the {len(paths)} selected item{'' if len(paths) == 1 else 's'} "
+                f"{'has a path' if n == 1 else 'have paths'} of 260 characters or more "
+                "(or something inside with one).\n\n"
+                "Windows can't put these in the Recycle Bin, so they can only be "
+                "deleted permanently -- Undo can't bring them back.\n\n" + names)
+            delete_btn = box.addButton("Delete them permanently", QMessageBox.DestructiveRole)
+            skip_btn = box.addButton("Skip them", QMessageBox.AcceptRole)
+            box.addButton(QMessageBox.Cancel)
+            box.setDefaultButton(skip_btn)
+            box.exec()
+            clicked = box.clickedButton()
+            if clicked is delete_btn:
+                permanent = long_paths
+            elif clicked is not skip_btn:
+                return
+            paths = [p for p in paths if p not in long_paths]
+            if not paths and not permanent:
+                return
+
+        if paths:
+            choice = QMessageBox.question(
+                self, "Move to Trash",
+                f"Move {len(paths)} item{'' if len(paths) == 1 else 's'} to trash?"
+                + (f"\n(And delete {len(permanent)} permanently.)" if permanent else ""),
+                QMessageBox.Yes | QMessageBox.No,
+            )
+            if choice != QMessageBox.Yes:
+                return
 
         self._begin_timed_operation(pane)
         errors = []
@@ -868,6 +903,13 @@ class TransferMixin:
                 self._cache_path_deleted(path)
             except Exception as e:
                 errors.append(f"{os.path.basename(path)}: {e}")
+        for path in permanent:
+            try:
+                delete_permanently(path)
+                deleted_count += 1
+                self._cache_path_deleted(path)
+            except Exception as e:  # noqa: BLE001
+                errors.append(f"{os.path.basename(path)}: {e}")
         if watch is not None and trashed:
             found = watch.new_entries()
             actions = []
@@ -877,8 +919,13 @@ class TransferMixin:
                     # Its size, for Settings -> Undo's "kept in the trash".
                     actions.append({"k": "trash", "path": path, "data": hit[0], "info": hit[1],
                                     "size": undo_folders.item_size(hit[0])})
-            n = len(trashed)
-            self._undo_record("delete", f"Delete {n} item{'s' if n != 1 else ''}", actions)
+                else:
+                    errors.append(f"{os.path.basename(path)}: deleted, but not found in the "
+                                  "trash, so Undo can't bring it back.")
+            # Nothing to undo if none of them was found in the trash.
+            if actions:
+                n = len(actions)
+                self._undo_record("delete", f"Delete {n} item{'s' if n != 1 else ''}", actions)
 
         if pane is self._cut_source_pane:
             self._clear_cut_marks()

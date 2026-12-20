@@ -190,13 +190,17 @@ class SyncMixin:
         if not parent or parent == os.path.normpath(current):
             return
 
+        # What is selected stays selected (additive): going up several
+        # folders leaves a trail of selected folders until cleared.
+        kept = self._selected_paths(pane)
         if not self._synchronize_views_enabled():
             self._navigate_pane(pane, parent, record_history=False)
-            self._select_folder_came_from(pane, current)
+            self._select_folder_came_from(pane, current, kept)
             return
 
         other_pane = self.right if pane is self.left else self.left
         other_current = other_pane.entry.text()
+        other_kept = self._selected_paths(other_pane)
         pane_root, other_root = self._sync_reference_roots(pane)
         # Same idea as double-click, just in the other direction: the
         # parent we're headed to is above pane_root, so this needs
@@ -227,18 +231,30 @@ class SyncMixin:
             self._recount_all_panes()
         else:
             self._recount_pane_items_with_indicator(pane)
-        self._select_folder_came_from(pane, current)
+        self._select_folder_came_from(pane, current, kept)
         if moved_other:
-            self._select_folder_came_from(other_pane, other_current)
+            self._select_folder_came_from(other_pane, other_current, other_kept)
 
-    def _select_folder_came_from(self, pane: DirectoryPane, folder: str):
-        """After going up a folder: select (only) the folder just left,
-        scrolled into view, so it's clear where one was."""
+    @staticmethod
+    def _selected_paths(pane: DirectoryPane) -> list:
+        out = []
+        for item in pane.tree.selectedItems():
+            path = item.data(0, PATH_ROLE)
+            if path:
+                out.append(path)
+        return out
+
+    def _select_folder_came_from(self, pane: DirectoryPane, folder: str, kept=()):
+        """After going up a folder: select the folder just left (only the
+        folder, not its contents), scrolled into view, so it's clear where
+        one was -- on top of what was selected before (`kept`), so going
+        up several folders leaves a trail until the selection is cleared."""
         if not folder or os.path.dirname(os.path.normpath(folder)) != os.path.normpath(pane.entry.text() or ""):
             return
         tree = pane.tree
+        paths = list(dict.fromkeys([*kept, os.path.normpath(folder)]))
         tree.clearSelection()
-        self._select_paths_in_tree(tree, [os.path.normpath(folder)], auto_expand=False, select_subtree=False,
+        self._select_paths_in_tree(tree, paths, auto_expand=False, select_subtree=False,
                                    expand_matched_dirs=False)
         target = os.path.normcase(os.path.normpath(folder))
         for i in range(tree.topLevelItemCount()):

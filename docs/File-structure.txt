@@ -2,6 +2,8 @@ State of DirComp app file structure (pr. 2026.11.22)
 
 File                   - Lines - Comment
 --------------------------------------------------------------------------------------
+batch_rename.py        -   330 - batch rename engine: find/replace, name patterns with tokens, case, clash checks, swap-safe renaming (no Qt)
+batch_rename_dialog.py -   280 - the batch rename dialog with live preview (BatchRenameDialog)
 binning.py             -   573 - Pluggable "nice" binning strategies (time, size, file filter categories) for the Statistics View
 comparison_copy.py     -   234 - Main-tab copy of the Comparison Options group for Duplicate Finder mode (ComparisonCopyMixin)
 constants.py           -   313 - shared constants: item data roles, tag colors, ranks, MIME type, layout/style values

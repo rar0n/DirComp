@@ -1000,8 +1000,8 @@ class PaneBuilderMixin:
 
         rename_button = QPushButton("Rename")
         rename_button.setToolTip(
-            "Rename: rename the selected item (F2; with Synchronize Views also its "
-            "counterpart in the other pane; Undo reverts it)."
+            "Rename: rename the selected item, or several at once in the batch rename dialog "
+            "(F2; with Synchronize Views also counterparts in the other pane; Undo reverts it)."
         )
         rename_button.clicked.connect(lambda checked=False, p=pane: self.rename_selected(p))
         rename_button.setFixedSize(uniform_w, uniform_h)

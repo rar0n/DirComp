@@ -10,10 +10,11 @@ put back it is checked to still be as the operation left it: anything
 changed since (moved, edited, or its old name taken again) is skipped and
 reported, never overwritten.
 
-Undoable so far (2026-12-19): Rename (with Synchronize Views, both panes'
-renames are one entry). Each op has a handler in _UNDO_HANDLERS that undoes
-one recorded action; later ops (batch rename, Paste, Move, Delete, Sync,
-date edits) add theirs there.
+Undoable so far: Rename (with Synchronize Views, both panes' renames are
+one entry) and batch rename (2026-12-20, undone as one batch). Each op has
+a handler in _UNDO_HANDLERS that undoes one recorded action, or in
+_UNDO_ENTRY_HANDLERS that undoes a whole entry; later ops (Paste, Move,
+Delete, Sync, date edits) add theirs there.
 
 Settings tab -> Global Settings -> Undo: "Undo levels" (how many entries
 are kept; 0 = Undo off) and "Clear undo history".
@@ -28,6 +29,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import QApplication, QMenu, QMessageBox
 
+import batch_rename
 from undo_journal import UndoJournal
 
 # How many entries the history menu lists (the rest: "... N older").
@@ -235,6 +237,9 @@ class UndoOpsMixin:
     def _undo_one_entry(self, entry: dict):
         """(done, problems, restored paths) for one entry. `done`: some of
         it was undone (or was already as before), so the entry can go."""
+        whole = self._UNDO_ENTRY_HANDLERS.get(entry.get("op"))
+        if whole is not None:
+            return whole(self, entry)
         handler = self._UNDO_HANDLERS.get(entry.get("op"))
         if handler is None:
             return False, [f"Unknown kind of action: {entry.get('op')!r}"], []
@@ -251,16 +256,33 @@ class UndoOpsMixin:
                 problems.append(problem)
         return done, problems, restored
 
+    @staticmethod
+    def _rename_undo_check(action: dict):
+        """Can this renamed item get its old name back? (status, problem):
+        "ok", "already" (it has it already) or "failed"."""
+        old, new = action.get("old"), action.get("new")
+        if not old or not new:
+            return "failed", "A damaged undo entry (no names)."
+        if not os.path.lexists(new):
+            if os.path.lexists(old):
+                return "already", None  # renamed back already
+            return "failed", f"{new}: no longer there (moved or deleted since)."
+        if "size" in action:
+            try:
+                st = os.lstat(new)
+            except OSError as e:
+                return "failed", f"{new}: {e}"
+            if st.st_size != action["size"] or st.st_mtime_ns != action.get("mtime_ns"):
+                return "failed", f"{new}: changed since it was renamed, so it kept its new name."
+        return "ok", None
+
     def _undo_rename_action(self, action: dict):
         """Rename `new` back to `old`. ("done" | "already" | "failed",
         restored path, problem text)."""
-        old, new = action.get("old"), action.get("new")
-        if not old or not new:
-            return "failed", None, "A damaged undo entry (no names)."
-        if not os.path.lexists(new):
-            if os.path.lexists(old):
-                return "already", None, None  # renamed back already
-            return "failed", None, f"{new}: no longer there (moved or deleted since)."
+        status, problem = self._rename_undo_check(action)
+        if status != "ok":
+            return status, None, problem
+        old, new = action["old"], action["new"]
         same_item = os.path.normcase(os.path.abspath(old)) == os.path.normcase(os.path.abspath(new))
         if not same_item and os.path.lexists(old):
             try:
@@ -269,13 +291,6 @@ class UndoOpsMixin:
                 same_item = False
             if not same_item:
                 return "failed", None, f"{old}: that name is taken again, so {os.path.basename(new)} kept its name."
-        if "size" in action:
-            try:
-                st = os.lstat(new)
-            except OSError as e:
-                return "failed", None, f"{new}: {e}"
-            if st.st_size != action["size"] or st.st_mtime_ns != action.get("mtime_ns"):
-                return "failed", None, f"{new}: changed since it was renamed, so it kept its new name."
         try:
             os.rename(new, old)
         except OSError as e:
@@ -283,8 +298,47 @@ class UndoOpsMixin:
         self._cache_path_renamed(new, old)
         return "done", old, None
 
+    def _undo_batch_rename(self, entry: dict):
+        """A batch rename is undone as one batch (see batch_rename.execute),
+        so swapped names swap back. Folders first, then what was inside
+        them (recorded under the folders' old names)."""
+        problems, items, already = [], [], False
+        for action in entry.get("actions") or []:
+            status, problem = self._rename_undo_check(action)
+            if status == "already":
+                already = True
+            elif status == "failed":
+                problems.append(problem)
+            else:
+                items.append(batch_rename.Item(action["new"], os.path.isdir(action["new"]),
+                                               new_name=os.path.basename(action["old"])))
+        plan = batch_rename.Plan(items)
+        # Names taken by something not being renamed back are skipped.
+        moving = {os.path.normcase(os.path.normpath(it.path)) for it in items}
+        for it in items:
+            target = os.path.normcase(os.path.normpath(it.new_path))
+            if os.path.lexists(it.new_path) and target not in moving and not self._same_file(it.path, it.new_path):
+                it.problem = "taken"
+                problems.append(f"{it.new_path}: that name is taken again, so {os.path.basename(it.path)} kept its name.")
+        done, errors = batch_rename.execute(plan, on_renamed=self._cache_path_renamed, deepest_first=False)
+        problems.extend(errors)
+        return bool(done) or already, problems, [new for _old, new in done]
+
+    @staticmethod
+    def _same_file(a, b) -> bool:
+        try:
+            return os.path.samefile(a, b)
+        except OSError:
+            return False
+
+    # Ops undone one action at a time, newest first...
     _UNDO_HANDLERS = {
         "rename": _undo_rename_action,
+    }
+    # ...and ops undone as a whole: handler(self, entry) -> (done, problems,
+    # restored paths).
+    _UNDO_ENTRY_HANDLERS = {
+        "batch_rename": _undo_batch_rename,
     }
 
     def _pane_for_path(self, path: str):

@@ -2955,7 +2955,7 @@ class SettingsTabMixin:
         lay.addLayout(row)
         self._update_undo_settings_label()
 
-        note = QLabel("Undoable so far: Rename.")
+        note = QLabel("Undoable so far: Rename and batch rename.")
         note.setEnabled(False)
         lay.addWidget(note)
 

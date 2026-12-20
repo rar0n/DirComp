@@ -22,7 +22,9 @@ from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (QApplication, QDialog, QHBoxLayout, QInputDialog, QLabel, QMessageBox,
                                QPushButton, QVBoxLayout)
 
-from constants import PATH_ROLE, GNOME_COPIED_FILES_MIME
+from constants import IS_DIR_ROLE, PATH_ROLE, GNOME_COPIED_FILES_MIME
+import batch_rename
+from batch_rename_dialog import BatchRenameDialog, KIND_BOTH
 from custom_widgets import _bevel_button_stylesheet
 from listing_ops import COLUMN_COUNT
 from panes import DirectoryPane
@@ -1365,20 +1367,24 @@ class TransferMixin:
         return errors, dest_paths
 
     def rename_selected(self, pane: DirectoryPane):
-        if self._snapshot_blocks(pane, what="Rename"):
-            return
         """Rename the single selected item. With Synchronize Views on,
         also renames its counterpart on the other pane -- found by the
         same relative path under that pane's own root, the same
         correspondence Make New Folder and the Select-group searches
-        use -- if one exists there."""
+        use -- if one exists there. More than one item selected: the
+        batch rename dialog (_batch_rename)."""
+        if self._snapshot_blocks(pane, what="Rename"):
+            return
         # With Recursive Folder Selections a selected folder brings all
         # of its contents into the selection: that still counts as one
         # item (the folder) to rename.
-        selected = self._dedupe_nested_paths(
-            [p for p in (it.data(0, PATH_ROLE) for it in pane.tree.selectedItems()) if p])
+        selected = self._rename_candidates(pane)
+        if len(selected) > 1:
+            self._batch_rename(pane, selected)
+            return
+        selected = [p for p, _d in selected]
         if len(selected) != 1:
-            QMessageBox.warning(self, "Rename", "Select exactly one item to rename.")
+            QMessageBox.warning(self, "Rename", "Select an item to rename.")
             return
 
         old_path = selected[0]
@@ -1440,6 +1446,105 @@ class TransferMixin:
 
         if errors:
             QMessageBox.warning(self, "Rename completed with errors", "\n".join(errors))
+
+    def _rename_candidates(self, pane: DirectoryPane):
+        """[(path, is_dir)] of what Rename acts on, in File List View order:
+        the items the user picked -- with Recursive Folder Selections on,
+        a selected folder's contents (selected along with it) are left
+        out, so only the folder itself counts."""
+        def position(item):
+            rows = []
+            while item is not None:
+                parent = item.parent()
+                rows.append(parent.indexOfChild(item) if parent is not None
+                            else pane.tree.indexOfTopLevelItem(item))
+                item = parent
+            return rows[::-1]
+        entries = {}
+        for it in pane.tree.selectedItems():
+            path = it.data(0, PATH_ROLE)
+            if path and path not in entries:
+                entries[path] = (position(it), bool(it.data(0, IS_DIR_ROLE)))
+        paths = list(entries)
+        cb = getattr(self, "recursive_folder_contents_cb", None)
+        if cb is None or cb.isChecked():
+            paths = self._dedupe_nested_paths(paths)
+        paths.sort(key=lambda p: entries[p][0])
+        return [(p, entries[p][1]) for p in paths]
+
+    def _batch_rename(self, pane: DirectoryPane, candidates):
+        """Rename several items at once through BatchRenameDialog (see
+        batch_rename for the rules and checks). With Synchronize Views on,
+        optionally also their counterparts in the other pane (same
+        relative path). One undo entry for all of it."""
+        other_pane = self.right if pane is self.left else self.left
+        base_dir = pane.entry.text()
+        other_base = other_pane.entry.text()
+        other_ok = (self._dual_pane_enabled and self._synchronize_views_enabled() and bool(other_base)
+                    and os.path.isdir(other_base) and not getattr(other_pane, "snapshot_file", None)
+                    and os.path.normpath(other_base) != os.path.normpath(base_dir))
+
+        def counterpart(path):
+            if not self._safe_rel_root([path], base_dir):
+                return None
+            other = os.path.join(other_base, os.path.relpath(path, base_dir))
+            return other if os.path.lexists(other) else None
+
+        def build_plan(rules, kinds, also_other):
+            wanted = [(p, d) for p, d in candidates
+                      if kinds == KIND_BOTH or d == (kinds == 1)]
+            plan, error = batch_rename.make_plan(wanted, rules)
+            if also_other and other_ok:
+                extra = []
+                for it in plan.items:
+                    other = counterpart(it.path)
+                    if other is None:
+                        continue
+                    name = it.new_name if not it.problem else os.path.basename(other)
+                    extra.append(batch_rename.Item(other, os.path.isdir(other), new_name=name))
+                plan.items.extend(extra)
+            batch_rename.check_plan(plan, rules.ignore_windows)
+            return plan, error
+
+        def root_of(path):
+            for root in (base_dir, other_base):
+                if root and self._safe_rel_root([path], root):
+                    return root
+            return ""
+
+        state = getattr(self, "_batch_rename_state", None) or {}
+        n_files = sum(1 for _p, d in candidates if not d)
+        default_kinds = KIND_BOTH if 0 < n_files < len(candidates) else (0 if n_files else 1)
+        dialog = BatchRenameDialog(
+            self, len(candidates), build_plan,
+            rules=state.get("rules") or batch_rename.Rules(),
+            kinds=state.get("kinds", default_kinds) if n_files and n_files < len(candidates) else default_kinds,
+            other_pane_available=other_ok, also_other=state.get("also_other", True), root_of=root_of)
+        accepted = dialog.exec() == QDialog.Accepted
+        # Remembered for the next batch rename (this session only).
+        self._batch_rename_state = {"rules": dialog.rules(), "kinds": dialog.kinds(),
+                                    "also_other": dialog.also_other_cb.isChecked()}
+        if not accepted:
+            return
+        plan = dialog.plan
+        done, errors = batch_rename.execute(plan, on_renamed=self._cache_path_renamed)
+        if done:
+            n = len(done)
+            self._undo_record("batch_rename", f"Batch rename {n} item{'s' if n != 1 else ''}",
+                              [self._rename_undo_action(old, new) for old, new in done])
+        if self._cut_source_pane is not None:
+            self._clear_cut_marks()
+        self.update_listings(initiating_pane=pane)
+        # Select the renamed items (only the top ones: a renamed folder's
+        # renamed contents are inside it).
+        final = [new for _old, new in done]
+        for p in (pane, other_pane):
+            root = p.entry.text()
+            mine = [f for f in final if root and self._safe_rel_root([f], root)]
+            if mine:
+                self._select_paths_in_tree(p.tree, self._dedupe_nested_paths(mine))
+        if errors:
+            QMessageBox.warning(self, "Batch rename completed with errors", "\n".join(errors[:30]))
 
     def create_new_folder(self, pane: DirectoryPane, parent_dir: "str | None" = None):
         """Create a new folder in `parent_dir` -- the right-click menu's

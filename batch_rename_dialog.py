@@ -149,9 +149,9 @@ class BatchRenameDialog(QDialog):
         self.ignore_windows_cb.setChecked(rules.ignore_windows and not br.IS_WINDOWS)
         self.ignore_windows_cb.setEnabled(not br.IS_WINDOWS)
         opt_row.addWidget(self.ignore_windows_cb)
-        self.also_other_cb = QCheckBox("Also rename counterparts in the other pane")
+        self.also_other_cb = QCheckBox("Also rename matches in the other pane")
         self.also_other_cb.setToolTip(
-            "Also rename counterparts: give the items at the same place in the other pane the same new names (Synchronize Views).")
+            "Also rename matches in the other pane: give the items at the same place there the same new names (starts on with Synchronize Views).")
         self.also_other_cb.setChecked(also_other and other_pane_available)
         self.also_other_cb.setVisible(other_pane_available)
         opt_row.addWidget(self.also_other_cb)
@@ -161,6 +161,7 @@ class BatchRenameDialog(QDialog):
         # Preview.
         self.table = QTableWidget(0, 3)
         self.table.setHorizontalHeaderLabels(["Old name", "New name", "Folder / problem"])
+        self.table.setToolTip("Preview: tinted rows are the matching items in the other pane.")
         self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.table.setSelectionMode(QAbstractItemView.NoSelection)
         self.table.verticalHeader().setVisible(False)
@@ -236,6 +237,12 @@ class BatchRenameDialog(QDialog):
         self.table.setRowCount(len(items))
         dim = QBrush(self.palette().color(self.palette().ColorGroup.Disabled, self.palette().ColorRole.Text))
         red = QBrush(_PROBLEM_FG)
+        # The other pane's rows: tinted, each right under its own item.
+        base = self.palette().color(self.palette().ColorRole.Base)
+        tint_src = self.palette().color(self.palette().ColorRole.Highlight)
+        tint = QBrush(QColor(*(round(b * 0.8 + t * 0.2) for b, t in
+                               ((base.red(), tint_src.red()), (base.green(), tint_src.green()),
+                                (base.blue(), tint_src.blue())))))
         for row, it in enumerate(items):
             folder = os.path.dirname(it.path)
             root = self._root_of(it.path)
@@ -248,6 +255,8 @@ class BatchRenameDialog(QDialog):
                     cell.setForeground(red)
                 elif not it.changed:
                     cell.setForeground(dim)
+                if it.other_pane:
+                    cell.setBackground(tint)
                 self.table.setItem(row, col, cell)
         self.table.setUpdatesEnabled(True)
         # Name columns follow their contents (within limits), the last
@@ -265,7 +274,8 @@ class BatchRenameDialog(QDialog):
         elif not items:
             text = "Nothing of this kind is selected."
         else:
-            text = f"{changes} to rename, {unchanged} unchanged"
+            others = sum(1 for it in self.plan.changes if it.other_pane)
+            text = f"{changes} to rename" + (f" ({others} in the other pane)" if others else "") + f", {unchanged} unchanged"
             if problems:
                 text += f", {problems} with a problem (fix them to rename)"
         self.summary.setText(text)

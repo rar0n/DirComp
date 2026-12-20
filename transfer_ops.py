@@ -1480,7 +1480,9 @@ class TransferMixin:
         other_pane = self.right if pane is self.left else self.left
         base_dir = pane.entry.text()
         other_base = other_pane.entry.text()
-        other_ok = (self._dual_pane_enabled and self._synchronize_views_enabled() and bool(other_base)
+        # Counterparts can be renamed whenever two different real folders
+        # are loaded; the option starts on with Synchronize Views on.
+        other_ok = (self._dual_pane_enabled and bool(other_base)
                     and os.path.isdir(other_base) and not getattr(other_pane, "snapshot_file", None)
                     and os.path.normpath(other_base) != os.path.normpath(base_dir))
 
@@ -1495,14 +1497,17 @@ class TransferMixin:
                       if kinds == KIND_BOTH or d == (kinds == 1)]
             plan, error = batch_rename.make_plan(wanted, rules)
             if also_other and other_ok:
-                extra = []
+                # Each counterpart right after its own item, so the
+                # preview pairs them up (OtherPaneItem: tinted rows).
+                paired = []
                 for it in plan.items:
+                    paired.append(it)
                     other = counterpart(it.path)
                     if other is None:
                         continue
                     name = it.new_name if not it.problem else os.path.basename(other)
-                    extra.append(batch_rename.Item(other, os.path.isdir(other), new_name=name))
-                plan.items.extend(extra)
+                    paired.append(batch_rename.Item(other, os.path.isdir(other), new_name=name, other_pane=True))
+                plan.items = paired
             batch_rename.check_plan(plan, rules.ignore_windows)
             return plan, error
 
@@ -1513,17 +1518,16 @@ class TransferMixin:
             return ""
 
         state = getattr(self, "_batch_rename_state", None) or {}
+        # Files / Folders / Both: from what is selected.
         n_files = sum(1 for _p, d in candidates if not d)
-        default_kinds = KIND_BOTH if 0 < n_files < len(candidates) else (0 if n_files else 1)
+        kinds = KIND_BOTH if 0 < n_files < len(candidates) else (0 if n_files else 1)
         dialog = BatchRenameDialog(
             self, len(candidates), build_plan,
-            rules=state.get("rules") or batch_rename.Rules(),
-            kinds=state.get("kinds", default_kinds) if n_files and n_files < len(candidates) else default_kinds,
-            other_pane_available=other_ok, also_other=state.get("also_other", True), root_of=root_of)
+            rules=state.get("rules") or batch_rename.Rules(), kinds=kinds,
+            other_pane_available=other_ok, also_other=self._synchronize_views_enabled(), root_of=root_of)
         accepted = dialog.exec() == QDialog.Accepted
         # Remembered for the next batch rename (this session only).
-        self._batch_rename_state = {"rules": dialog.rules(), "kinds": dialog.kinds(),
-                                    "also_other": dialog.also_other_cb.isChecked()}
+        self._batch_rename_state = {"rules": dialog.rules()}
         if not accepted:
             return
         plan = dialog.plan

@@ -79,6 +79,7 @@ class Item:
     is_dir: bool
     new_name: str = ""
     problem: str = ""
+    other_pane: bool = False  # a counterpart in the other pane (the preview tints it)
 
     @property
     def old_name(self) -> str:

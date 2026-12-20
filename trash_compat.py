@@ -73,6 +73,20 @@ def too_long_for_trash(path: str) -> bool:
     return False
 
 
+def windows_long_paths_enabled() -> "bool | None":
+    """Windows' "long paths" option (registry LongPathsEnabled, Windows 10
+    and later): True/False, or None when it can't be read (or not Windows)."""
+    if not IS_WINDOWS:
+        return None
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE,
+                            r"SYSTEM\CurrentControlSet\Control\FileSystem") as key:
+            return bool(winreg.QueryValueEx(key, "LongPathsEnabled")[0])
+    except OSError:
+        return None
+
+
 def send2trash(path):
     if IS_WINDOWS and isinstance(path, str):
         if too_long_for_trash(path):

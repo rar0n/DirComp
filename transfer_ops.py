@@ -31,7 +31,7 @@ from custom_widgets import _bevel_button_stylesheet
 from listing_ops import COLUMN_COUNT
 from panes import DirectoryPane
 from progress import _CancellableProgress
-from trash_compat import send2trash, SEND2TRASH_AVAILABLE, too_long_for_trash, delete_permanently
+from trash_compat import send2trash, SEND2TRASH_AVAILABLE, too_long_for_trash, delete_permanently, windows_long_paths_enabled
 
 # Transfer progress (see _transfer_paths): the bar counts work in units of
 # _UNIT bytes (so even terabytes fit a QProgressBar's int range), and each
@@ -887,7 +887,13 @@ class TransferMixin:
                    if undo_on else
                    "With Undo off (Settings -> Undo) they can only be deleted "
                    "permanently.\n\n")
-                + names)
+                + names
+                + ("\n\nTip: Settings -> Undo -> \"Always use DirComp undo folders\" sends every "
+                   "Delete to the undo folders, without this question." if undo_on else "")
+                + ("\n\nWindows' \"long paths\" option (LongPathsEnabled) seems to be off on this "
+                   "PC, so moving or deleting these may fail too. It can be turned on in the "
+                   "Group Policy editor or the registry (needs admin rights)."
+                   if windows_long_paths_enabled() is False else ""))
             stash_btn = (box.addButton("Move them to the undo folder", QMessageBox.AcceptRole)
                          if undo_on else None)
             delete_btn = box.addButton("Delete them permanently", QMessageBox.DestructiveRole)

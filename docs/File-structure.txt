@@ -40,6 +40,7 @@ sync_ops.py            -   411 - Main-tab Sync button: make both folders equal, 
 sync_views.py          -   693 - Synchronize Views: mirrors navigation, selection, expand and scroll (SyncMixin)
 theme_ops.py           - 1,390 - color/theme handlers, palette, color sets (ThemeOpsMixin)
 transfer_ops.py        - 1,368 - Clipboard group, Move/Copy, New Folder, transfers and the central progress bar (TransferMixin)
+trash_restore.py       -   190 - finding where Delete put items in the trash and putting them back, for Undo (TrashWatch, restore; no Qt)
 trash_compat.py        -    15 - optional send2trash shim for Delete
 ui_builder.py          - 1990 - window skeleton, status line, filter and global options (UiBuilderMixin)
 undo_journal.py        -   200 - undo history on disk: one JSON file per entry in Undo/ (UndoJournal), no Qt

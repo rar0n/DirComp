@@ -23,6 +23,7 @@ are kept; 0 = Undo off) and "Clear undo history".
 from __future__ import annotations
 
 import os
+import shutil
 import time
 
 from PySide6.QtCore import Qt
@@ -30,6 +31,8 @@ from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import QApplication, QMenu, QMessageBox
 
 import batch_rename
+import trash_restore
+from trash_compat import send2trash, SEND2TRASH_AVAILABLE
 from undo_journal import UndoJournal
 
 # How many entries the history menu lists (the rest: "... N older").
@@ -54,6 +57,59 @@ class UndoOpsMixin:
         undo it. Does nothing with Undo off (Undo levels 0)."""
         self._undo_journal().add(op, label, actions, self._undo_levels_value(), backup_dirs)
         self._update_undo_button()
+
+    # -------------------------------------------- recording file operations
+
+    def _undo_capture_begin(self):
+        """Start collecting the actions of one operation (a Paste, Move,
+        ...); _undo_capture_commit makes them one undo entry."""
+        self.__dict__["_undo_capture"] = []
+
+    def _undo_capture_add(self, action: dict):
+        capture = self.__dict__.get("_undo_capture")
+        if capture is not None:
+            capture.append(action)
+
+    def _undo_capture_commit(self, label: str, op: str = "transfer"):
+        actions = self.__dict__.pop("_undo_capture", None)
+        if actions:
+            self._undo_record(op, label, actions)
+
+    def _makedirs_recorded(self, path: str):
+        """os.makedirs, noting each folder it really creates (for Undo)."""
+        missing = []
+        p = os.path.normpath(path)
+        while p and not os.path.isdir(p):
+            missing.append(p)
+            parent = os.path.dirname(p)
+            if parent == p:
+                break
+            p = parent
+        os.makedirs(path, exist_ok=True)
+        for d in reversed(missing):  # outermost first
+            self._undo_capture_add({"k": "mkdir", "path": d})
+
+    @staticmethod
+    def _undo_file_stamp(path: str) -> dict:
+        """A file's size and modification time, so Undo can tell if it
+        changed since ({} for a folder or a missing file)."""
+        try:
+            if os.path.isdir(path):
+                return {}
+            st = os.lstat(path)
+            return {"size": st.st_size, "mtime_ns": st.st_mtime_ns}
+        except OSError:
+            return {}
+
+    @staticmethod
+    def _stamp_matches(path: str, action: dict) -> bool:
+        if "size" not in action:
+            return True
+        try:
+            st = os.lstat(path)
+        except OSError:
+            return False
+        return st.st_size == action["size"] and st.st_mtime_ns == action.get("mtime_ns")
 
     @staticmethod
     def _rename_undo_action(old: str, new: str) -> dict:
@@ -206,25 +262,11 @@ class UndoOpsMixin:
 
         restored = []   # paths put back, to select afterwards
         problems = []
-        for entry in entries:
-            done, entry_problems, paths = self._undo_one_entry(entry)
-            restored.extend(paths)
-            problems.extend(entry_problems)
-            if done:
-                self._undo_journal().remove(entry)
-                continue
-            # Nothing of this entry could be undone: keep it unless the
-            # user says it can go, and stop (older entries may depend on it).
-            answer = QMessageBox.question(
-                self, "Undo",
-                f"Nothing of \"{entry.get('label', '?')}\" could be undone:\n\n"
-                + "\n".join(entry_problems[:10])
-                + "\n\nRemove it from the undo history?")
-            if answer == QMessageBox.Yes:
-                self._undo_journal().remove(entry)
-            problems = [p for p in problems if p not in entry_problems]
-            break
-
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        try:
+            self._undo_entries_run(entries, restored, problems)
+        finally:
+            QApplication.restoreOverrideCursor()
         self._update_undo_button()
         self._update_undo_settings_label()
         if restored:
@@ -233,6 +275,27 @@ class UndoOpsMixin:
             QMessageBox.warning(self, "Undo completed with problems",
                                 "These items were left as they are:\n\n" + "\n".join(problems[:30])
                                 + (f"\n... and {len(problems) - 30} more" if len(problems) > 30 else ""))
+
+    def _undo_entries_run(self, entries, restored, problems):
+        for entry in entries:
+            done, entry_problems, paths = self._undo_one_entry(entry)
+            restored.extend(paths)
+            if done:
+                problems.extend(entry_problems)
+                self._undo_journal().remove(entry)
+                continue
+            # Nothing of this entry could be undone: keep it unless the
+            # user says it can go, and stop (older entries may depend on it).
+            QApplication.restoreOverrideCursor()
+            answer = QMessageBox.question(
+                self, "Undo",
+                f"Nothing of \"{entry.get('label', '?')}\" could be undone:\n\n"
+                + "\n".join(entry_problems[:10])
+                + "\n\nRemove it from the undo history?")
+            QApplication.setOverrideCursor(Qt.WaitCursor)
+            if answer == QMessageBox.Yes:
+                self._undo_journal().remove(entry)
+            break
 
     def _undo_one_entry(self, entry: dict):
         """(done, problems, restored paths) for one entry. `done`: some of
@@ -324,6 +387,126 @@ class UndoOpsMixin:
         problems.extend(errors)
         return bool(done) or already, problems, [new for _old, new in done]
 
+    def _undo_transfer(self, entry: dict):
+        """Copy / Move / Paste / drops / Paste Folders / New Folder:
+        removed source folders come back, moved items move back, new
+        copies go to the trash (a wholly new folder in one go), and the
+        folders the operation made are removed once empty. Anything
+        changed since is left alone and reported."""
+        actions = entry.get("actions") or []
+        problems, restored = [], []
+        done = False
+        copies, mkdirs = [], []
+        moved_back = []
+        for a in reversed(actions):
+            k = a.get("k")
+            if k == "rmdir_src":
+                try:
+                    os.makedirs(a["path"], exist_ok=True)
+                except OSError as e:
+                    problems.append(f"{a['path']}: {e}")
+            elif k == "move":
+                src, dest = a["src"], a["dest"]
+                if not os.path.lexists(dest):
+                    if os.path.lexists(src):
+                        done = True  # moved back already
+                    else:
+                        problems.append(f"{dest}: no longer there (moved or deleted since).")
+                    continue
+                if not self._stamp_matches(dest, a):
+                    problems.append(f"{dest}: changed since it was moved, so it was left there.")
+                    continue
+                if os.path.lexists(src):
+                    problems.append(f"{src}: that name is taken again, so {dest} was left there.")
+                    continue
+                try:
+                    os.makedirs(os.path.dirname(src), exist_ok=True)
+                    shutil.move(dest, src)
+                except OSError as e:
+                    problems.append(f"{dest}: {e}")
+                    continue
+                moved_back.append((dest, src))
+                restored.append(src)
+                done = True
+            elif k == "copy":
+                copies.append(a)
+            elif k == "mkdir":
+                mkdirs.append(a["path"])
+            elif k == "overwrite":
+                problems.append(f"{a['dest']}: replaced an older item, which can't be brought back yet, "
+                                "so the new one was left there.")
+        if moved_back:
+            self._cache_files_moved(moved_back)
+
+        # New copies: to the trash, if unchanged.
+        if copies and not SEND2TRASH_AVAILABLE:
+            problems.append("The 'send2trash' package is not installed, so the copies were left where they are.")
+            copies = []
+        valid = set()
+        for a in copies:
+            dest = a["dest"]
+            if not os.path.lexists(dest):
+                done = True  # gone already
+            elif self._stamp_matches(dest, a):
+                valid.add(os.path.normpath(dest))
+            else:
+                problems.append(f"{dest}: changed since it was copied, so it was kept.")
+        created = {os.path.normpath(d) for d in mkdirs if os.path.isdir(d)}
+        # A new folder holding nothing but this operation's own unchanged
+        # copies (and folders) goes to the trash whole.
+        for top in sorted(created, key=len):
+            if os.path.dirname(top) in created or top not in created:
+                continue
+            inside_files, inside_dirs, extra = set(), set(), False
+            for root, dirnames, filenames in os.walk(top):
+                for name in dirnames:
+                    inside_dirs.add(os.path.join(root, name))
+                for name in filenames:
+                    inside_files.add(os.path.join(root, name))
+            extra = not inside_files <= valid or not inside_dirs <= created
+            if extra or not inside_files:
+                continue
+            try:
+                send2trash(top)
+            except Exception as e:  # noqa: BLE001 -- send2trash raises various
+                problems.append(f"{top}: {e}")
+                continue
+            self._cache_path_deleted(top)
+            valid -= inside_files
+            created -= inside_dirs | {top}
+            done = True
+        for dest in sorted(valid):
+            try:
+                send2trash(dest)
+                self._cache_path_deleted(dest)
+                done = True
+            except Exception as e:  # noqa: BLE001
+                problems.append(f"{dest}: {e}")
+        # The folders it made: removed once empty (deepest first).
+        for d in sorted(created, key=len, reverse=True):
+            try:
+                os.rmdir(d)
+                done = True
+            except OSError:
+                if os.path.isdir(d):
+                    problems.append(f"{d}: a folder it created is not empty now, so it was kept.")
+        if not actions:
+            done = True
+        return done or not problems, problems, restored
+
+    def _undo_delete(self, entry: dict):
+        """Delete: each item back from the trash to where it was."""
+        problems, restored = [], []
+        for a in entry.get("actions") or []:
+            why = trash_restore.restore(a["path"], a["data"], a["info"])
+            if why is None:
+                restored.append(a["path"])
+            elif os.path.lexists(a["path"]) and not os.path.lexists(a["data"]):
+                pass  # restored already
+            else:
+                problems.append(f"{a['path']}: {why}")
+        return bool(restored) or not problems, problems, restored
+
     @staticmethod
     def _same_file(a, b) -> bool:
         try:
@@ -339,6 +522,8 @@ class UndoOpsMixin:
     # restored paths).
     _UNDO_ENTRY_HANDLERS = {
         "batch_rename": _undo_batch_rename,
+        "transfer": _undo_transfer,
+        "delete": _undo_delete,
     }
 
     def _pane_for_path(self, path: str):

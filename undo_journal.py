@@ -181,6 +181,12 @@ class UndoJournal:
                 pass
 
     def clear(self):
-        """Forget the whole history."""
+        """Forget the whole history, and remove the Undo folder itself (it
+        is made again by the next entry)."""
         for entry in self.entries():
             self.remove(entry)
+        d = self._existing_dir()
+        if d:
+            shutil.rmtree(d, ignore_errors=True)
+        if self._dir and not os.path.isdir(self._dir):
+            self._dir = None  # chosen again on the next write

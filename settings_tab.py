@@ -2955,7 +2955,8 @@ class SettingsTabMixin:
         lay.addLayout(row)
         self._update_undo_settings_label()
 
-        note = QLabel("Undoable so far: Rename and batch rename.")
+        note = QLabel("Undoable so far: Rename, batch rename, Copy/Move, Paste, drops, Paste Folders, New Folder and Delete (not overwrites yet).")
+        note.setWordWrap(True)
         note.setEnabled(False)
         lay.addWidget(note)
 

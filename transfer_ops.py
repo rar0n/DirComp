@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (QApplication, QDialog, QHBoxLayout, QInputDialog,
 
 from constants import IS_DIR_ROLE, PATH_ROLE, GNOME_COPIED_FILES_MIME
 import batch_rename
+import trash_restore
 from batch_rename_dialog import BatchRenameDialog, KIND_BOTH
 from custom_widgets import _bevel_button_stylesheet
 from listing_ops import COLUMN_COUNT
@@ -855,13 +856,26 @@ class TransferMixin:
         self._begin_timed_operation(pane)
         errors = []
         deleted_count = 0
+        # Undo: where each item lands in the trash (see trash_restore).
+        watch = trash_restore.TrashWatch(paths) if trash_restore.SUPPORTED else None
+        trashed = []
         for path in paths:
             try:
                 send2trash(path)
                 deleted_count += 1
+                trashed.append(path)
                 self._cache_path_deleted(path)
             except Exception as e:
                 errors.append(f"{os.path.basename(path)}: {e}")
+        if watch is not None and trashed:
+            found = watch.new_entries()
+            actions = []
+            for path in trashed:
+                hit = found.get(os.path.normcase(os.path.normpath(os.path.abspath(path))))
+                if hit:
+                    actions.append({"k": "trash", "path": path, "data": hit[0], "info": hit[1]})
+            n = len(trashed)
+            self._undo_record("delete", f"Delete {n} item{'s' if n != 1 else ''}", actions)
 
         if pane is self._cut_source_pane:
             self._clear_cut_marks()
@@ -1240,7 +1254,7 @@ class TransferMixin:
                 break
             dest = dest_for(d)
             try:
-                os.makedirs(dest, exist_ok=True)
+                self._makedirs_recorded(dest)
             except OSError as e:
                 errors.append(f"{d}: {e}")
 
@@ -1270,12 +1284,13 @@ class TransferMixin:
             dest_parent = os.path.dirname(dest)
             if dest_parent and not os.path.isdir(dest_parent):
                 try:
-                    os.makedirs(dest_parent, exist_ok=True)
+                    self._makedirs_recorded(dest_parent)
                 except OSError as e:
                     errors.append(f"{dest_parent}: {e}")
                     continue
 
-            if os.path.exists(dest):
+            replaced = os.path.exists(dest)
+            if replaced:
                 if overwrite_policy is None:
                     choice = QMessageBox.question(
                         self, "Overwrite?",
@@ -1334,6 +1349,13 @@ class TransferMixin:
                 continue
             moved_files.append(src)
             transferred.append((src, dest))
+            # Undo: a move goes back, a new copy goes to the trash; what
+            # an overwrite replaced is gone (Undo reports it).
+            if replaced:
+                self._undo_capture_add({"k": "overwrite", "src": src, "dest": dest, "move": bool(move)})
+            else:
+                self._undo_capture_add({"k": "move" if move else "copy", "src": src, "dest": dest,
+                                        **self._undo_file_stamp(dest)})
 
         # Keep the hash cache right: moved files take their hashes along,
         # copies inherit them when size and date are equal.
@@ -1354,6 +1376,7 @@ class TransferMixin:
             for d in sorted(dirs, key=len, reverse=True):
                 try:
                     os.rmdir(d)
+                    self._undo_capture_add({"k": "rmdir_src", "path": d})
                 except OSError:
                     pass
 
@@ -1597,6 +1620,9 @@ class TransferMixin:
                 created.append((p, new_path))
             except OSError as e:
                 errors.append(f"{new_path}: {e}")
+        if created:
+            self._undo_record("transfer", f"New Folder '{name}'" + (" (both panes)" if len(created) > 1 else ""),
+                              [{"k": "mkdir", "path": path} for _p, path in created])
 
         self.update_listings(initiating_pane=pane)
         for p, path in created:
@@ -1624,8 +1650,15 @@ class TransferMixin:
 
         progress = self._start_transfer_progress(label="Enumerating...", pane=source_pane)
         errors, dest_paths = [], []
+        self._undo_capture_begin()
         try:
-            errors, dest_paths = self._transfer_paths(paths, dest_dir, move=move, rel_root=rel_root, progress=progress)
+            try:
+                errors, dest_paths = self._transfer_paths(paths, dest_dir, move=move, rel_root=rel_root,
+                                                          progress=progress)
+            finally:
+                n = len(self._dedupe_nested_paths(paths))
+                self._undo_capture_commit(f"{'Move' if move else 'Copy'} {n} item{'s' if n != 1 else ''} "
+                                          f"to {os.path.basename(os.path.normpath(dest_dir)) or dest_dir}")
 
             if move and source_pane is self._cut_source_pane:
                 self._clear_cut_marks()
@@ -1912,15 +1945,22 @@ class TransferMixin:
         folder (see _flat_paste_plan / _transfer_paths)."""
         progress = self._start_transfer_progress(label="Enumerating...", pane=pane)
         errors, dest_paths = [], []
+        self._undo_capture_begin()
         try:
-            for dest_dir in (base_dir, *extra_dirs):
-                part_errors, part_paths = self._transfer_paths(
-                    paths, dest_dir, move=cut, rel_root=rel_root, progress=progress,
-                    names=(names_by_target or {}).get(dest_dir), overwrite_policy=overwrite_policy)
-                errors += part_errors
-                dest_paths += part_paths
-                if progress.cancelled:
-                    break
+            try:
+                for dest_dir in (base_dir, *extra_dirs):
+                    part_errors, part_paths = self._transfer_paths(
+                        paths, dest_dir, move=cut, rel_root=rel_root, progress=progress,
+                        names=(names_by_target or {}).get(dest_dir), overwrite_policy=overwrite_policy)
+                    errors += part_errors
+                    dest_paths += part_paths
+                    if progress.cancelled:
+                        break
+            finally:
+                n = len(self._dedupe_nested_paths(list(paths)))
+                verb = ("Drop-move" if cut else "Drop-copy") if source_pane is not None else ("Cut-paste" if cut else "Paste")
+                self._undo_capture_commit(f"{verb} {n} item{'s' if n != 1 else ''} "
+                                          f"into {os.path.basename(os.path.normpath(base_dir)) or base_dir}")
 
             if cut and from_clipboard:
                 QApplication.clipboard().clear()
@@ -2039,6 +2079,7 @@ class TransferMixin:
         errors = []
         dest_paths = []
         progress = self._start_transfer_progress(label="Enumerating...", pane=pane)
+        self._undo_capture_begin()
         try:
             dirs = self._enumerate_folders_only(folder_paths, recursive, progress=progress)
             if not progress.cancelled:
@@ -2052,7 +2093,7 @@ class TransferMixin:
                             break
                         dest = dest_for(d, base_dir)
                         try:
-                            os.makedirs(dest, exist_ok=True)
+                            self._makedirs_recorded(dest)
                             if d in top_set and dest not in dest_paths:
                                 dest_paths.append(dest)
                         except OSError as e:
@@ -2086,6 +2127,7 @@ class TransferMixin:
                 finally:
                     progress.cancelled = was_cancelled
         finally:
+            self._undo_capture_commit(f"Paste Folders ({len(folder_paths)} folder{'s' if len(folder_paths) != 1 else ''})")
             self._finish_transfer_progress()
             if dest_paths:
                 self._active_status_label = self._selection_label_for_pane(pane)

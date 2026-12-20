@@ -386,9 +386,10 @@ class ComparisonCopyMixin:
             options.addSpacing(6)
             options.addWidget(keep_label)
             options.addStretch(1)
-            options.addWidget(buttons_cb)
-            options.addSpacing(12)
+            # Statistics View before Buttons here too (his ask, 2026-12-20).
             options.addWidget(stats_cb)
+            options.addSpacing(12)
+            options.addWidget(buttons_cb)
             options.addSpacing(12)
             options.addWidget(self.prefer_ignore_case_cb)
             options.addSpacing(12)

@@ -557,9 +557,9 @@ class SettingsTabMixin:
         # independent, and deliberately placed alongside Unnatural
         # scrolling since the two are meant to be combinable (see either
         # one's tooltip).
-        # Row 3 (2026-12-20): "Buttons" under Symmetrical (ish) GUI and
-        # "Statistics View" beside it, under Scan expanded folders (not
-        # indented). The real settings: the Main tab's copies (Quick
+        # Row 3 (2026-12-20): "Statistics View" under Symmetrical (ish) GUI
+        # and "Buttons" beside it, under Scan expanded folders (not
+        # indented) -- Statistics View first, as in Quick Options. The real settings: the Main tab's copies (Quick
         # Options, and Extra copies keep in Duplicate Finder mode while the
         # buttons are hidden) mirror these -- see PanelVisibilityMixin.
         self.show_buttons_cb = QCheckBox("Buttons")
@@ -567,13 +567,13 @@ class SettingsTabMixin:
         self.show_buttons_cb.setToolTip(
             "Buttons: show the button groups under the panes; off gives the File List and Statistics Views the room.")
         self.show_buttons_cb.toggled.connect(self._on_show_buttons_toggled)
-        global_grid.addWidget(self.show_buttons_cb, 3, 0)
+        global_grid.addWidget(self.show_buttons_cb, 3, 2)
         self.show_statistics_view_cb = QCheckBox("Statistics View")
         self.show_statistics_view_cb.setChecked(self._show_statistics_view)
         self.show_statistics_view_cb.setToolTip(
             "Statistics View: show each pane's Statistics View; off gives the File List View the room.")
         self.show_statistics_view_cb.toggled.connect(self._on_show_statistics_view_toggled)
-        global_grid.addWidget(self.show_statistics_view_cb, 3, 2)
+        global_grid.addWidget(self.show_statistics_view_cb, 3, 0)
 
         # A blank line (row 4) sets the two scroll options apart from the
         # options above them.

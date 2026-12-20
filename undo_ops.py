@@ -117,10 +117,23 @@ class UndoOpsMixin:
         if stash is None:
             return None
         saved = stash.stash(path)
-        if saved is None:
+        if saved is not None:
+            self._cache_path_deleted(path)
+            return {"backup": saved["stash"]}
+        # No undo folder possible on that drive: the trash instead, noting
+        # where it went so Undo can take it back from there.
+        if not SEND2TRASH_AVAILABLE or not trash_restore.SUPPORTED:
+            return None
+        watch = trash_restore.TrashWatch([path])
+        try:
+            send2trash(path)
+        except Exception:  # noqa: BLE001 -- send2trash raises various
             return None
         self._cache_path_deleted(path)
-        return {"backup": saved["stash"]}
+        hit = watch.new_entries().get(os.path.normcase(os.path.normpath(os.path.abspath(path))))
+        # Trashed either way: an empty "backup_trash" still tells the
+        # caller not to remove it again.
+        return {"backup_trash": hit[0], "backup_info": hit[1]} if hit else {"backup_trash": ""}
 
     # -------------------------------------------- recording file operations
 
@@ -178,13 +191,18 @@ class UndoOpsMixin:
 
     @staticmethod
     def _stamp_matches(path: str, action: dict) -> bool:
+        """Same size, and the same modification time give or take 2 s:
+        drives like FAT/exFAT and NTFS through FUSE store times coarser
+        than they first report, so an untouched file can later read a
+        slightly different time."""
         if "size" not in action:
             return True
         try:
             st = os.lstat(path)
         except OSError:
             return False
-        return st.st_size == action["size"] and st.st_mtime_ns == action.get("mtime_ns")
+        return (st.st_size == action["size"]
+                and abs(st.st_mtime_ns - (action.get("mtime_ns") or 0)) <= 2_000_000_000)
 
     @staticmethod
     def _rename_undo_action(old: str, new: str) -> dict:
@@ -487,7 +505,7 @@ class UndoOpsMixin:
                 st = os.lstat(new)
             except OSError as e:
                 return "failed", f"{new}: {e}"
-            if st.st_size != action["size"] or st.st_mtime_ns != action.get("mtime_ns"):
+            if not UndoOpsMixin._stamp_matches(new, action):
                 return "failed", f"{new}: changed since it was renamed, so it kept its new name."
         return "ok", None
 
@@ -589,13 +607,13 @@ class UndoOpsMixin:
                 mkdirs.append(a["path"])
             elif k == "overwrite":
                 dest, src = a["dest"], a.get("src")
-                if not a.get("backup"):
+                kept_at = a.get("backup") or a.get("backup_trash")
+                if not kept_at:
                     problems.append(f"{dest}: replaced an older item that wasn't kept (Undo mode Partial, "
-                                    "no undo folder possible, or overwriting without undo), so the new one "
-                                    "was left there.")
+                                    "or overwriting without undo), so the new one was left there.")
                     continue
-                if not os.path.lexists(a["backup"]):
-                    problems.append(f"{dest}: its older version is no longer in the undo folder, so the "
+                if not os.path.lexists(kept_at):
+                    problems.append(f"{dest}: its older version is no longer kept (undo folder or trash), so the "
                                     "new one was left there.")
                     continue
                 if not os.path.lexists(dest) or not self._stamp_matches(dest, a):
@@ -624,7 +642,10 @@ class UndoOpsMixin:
                         problems.append(f"{dest}: {e}")
                         continue
                     self._cache_path_deleted(dest)
-                why = undo_folders.restore_stashed(a["backup"], dest)
+                if a.get("backup"):
+                    why = undo_folders.restore_stashed(a["backup"], dest)
+                else:
+                    why = trash_restore.restore(dest, a["backup_trash"], a.get("backup_info", ""))
                 if why:
                     problems.append(f"{dest}: the older version couldn't be put back -- {why}.")
                 else:

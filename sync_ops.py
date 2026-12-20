@@ -365,7 +365,7 @@ class FolderSyncMixin:
             if updates and overwrite:
                 bottom.append(self._sync_banner(
                     f"{updates} older file{'' if updates == 1 else 's'} will be OVERWRITTEN -- "
-                    "no undo is possible (they do not go to the trash)."))
+                    "Undo can't bring them back (they are not kept in an undo folder or the trash)."))
             elif updates:
                 where = ("their drive's undo folder (the trash where that's not possible), so Undo can "
                          "put them back" if self._undo_mode() == self.UNDO_FULL else "the trash")
@@ -506,7 +506,7 @@ class FolderSyncMixin:
         return dialog.exec() == QDialog.Accepted and state["ok"]
 
     _SYNC_OVERWRITE_TOOLTIP = (
-        "Overwrite files (no undo): Sync replaces older files in place instead of sending them to the trash.")
+        "Overwrite files (no undo): Sync replaces older files in place instead of keeping them in the undo folder or trash, so Undo can't bring them back.")
 
     def _on_sync_overwrite_toggled(self, checked):
         """Settings -> Sync Settings -> "Overwrite files (no undo)" (also

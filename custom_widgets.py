@@ -2741,7 +2741,7 @@ class PaneTitleRowLayout(QLayout):
     of the mode switch (like the left side) with its entry after it.
 
     Split mode switch (`left_button` / `right_button` set instead of
-    `center`; Compare Folders mode with Symmetrical GUI off, 2026-12-19):
+    `center`; Symmetrical GUI off, in either mode, 2026-12-19/20):
     both panes' rows read the same -- title, entry, then that pane's mode
     button at the pane's inner/right end: the left one ends where the left
     pane ends, the right one at the right edge."""

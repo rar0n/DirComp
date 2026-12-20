@@ -355,8 +355,9 @@ class ContextMenuMixin:
         new_folder_dir = new_folder_dir or pane.entry.text()
         add(file_ops, "New Folder", lambda: self.create_new_folder(pane, new_folder_dir),
             bool(new_folder_dir) and not getattr(pane, "snapshot_file", None))
+        # Several items selected: the batch rename dialog.
         add(file_ops, "Rename", lambda: self.rename_selected(pane),
-            has_sel and len(self._dedupe_nested_paths(paths)) == 1)
+            has_sel and not getattr(pane, "snapshot_file", None))
         add(file_ops, "Delete", lambda: self.delete_selected(pane), has_sel)
 
         menu.addSeparator()

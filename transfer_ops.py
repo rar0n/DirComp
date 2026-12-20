@@ -22,7 +22,10 @@ from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (QApplication, QDialog, QHBoxLayout, QInputDialog, QLabel, QMessageBox,
                                QPushButton, QVBoxLayout)
 
-from constants import PATH_ROLE, GNOME_COPIED_FILES_MIME
+from constants import IS_DIR_ROLE, PATH_ROLE, GNOME_COPIED_FILES_MIME
+import batch_rename
+import trash_restore
+from batch_rename_dialog import BatchRenameDialog, KIND_BOTH
 from custom_widgets import _bevel_button_stylesheet
 from listing_ops import COLUMN_COUNT
 from panes import DirectoryPane
@@ -853,13 +856,26 @@ class TransferMixin:
         self._begin_timed_operation(pane)
         errors = []
         deleted_count = 0
+        # Undo: where each item lands in the trash (see trash_restore).
+        watch = trash_restore.TrashWatch(paths) if trash_restore.SUPPORTED else None
+        trashed = []
         for path in paths:
             try:
                 send2trash(path)
                 deleted_count += 1
+                trashed.append(path)
                 self._cache_path_deleted(path)
             except Exception as e:
                 errors.append(f"{os.path.basename(path)}: {e}")
+        if watch is not None and trashed:
+            found = watch.new_entries()
+            actions = []
+            for path in trashed:
+                hit = found.get(os.path.normcase(os.path.normpath(os.path.abspath(path))))
+                if hit:
+                    actions.append({"k": "trash", "path": path, "data": hit[0], "info": hit[1]})
+            n = len(trashed)
+            self._undo_record("delete", f"Delete {n} item{'s' if n != 1 else ''}", actions)
 
         if pane is self._cut_source_pane:
             self._clear_cut_marks()
@@ -1209,6 +1225,10 @@ class TransferMixin:
             return progress.advance(_units(n_bytes) + (_ITEM_UNITS if item else 0))
 
         tops = [os.path.normpath(os.path.abspath(p)) for p in paths]
+        # Undo selects these (the items picked, not what is inside them)
+        # once they are back where they were.
+        for top in tops:
+            self._undo_capture_add({"k": "top", "path": top, "move": bool(move)})
         top_names = {}
         for p in paths:
             top = os.path.normpath(os.path.abspath(p))
@@ -1238,7 +1258,7 @@ class TransferMixin:
                 break
             dest = dest_for(d)
             try:
-                os.makedirs(dest, exist_ok=True)
+                self._makedirs_recorded(dest)
             except OSError as e:
                 errors.append(f"{d}: {e}")
 
@@ -1268,12 +1288,13 @@ class TransferMixin:
             dest_parent = os.path.dirname(dest)
             if dest_parent and not os.path.isdir(dest_parent):
                 try:
-                    os.makedirs(dest_parent, exist_ok=True)
+                    self._makedirs_recorded(dest_parent)
                 except OSError as e:
                     errors.append(f"{dest_parent}: {e}")
                     continue
 
-            if os.path.exists(dest):
+            replaced = os.path.exists(dest)
+            if replaced:
                 if overwrite_policy is None:
                     choice = QMessageBox.question(
                         self, "Overwrite?",
@@ -1332,6 +1353,13 @@ class TransferMixin:
                 continue
             moved_files.append(src)
             transferred.append((src, dest))
+            # Undo: a move goes back, a new copy goes to the trash; what
+            # an overwrite replaced is gone (Undo reports it).
+            if replaced:
+                self._undo_capture_add({"k": "overwrite", "src": src, "dest": dest, "move": bool(move)})
+            else:
+                self._undo_capture_add({"k": "move" if move else "copy", "src": src, "dest": dest,
+                                        **self._undo_file_stamp(dest)})
 
         # Keep the hash cache right: moved files take their hashes along,
         # copies inherit them when size and date are equal.
@@ -1352,6 +1380,7 @@ class TransferMixin:
             for d in sorted(dirs, key=len, reverse=True):
                 try:
                     os.rmdir(d)
+                    self._undo_capture_add({"k": "rmdir_src", "path": d})
                 except OSError:
                     pass
 
@@ -1365,20 +1394,24 @@ class TransferMixin:
         return errors, dest_paths
 
     def rename_selected(self, pane: DirectoryPane):
-        if self._snapshot_blocks(pane, what="Rename"):
-            return
         """Rename the single selected item. With Synchronize Views on,
         also renames its counterpart on the other pane -- found by the
         same relative path under that pane's own root, the same
         correspondence Make New Folder and the Select-group searches
-        use -- if one exists there."""
+        use -- if one exists there. More than one item selected: the
+        batch rename dialog (_batch_rename)."""
+        if self._snapshot_blocks(pane, what="Rename"):
+            return
         # With Recursive Folder Selections a selected folder brings all
         # of its contents into the selection: that still counts as one
         # item (the folder) to rename.
-        selected = self._dedupe_nested_paths(
-            [p for p in (it.data(0, PATH_ROLE) for it in pane.tree.selectedItems()) if p])
+        selected = self._rename_candidates(pane)
+        if len(selected) > 1:
+            self._batch_rename(pane, selected)
+            return
+        selected = [p for p, _d in selected]
         if len(selected) != 1:
-            QMessageBox.warning(self, "Rename", "Select exactly one item to rename.")
+            QMessageBox.warning(self, "Rename", "Select an item to rename.")
             return
 
         old_path = selected[0]
@@ -1416,13 +1449,20 @@ class TransferMixin:
 
         errors = []
         renamed = []
+        undo_actions = []
         for p, src, dest in targets:
             try:
                 os.rename(src, dest)
                 renamed.append((p, dest))
+                undo_actions.append(self._rename_undo_action(src, dest))
                 self._cache_path_renamed(src, dest)
             except OSError as e:
                 errors.append(f"{src}: {e}")
+        if undo_actions:
+            label = f"Rename '{old_name}' to '{name}'"
+            if len(undo_actions) > 1:
+                label += " (both panes)"
+            self._undo_record("rename", label, undo_actions)
 
         if pane is self._cut_source_pane:
             self._clear_cut_marks()
@@ -1433,6 +1473,109 @@ class TransferMixin:
 
         if errors:
             QMessageBox.warning(self, "Rename completed with errors", "\n".join(errors))
+
+    def _rename_candidates(self, pane: DirectoryPane):
+        """[(path, is_dir)] of what Rename acts on, in File List View order:
+        the items the user picked -- with Recursive Folder Selections on,
+        a selected folder's contents (selected along with it) are left
+        out, so only the folder itself counts."""
+        def position(item):
+            rows = []
+            while item is not None:
+                parent = item.parent()
+                rows.append(parent.indexOfChild(item) if parent is not None
+                            else pane.tree.indexOfTopLevelItem(item))
+                item = parent
+            return rows[::-1]
+        entries = {}
+        for it in pane.tree.selectedItems():
+            path = it.data(0, PATH_ROLE)
+            if path and path not in entries:
+                entries[path] = (position(it), bool(it.data(0, IS_DIR_ROLE)))
+        paths = list(entries)
+        cb = getattr(self, "recursive_folder_contents_cb", None)
+        if cb is None or cb.isChecked():
+            paths = self._dedupe_nested_paths(paths)
+        paths.sort(key=lambda p: entries[p][0])
+        return [(p, entries[p][1]) for p in paths]
+
+    def _batch_rename(self, pane: DirectoryPane, candidates):
+        """Rename several items at once through BatchRenameDialog (see
+        batch_rename for the rules and checks). With Synchronize Views on,
+        optionally also their counterparts in the other pane (same
+        relative path). One undo entry for all of it."""
+        other_pane = self.right if pane is self.left else self.left
+        base_dir = pane.entry.text()
+        other_base = other_pane.entry.text()
+        # Counterparts can be renamed whenever two different real folders
+        # are loaded; the option starts on with Synchronize Views on.
+        other_ok = (self._dual_pane_enabled and bool(other_base)
+                    and os.path.isdir(other_base) and not getattr(other_pane, "snapshot_file", None)
+                    and os.path.normpath(other_base) != os.path.normpath(base_dir))
+
+        def counterpart(path):
+            if not self._safe_rel_root([path], base_dir):
+                return None
+            other = os.path.join(other_base, os.path.relpath(path, base_dir))
+            return other if os.path.lexists(other) else None
+
+        def build_plan(rules, kinds, also_other):
+            wanted = [(p, d) for p, d in candidates
+                      if kinds == KIND_BOTH or d == (kinds == 1)]
+            plan, error = batch_rename.make_plan(wanted, rules)
+            if also_other and other_ok:
+                # Each counterpart right after its own item, so the
+                # preview pairs them up (OtherPaneItem: tinted rows).
+                paired = []
+                for it in plan.items:
+                    paired.append(it)
+                    other = counterpart(it.path)
+                    if other is None:
+                        continue
+                    name = it.new_name if not it.problem else os.path.basename(other)
+                    paired.append(batch_rename.Item(other, os.path.isdir(other), new_name=name, other_pane=True))
+                plan.items = paired
+            batch_rename.check_plan(plan, rules.ignore_windows)
+            return plan, error
+
+        def root_of(path):
+            for root in (base_dir, other_base):
+                if root and self._safe_rel_root([path], root):
+                    return root
+            return ""
+
+        state = getattr(self, "_batch_rename_state", None) or {}
+        # Files / Folders / Both: from what is selected.
+        n_files = sum(1 for _p, d in candidates if not d)
+        kinds = KIND_BOTH if 0 < n_files < len(candidates) else (0 if n_files else 1)
+        dialog = BatchRenameDialog(
+            self, len(candidates), build_plan,
+            rules=state.get("rules") or batch_rename.Rules(), kinds=kinds,
+            other_pane_available=other_ok, also_other=self._synchronize_views_enabled(), root_of=root_of)
+        accepted = dialog.exec() == QDialog.Accepted
+        # Remembered for the next batch rename (this session only).
+        self._batch_rename_state = {"rules": dialog.rules()}
+        if not accepted:
+            return
+        plan = dialog.plan
+        done, errors = batch_rename.execute(plan, on_renamed=self._cache_path_renamed)
+        if done:
+            n = len(done)
+            self._undo_record("batch_rename", f"Batch rename {n} item{'s' if n != 1 else ''}",
+                              [self._rename_undo_action(old, new) for old, new in done])
+        if self._cut_source_pane is not None:
+            self._clear_cut_marks()
+        self.update_listings(initiating_pane=pane)
+        # Select the renamed items (only the top ones: a renamed folder's
+        # renamed contents are inside it).
+        final = [new for _old, new in done]
+        for p in (pane, other_pane):
+            root = p.entry.text()
+            mine = [f for f in final if root and self._safe_rel_root([f], root)]
+            if mine:
+                self._select_paths_in_tree(p.tree, self._dedupe_nested_paths(mine))
+        if errors:
+            QMessageBox.warning(self, "Batch rename completed with errors", "\n".join(errors[:30]))
 
     def create_new_folder(self, pane: DirectoryPane, parent_dir: "str | None" = None):
         """Create a new folder in `parent_dir` -- the right-click menu's
@@ -1481,6 +1624,9 @@ class TransferMixin:
                 created.append((p, new_path))
             except OSError as e:
                 errors.append(f"{new_path}: {e}")
+        if created:
+            self._undo_record("transfer", f"New Folder '{name}'" + (" (both panes)" if len(created) > 1 else ""),
+                              [{"k": "mkdir", "path": path} for _p, path in created])
 
         self.update_listings(initiating_pane=pane)
         for p, path in created:
@@ -1508,8 +1654,15 @@ class TransferMixin:
 
         progress = self._start_transfer_progress(label="Enumerating...", pane=source_pane)
         errors, dest_paths = [], []
+        self._undo_capture_begin()
         try:
-            errors, dest_paths = self._transfer_paths(paths, dest_dir, move=move, rel_root=rel_root, progress=progress)
+            try:
+                errors, dest_paths = self._transfer_paths(paths, dest_dir, move=move, rel_root=rel_root,
+                                                          progress=progress)
+            finally:
+                n = len(self._dedupe_nested_paths(paths))
+                self._undo_capture_commit(f"{'Move' if move else 'Copy'} {n} item{'s' if n != 1 else ''} "
+                                          f"to {os.path.basename(os.path.normpath(dest_dir)) or dest_dir}")
 
             if move and source_pane is self._cut_source_pane:
                 self._clear_cut_marks()
@@ -1796,15 +1949,22 @@ class TransferMixin:
         folder (see _flat_paste_plan / _transfer_paths)."""
         progress = self._start_transfer_progress(label="Enumerating...", pane=pane)
         errors, dest_paths = [], []
+        self._undo_capture_begin()
         try:
-            for dest_dir in (base_dir, *extra_dirs):
-                part_errors, part_paths = self._transfer_paths(
-                    paths, dest_dir, move=cut, rel_root=rel_root, progress=progress,
-                    names=(names_by_target or {}).get(dest_dir), overwrite_policy=overwrite_policy)
-                errors += part_errors
-                dest_paths += part_paths
-                if progress.cancelled:
-                    break
+            try:
+                for dest_dir in (base_dir, *extra_dirs):
+                    part_errors, part_paths = self._transfer_paths(
+                        paths, dest_dir, move=cut, rel_root=rel_root, progress=progress,
+                        names=(names_by_target or {}).get(dest_dir), overwrite_policy=overwrite_policy)
+                    errors += part_errors
+                    dest_paths += part_paths
+                    if progress.cancelled:
+                        break
+            finally:
+                n = len(self._dedupe_nested_paths(list(paths)))
+                verb = ("Drop-move" if cut else "Drop-copy") if source_pane is not None else ("Cut-paste" if cut else "Paste")
+                self._undo_capture_commit(f"{verb} {n} item{'s' if n != 1 else ''} "
+                                          f"into {os.path.basename(os.path.normpath(base_dir)) or base_dir}")
 
             if cut and from_clipboard:
                 QApplication.clipboard().clear()
@@ -1923,6 +2083,7 @@ class TransferMixin:
         errors = []
         dest_paths = []
         progress = self._start_transfer_progress(label="Enumerating...", pane=pane)
+        self._undo_capture_begin()
         try:
             dirs = self._enumerate_folders_only(folder_paths, recursive, progress=progress)
             if not progress.cancelled:
@@ -1936,7 +2097,7 @@ class TransferMixin:
                             break
                         dest = dest_for(d, base_dir)
                         try:
-                            os.makedirs(dest, exist_ok=True)
+                            self._makedirs_recorded(dest)
                             if d in top_set and dest not in dest_paths:
                                 dest_paths.append(dest)
                         except OSError as e:
@@ -1970,6 +2131,7 @@ class TransferMixin:
                 finally:
                     progress.cancelled = was_cancelled
         finally:
+            self._undo_capture_commit(f"Paste Folders ({len(folder_paths)} folder{'s' if len(folder_paths) != 1 else ''})")
             self._finish_transfer_progress()
             if dest_paths:
                 self._active_status_label = self._selection_label_for_pane(pane)

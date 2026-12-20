@@ -334,6 +334,9 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             # Settings tab -> Global Options -> "Tooltips" (see
             # custom_widgets.set_tooltips_enabled).
             self._tooltips_enabled = True
+            # Settings tab -> Undo -> "Undo levels" (UndoOpsMixin): how many
+            # undo entries are kept; 0 = Undo off.
+            self._undo_levels = 20
             # Settings tab -> Sync Settings (see FolderSyncMixin._sync_mismatch).
             self._sync_warn_enabled = True
             self._sync_warn_percent = 50
@@ -854,7 +857,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
 
     def _build_cluster_row(self, filter_frame, global_options) -> QWidget:
         """The row under both panes: the left pane's button cluster, the
-        central "Both Panes" group (Sync, Swap, Unhide both, Show all,
+        central "Both Panes" group (Undo, Sync, Swap, Link, Show all,
         Refresh, Cancel), and the right pane's cluster. The two clusters share the
         width the central group leaves over equally (see CenterSplitLayout
         and ResponsiveLayoutMixin._cluster_available_width), so they
@@ -939,16 +942,16 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         self.sync_button.setToolTip(self._SYNC_TOOLTIP)
         self.sync_button.setFixedSize(uniform_w, uniform_h)
         self.sync_button.clicked.connect(lambda checked=False: self._sync_panes())
-        # Unhide both (HideOpsMixin): shows every item Hide selected hid, in
-        # both panes (File Filter results stay filtered). Greyed out while
-        # nothing is hidden, highlighted while something is.
-        self.unhide_all_button = QPushButton()
-        self.unhide_all_button.setStyleSheet(_bevel_button_stylesheet(*self._main_button_color_for("unhide_all")))
-        self.unhide_all_button.setText(fitting_button_text(self.unhide_all_button, uniform_w, "Unhide both", "Unhide"))
-        self.unhide_all_button.setToolTip(
-            "Unhide both: show every item \"Hide selected\" hid, in both panes.")
-        self.unhide_all_button.setFixedSize(uniform_w, uniform_h)
-        self.unhide_all_button.clicked.connect(self.unhide_all)
+        # Undo (UndoOpsMixin, 2026-12-19; took the place of "Unhide both",
+        # the Select group's Unhide and Show all cover that): reverts the
+        # newest recorded file operation; right-click lists the undo
+        # history. Greyed out while there is nothing to undo.
+        self.undo_button = QPushButton("Undo")
+        self.undo_button.setStyleSheet(_bevel_button_stylesheet(*self._main_button_color_for("undo")))
+        self.undo_button.setFixedSize(uniform_w, uniform_h)
+        self.undo_button.clicked.connect(lambda checked=False: self._undo_last())
+        self.undo_button.setContextMenuPolicy(Qt.CustomContextMenu)
+        self.undo_button.customContextMenuRequested.connect(self._show_undo_history_menu)
         # Show all (HideOpsMixin.show_all): removes every kind of filtering
         # at once. Greyed out while there's nothing to undo, highlighted
         # while there is.
@@ -988,14 +991,15 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         # (PanelButtonsMixin._panel_button_size).
         self.link_button._short_texts = ("Link", "Unlink")
         self.sync_button._short_texts = ("Sync",)
-        self.unhide_all_button._short_texts = ("Unhide",)
-        self._both_panes_buttons = [self.sync_button, self.swap_pane_button, self.link_button, self.unhide_all_button,
+        self._both_panes_buttons = [self.undo_button, self.sync_button, self.swap_pane_button, self.link_button,
                                     self.show_all_button, self.refresh_button, self.cancel_button]
         for row, button in enumerate(self._both_panes_buttons):
             grid.addWidget(button, row, 0, alignment=Qt.AlignHCenter)
         self.both_panes_group = group
         self._update_hide_controls()
         self._update_link_button()
+        self._update_undo_button()
+        self._install_undo_shortcuts()
         return group
 
     def _apply_mode_button_colors(self):
@@ -1776,10 +1780,11 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
                 except RuntimeError:
                     pass  # replaced by a UI rebuild
         self._update_prefer_clear_style()  # Duplicate Finder mode's Prefer names Clear
-        # The File Filter's Clear, Unhide both, Show all and both Hide selected buttons:
+        # The File Filter's Clear, Show all and both Hide selected buttons:
         # their colors depend on whether anything is filtered/hidden.
         self._update_hide_controls()
         self._update_link_button()
+        self._update_undo_button()
         for pane in (self.left, self.right):
             across = getattr(pane, "_across_buttons", {})
             buttons = {

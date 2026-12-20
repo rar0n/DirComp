@@ -1,11 +1,12 @@
 """
-HideOpsMixin: "Hide selected" (Select group, per pane), "Unhide both" and
-"Show all" (Both Panes group).
+HideOpsMixin: "Hide selected" / "Unhide" (Select group, per pane) and
+"Show all" (Both Panes group). (The Both Panes group's "Unhide both" button
+was dropped 2026-12-19; Undo took its place.)
 
 Hide selected hides what is selected in a pane: a selected file, and a
 selected folder with everything inside it (whether or not anything inside
 is selected). Pressing it again hides more: each press adds to the pane's
-hidden set (HiddenPaths), so nothing hidden comes back until Unhide both.
+hidden set (HiddenPaths), so nothing hidden comes back until Unhide or Show all.
 
 With Synchronize Views on, the other pane hides the same paths, relative to
 its own root (see hide_selected).
@@ -222,17 +223,6 @@ class HideOpsMixin:
         # After _after_hide_change's own deferred relist (queued first).
         QTimer.singleShot(0, select_unhidden)
 
-    def unhide_all(self):
-        """Unhide both: show every hidden item again, both panes."""
-        if getattr(self, "active_transfer_progress", None) is not None:
-            return
-        if not self._any_pane_hiding():
-            return
-        for pane in (self.left, self.right):
-            pane.hidden_paths = HiddenPaths()
-            pane.hide_root = None
-        self._after_hide_change()
-
     def _filtering_active(self) -> bool:
         """Anything Show all would undo: hidden items, an applied File
         Filter, or Recursive Folder Selections off. (Expand To Selection is
@@ -351,21 +341,11 @@ class HideOpsMixin:
             pass  # from before a UI rebuild
 
     def _update_hide_controls(self):
-        """Colors/enabled state of both Hide selected buttons, Unhide both,
-        Show all and the File Filter's Clear (highlighted while a filter is
+        """Colors/enabled state of both Hide selected buttons, Show all and the File Filter's Clear (highlighted while a filter is
         active)."""
         for pane in (getattr(self, "left", None), getattr(self, "right", None)):
             if pane is not None:
                 self._update_hide_button(pane)
-        unhide = getattr(self, "unhide_all_button", None)
-        if unhide is not None:
-            try:
-                hiding = self._any_pane_hiding()
-                key = "unhide_all_active" if hiding else "unhide_all"
-                unhide.setStyleSheet(_bevel_button_stylesheet(*self._main_button_color_for(key)))
-                unhide.setEnabled(hiding)
-            except RuntimeError:
-                pass
         show_all = getattr(self, "show_all_button", None)
         if show_all is not None:
             try:

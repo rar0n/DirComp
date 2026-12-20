@@ -4,12 +4,18 @@ ContextMenuMixin: the File List View's right-click menu.
     Open
     Open with...            (Linux: sub-menu of installed apps; Windows: the shell's dialog)
     ------------------
-    Select all              (the Select group's Select All)
-    Copy / Copy Metadata  >  name, hash, fingerprint, list data (+ hash) / Cut / Paste
-    Paste special  >  Relative Paste, Paste Folders only
+    Cut / Copy / Paste
+    Clipboard special...  >  Copy flat, Copy --> (<-- Copy), Move --> (<-- Move),
+                             Relative Paste, Paste Folders only, Copy Metadata >
+    ------------------
     File operations  >  New Folder, Rename, Delete   (the File Op group's)
     ------------------
+    Select all / Clear selection
+    Select...  >  the rest of the Select group (Invert, Hide, Missing, ...)
+    ------------------
     Properties
+
+(Order his, 2026-12-20.)
 
 Copy/Cut reuse TransferMixin's Clipboard-group handlers on the tree's
 current selection. Paste works as in a file explorer: the items go directly
@@ -295,21 +301,11 @@ class ContextMenuMixin:
             handlers[act] = handler
             return act
 
-        add(menu, "Open", lambda: self._open_paths(paths), has_sel)
-        if IS_WINDOWS or not has_sel:
-            add(menu, "Open with...", lambda: self._open_with_windows(paths), has_sel)
-        else:
-            open_with = menu.addMenu("Open with...")
-            self._fill_open_with_menu(open_with, paths, add)
-        menu.addSeparator()
-
         # The Select group's Select All, for this pane.
         # (Duplicate Finder's right pane has no folder of its own: it
         # lists the left pane's duplicates, so a snapshot counts.)
         can_select_all = bool(pane.entry.text()) or (
             self._duplicate_mode_active() and pane is self.right and pane.snapshot_root is not None)
-        add(menu, "Select all", lambda: self.select_all(pane), can_select_all)
-        add(menu, "Copy", lambda: self.copy_to_clipboard(pane), has_sel)
         # Copy Metadata: the right-clicked item's name, size and dates (as
         # listed in the file list), and a file's stored hash / fingerprint,
         # as text. Each entry is enabled only if that value exists (the size
@@ -321,7 +317,7 @@ class ContextMenuMixin:
         if is_file:
             file_digests = {kind: self._stored_digest_info(clicked_path, kind) for kind in (CMP_HASH, CMP_FINGERPRINT)}
 
-        copy_metadata = menu.addMenu("Copy Metadata")
+        copy_metadata = QMenu("Copy Metadata", menu)  # shown under Clipboard special
         # All selected rows' names, one per line -- the same rows (Recursive
         # Folder Selections, File Filter) as the list-data entries below.
         add(copy_metadata, "Copy File Name",
@@ -339,19 +335,48 @@ class ContextMenuMixin:
             bool(selected) and selected_kind in (CMP_HASH, CMP_FINGERPRINT))
         add(menu, "Cut", lambda: self.cut_to_clipboard(pane), has_sel)
         # Paste: directly into the target folder(s) (a Cut only fits one).
+
+        add(menu, "Open", lambda: self._open_paths(paths), has_sel)
+        if IS_WINDOWS or not has_sel:
+            add(menu, "Open with...", lambda: self._open_with_windows(paths), has_sel)
+        else:
+            open_with = menu.addMenu("Open with...")
+            self._fill_open_with_menu(open_with, paths, add)
+        menu.addSeparator()
+
+        # Clipboard: Cut / Copy / Paste (Paste as in a file explorer:
+        # directly into the target folder(s); a Cut only fits one).
+        add(menu, "Cut", lambda: self.cut_to_clipboard(pane), has_sel)
+        add(menu, "Copy", lambda: self.copy_to_clipboard(pane), has_sel)
         paste_ok = can_paste and bool(targets) and (len(targets) == 1 or not self._clipboard_is_cut())
         add(menu, "Paste",
             lambda: self.paste_from_clipboard(pane, list(targets), keep_path=False), paste_ok)
-        special = menu.addMenu("Paste special")
+        # Clipboard special: the Clipboard group's other buttons -- Copy
+        # flat, Copy/Move to the other pane (arrows pointing there),
+        # Relative Paste, Paste Folders only -- and Copy Metadata.
+        special = menu.addMenu("Clipboard special...")
+        add(special, "Copy flat", lambda: self.copy_flat_to_clipboard(pane), has_sel)
+        other_pane = self.right if pane is self.left else self.left
+        across_ok = (has_sel and self._dual_pane_enabled and bool(other_pane.entry.text())
+                     and not getattr(other_pane, "snapshot_file", None))
+        to_right = pane is self.left
+        add(special, "Copy -->" if to_right else "<-- Copy",
+            lambda: self.transfer_between_panes(pane, other_pane, move=False), across_ok)
+        add(special, "Move -->" if to_right else "<-- Move",
+            lambda: self.transfer_between_panes(pane, other_pane, move=True), across_ok)
         add(special, "Relative Paste",
             lambda: self.paste_from_clipboard(pane, list(targets), keep_path=True), paste_ok)
         add(special, "Paste Folders only",
             lambda: self.paste_folders_from_clipboard(pane, list(targets)),
             can_paste and bool(targets))
+        special.addSeparator()
+        special.addMenu(copy_metadata)
+        menu.addSeparator()
+
         # File operations: the File Op group's buttons, same order. New
-        # Folder goes into the right-clicked spot's folder; Rename and
-        # Delete (to the trash, with its usual confirmation) act on the
-        # current selection.
+        # Folder goes into the right-clicked spot's folder; Rename (the
+        # batch rename dialog for several items) and Delete (to the trash,
+        # with its usual confirmation) act on the selection.
         file_ops = menu.addMenu("File operations")
         new_folder_dir = None
         if clicked_path:
@@ -359,11 +384,17 @@ class ContextMenuMixin:
         new_folder_dir = new_folder_dir or pane.entry.text()
         add(file_ops, "New Folder", lambda: self.create_new_folder(pane, new_folder_dir),
             bool(new_folder_dir) and not getattr(pane, "snapshot_file", None))
-        # Several items selected: the batch rename dialog.
         add(file_ops, "Rename", lambda: self.rename_selected(pane),
             has_sel and not getattr(pane, "snapshot_file", None))
         add(file_ops, "Delete", lambda: self.delete_selected(pane), has_sel)
+        menu.addSeparator()
 
+        # Selection: Select all and Clear selection here, the rest of the
+        # Select group under "Select..." -- each entry presses that button
+        # (toggle buttons show their state as a check mark).
+        add(menu, "Select all", lambda: self.select_all(pane), can_select_all)
+        add(menu, "Clear selection", lambda: self._on_clear_button_clicked(pane), bool(selected))
+        self._fill_select_menu(menu.addMenu("Select..."), pane, add)
         menu.addSeparator()
         add(menu, "Properties", lambda: self._show_properties(paths), has_sel)
 
@@ -371,6 +402,36 @@ class ContextMenuMixin:
         handler = handlers.get(chosen)
         if handler is not None:
             handler()
+
+    def _fill_select_menu(self, menu, pane, add):
+        """The Select group's buttons (but Select All and Clear, which are
+        in the main menu) as entries, in the group's own order; each one
+        presses its button, so it does exactly what the button does and is
+        enabled when the button is. Toggle buttons are check marks."""
+        toggles = getattr(pane, "select_toggle_buttons", {}) or {}
+        plain = getattr(pane, "select_plain_buttons", {}) or {}
+
+        def entry(button, text=None):
+            if button is None:
+                return
+            act = add(menu, (text or button.text()).replace("&", "&&"), lambda b=button: b.click(),
+                      button.isEnabled())
+            if button.isCheckable():
+                act.setCheckable(True)
+                act.setChecked(button.isChecked())
+
+        entry(getattr(pane, "invert_button", None))
+        entry(getattr(pane, "hide_unsel_button", None))
+        menu.addSeparator()
+        if self._dual_pane_enabled:
+            for key in ("missing", "matching", "newer", "older", "smaller", "larger", "diff_folders"):
+                entry(toggles.get(key))
+        else:
+            for key in ("dup_all", "dup_extra", "dup_sel", "dup_sel_extra"):
+                entry(toggles.get(key))
+        menu.addSeparator()
+        for key in ("file_parent", "all_parents", "item_childs", "all_childs"):
+            entry(plain.get(key))
 
     # ------------------------------------------------------------------
     # Copy File List View Data

@@ -351,11 +351,22 @@ class UndoOpsMixin:
                 entries = self._undo_journal().entries()
                 n = len(entries)
                 kept = sum(sum((e.get("bytes_by_undo_dir") or {}).values()) for e in entries)
+                # Deleted items wait in the trash (emptying it ends their
+                # undo); their sizes were noted when they were deleted.
+                trashed = sum(a.get("size") or 0 for e in entries if e.get("op") == "delete"
+                              for a in (e.get("actions") or []))
+
+                def size(b):
+                    return (f"{b / 1e9:.2f} GB" if b >= 1e8 else f"{b / 1e6:.1f} MB"
+                            if b >= 1e5 else f"{max(1, round(b / 1e3))} kB")
                 text = f"{n} entr{'y' if n == 1 else 'ies'} kept"
                 if kept:
-                    text += (f", {kept / 1e9:.2f} GB" if kept >= 1e8 else f", {kept / 1e6:.1f} MB"
-                             if kept >= 1e5 else f", {max(1, round(kept / 1e3))} kB") + " in undo folders"
+                    text += f", {size(kept)} in undo folders"
+                if trashed:
+                    text += f", {size(trashed)} in the trash"
                 label.setText(text)
+                label.setToolTip("Undo history: deleted items wait in the trash, so emptying the trash "
+                                 "ends their undo; overwritten items are kept in the undo folders.")
             except RuntimeError:
                 pass
 

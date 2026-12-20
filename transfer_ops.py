@@ -25,6 +25,7 @@ from PySide6.QtWidgets import (QApplication, QDialog, QHBoxLayout, QInputDialog,
 from constants import IS_DIR_ROLE, PATH_ROLE, GNOME_COPIED_FILES_MIME
 import batch_rename
 import trash_restore
+import undo_folders
 from batch_rename_dialog import BatchRenameDialog, KIND_BOTH
 from custom_widgets import _bevel_button_stylesheet
 from listing_ops import COLUMN_COUNT
@@ -873,7 +874,9 @@ class TransferMixin:
             for path in trashed:
                 hit = found.get(os.path.normcase(os.path.normpath(os.path.abspath(path))))
                 if hit:
-                    actions.append({"k": "trash", "path": path, "data": hit[0], "info": hit[1]})
+                    # Its size, for Settings -> Undo's "kept in the trash".
+                    actions.append({"k": "trash", "path": path, "data": hit[0], "info": hit[1],
+                                    "size": undo_folders.item_size(hit[0])})
             n = len(trashed)
             self._undo_record("delete", f"Delete {n} item{'s' if n != 1 else ''}", actions)
 

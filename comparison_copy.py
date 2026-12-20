@@ -371,6 +371,13 @@ class ComparisonCopyMixin:
         self.extra_copies_keep_copy.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
         self.extra_copies_keep_copy.setMinimumContentsLength(7)
         self._update_keep_size_items()
+        # Buttons / Statistics View copies, only shown while the buttons are
+        # hidden -- Quick Options (which has them otherwise) is hidden too
+        # then (PanelVisibilityMixin). After Ignore case (mirrored: before).
+        buttons_cb, stats_cb = self._visibility_copies()
+        self._keep_visibility_copies = (buttons_cb, stats_cb)
+        for cb in (buttons_cb, stats_cb):
+            cb.setVisible(not getattr(self, "_show_buttons", True))
         if mirrored:
             # Mirrored all the way: [drop-down] : keep ... Ignore case,
             # Invert, then Clear at the right end.
@@ -379,6 +386,11 @@ class ComparisonCopyMixin:
             options.addSpacing(6)
             options.addWidget(keep_label)
             options.addStretch(1)
+            # Statistics View before Buttons here too (his ask, 2026-12-20).
+            options.addWidget(stats_cb)
+            options.addSpacing(12)
+            options.addWidget(buttons_cb)
+            options.addSpacing(12)
             options.addWidget(self.prefer_ignore_case_cb)
             options.addSpacing(12)
             options.addWidget(self.prefer_invert_cb)
@@ -391,6 +403,10 @@ class ComparisonCopyMixin:
             options.addWidget(self.prefer_invert_cb)
             options.addSpacing(12)
             options.addWidget(self.prefer_ignore_case_cb)
+            options.addSpacing(12)
+            options.addWidget(stats_cb)
+            options.addSpacing(12)
+            options.addWidget(buttons_cb)
             options.addStretch(1)
             options.addWidget(keep_label)
             options.addSpacing(6)
@@ -457,8 +473,21 @@ class ComparisonCopyMixin:
         outer.addWidget(self.recursive_folder_contents_cb)
         outer.addLayout(indented(self.expand_matching_cb))
         outer.addLayout(indented(scan_copy))
-        outer.addWidget(self._mirror_checkbox(self.synchronize_views_cb))
-        outer.addWidget(self._mirror_checkbox(self.use_binary_sizes_cb, "Binary sizes"))
+        # Synchronize Views / Binary sizes with, beside them (2026-12-20),
+        # copies of Statistics View / Buttons -- a grid, so the two columns
+        # line up.
+        buttons_cb, stats_cb = self._visibility_copies()
+        stats_cb.setText("Stat. View")  # short here (his ask, 2026-12-20)
+        pairs = QGridLayout()
+        pairs.setContentsMargins(0, 0, 0, 0)
+        pairs.setHorizontalSpacing(12)
+        pairs.setVerticalSpacing(outer.spacing())
+        pairs.addWidget(self._mirror_checkbox(self.synchronize_views_cb, "Sync Views"), 0, 0)
+        pairs.addWidget(stats_cb, 0, 1)
+        pairs.addWidget(self._mirror_checkbox(self.use_binary_sizes_cb, "Binary sizes"), 1, 0)
+        pairs.addWidget(buttons_cb, 1, 1)
+        pairs.setColumnStretch(2, 1)
+        outer.addLayout(pairs)
         outer.addStretch(1)
 
     # ------------------------------------------- Nice bins / Bin count copy
@@ -515,6 +544,17 @@ class ComparisonCopyMixin:
         if not slots:
             return
         row1_slot, row2_slot = slots
+        vis_slots = getattr(self, "_quick_visibility_slots", None)
+        if vis_slots:
+            # Statistics View above Buttons (the longer name on row 1), in
+            # their own column before Pane drag'n'drop / Binary sizes.
+            buttons_cb, stats_cb = self._visibility_copies()
+            for widget in (buttons_cb, stats_cb):
+                widget.setMinimumWidth(24)
+            vis_slots[0].addSpacing(16)
+            vis_slots[0].addWidget(stats_cb)
+            vis_slots[1].addSpacing(16)
+            vis_slots[1].addWidget(buttons_cb)
         nice_cb, label, spin = self._nice_bins_copy_widgets()
         dnd_cb = self._mirror_checkbox(self.pane_dnd_cb, "Pane drag'n'drop")
         binary_cb = self._mirror_checkbox(self.use_binary_sizes_cb, "Binary sizes")

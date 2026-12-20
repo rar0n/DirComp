@@ -13,6 +13,8 @@ ContextMenuMixin: the File List View's right-click menu.
     Select all / Clear selection
     Select...  >  the rest of the Select group (Invert, Hide, Missing, ...)
     ------------------
+    Both Panes...  >  the Both Panes group's buttons but Cancel (Undo, Sync, ...)
+    ------------------
     Properties
 
 (Order his, 2026-12-20.)
@@ -402,6 +404,16 @@ class ContextMenuMixin:
         add(menu, "Select all", lambda: self.select_all(pane), can_select_all)
         add(menu, "Clear selection", lambda: self._on_clear_button_clicked(pane), bool(selected))
         self._fill_select_menu(menu.addMenu("Select..."), pane, add)
+        menu.addSeparator()
+        # Both Panes (2026-12-20): the Both Panes group's buttons but Cancel,
+        # in the group's order; each entry presses its button, so it works
+        # (and is enabled) as the button is -- also while Settings ->
+        # Buttons hides it.
+        both = menu.addMenu("Both Panes...")
+        for button in getattr(self, "_both_panes_buttons", ()):
+            if button is getattr(self, "cancel_button", None):
+                continue
+            add(both, button.text().replace("&", "&&"), lambda b=button: b.click(), button.isEnabled())
         menu.addSeparator()
         add(menu, "Properties", lambda: self._show_properties(paths), has_sel)
 

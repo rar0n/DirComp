@@ -3187,7 +3187,8 @@ class CenterSplitLayout(QLayout):
     bottom row's height plus the gap. Both bottom cells get the taller
     one's height, so their frames line up. Once the center item ends above
     them (the side clusters grew taller in a narrow window), the two bottom
-    cells reach in under it and meet in the middle instead."""
+    cells reach in under it and meet in the middle instead -- so do they
+    while the center item is hidden (Settings -> Buttons off)."""
 
     def __init__(self, parent=None, spacing: int = 6, bottom_gap: int = 0):
         super().__init__(parent)
@@ -3307,7 +3308,9 @@ class CenterSplitLayout(QLayout):
             if side is not None and self._bottom(side) is not None:
                 h += self._gap + bottom_h
             heights.append(h)
-        return max(heights or [bottom_h])
+        # The bottom cells count on their own too: with the side cells
+        # hidden (Settings -> Buttons off) only the center item is left.
+        return max(heights + [bottom_h])
 
     def sizeHint(self):
         margins = self.contentsMargins()
@@ -3354,8 +3357,11 @@ class CenterSplitLayout(QLayout):
         center_bottom = area.y() + min(area.height(), center.sizeHint().height())
         # Measured to the bottom cell's frame line, not its top (a titled
         # group's frame starts half a title lower).
+        # A hidden center item (Settings -> Buttons off, 2026-12-20, which
+        # hides the side cells' buttons too): the bottom cells meet.
         below = (self._bottom("left") is not None
-                 and center_bottom + self._gap <= bottom_y + self._frame_top(self._bottom("left")))
+                 and (center.isEmpty()
+                      or center_bottom + self._gap <= bottom_y + self._frame_top(self._bottom("left"))))
         self.bottoms_meet = below and self._bottom("right") is not None
         self.right_cell_extended = below and self.meet_right_cell and self._bottom("right") is None
         if self.bottoms_meet:

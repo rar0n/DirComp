@@ -334,6 +334,12 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             # Settings tab -> Global Options -> "Tooltips" (see
             # custom_widgets.set_tooltips_enabled).
             self._tooltips_enabled = True
+            # Settings tab -> Options -> "Buttons" / "Statistics View" (and
+            # their Quick Options copies, 2026-12-20): show the button panel
+            # under the panes / each pane's Statistics View -- see
+            # PanelVisibilityMixin.
+            self._show_buttons = True
+            self._show_statistics_view = True
             # Settings tab -> Undo -> "Undo levels" (UndoOpsMixin): how many
             # undo entries are kept; 0 = Undo off.
             self._undo_levels = 20
@@ -645,6 +651,8 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         self._update_responsive_layout(force=True)
         self._apply_group_borders()
         self._apply_dropdown_colors()
+        # Settings -> Options -> Buttons / Statistics View.
+        self._apply_panel_visibility()
 
     def _rebuild_main_tab(self):
         """Rebuild only the Main tab, in place, leaving the Settings tab
@@ -2321,8 +2329,17 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             nice_bins_row2_slot = QHBoxLayout()
             nice_bins_row2_slot.setContentsMargins(0, 0, 0, 0)
             self._quick_nice_bins_slots = (nice_bins_row1_slot, nice_bins_row2_slot)
+            # A column of its own before those (2026-12-20): Statistics View
+            # (row 1) and Buttons (row 2), copies of the Settings tab's --
+            # filled with the rest (_fill_quick_nice_bins).
+            visibility_row1_slot = QHBoxLayout()
+            visibility_row1_slot.setContentsMargins(0, 0, 0, 0)
+            visibility_row2_slot = QHBoxLayout()
+            visibility_row2_slot.setContentsMargins(0, 0, 0, 0)
+            self._quick_visibility_slots = (visibility_row1_slot, visibility_row2_slot)
         else:
             self._quick_nice_bins_slots = None
+            self._quick_visibility_slots = None
 
         self.expand_matching_cb = QCheckBox("Expand To Selection")
         self.expand_matching_cb.setToolTip(
@@ -2383,9 +2400,14 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             grid = QGridLayout()
             grid.setContentsMargins(0, 0, 0, 0)
             grid.setVerticalSpacing(outer.spacing() if outer.spacing() >= 0 else 6)
+            vis_row1, vis_row2 = self._quick_visibility_slots
+            if mirrored:
+                for layout in (vis_row1, vis_row2):
+                    layout.setDirection(QBoxLayout.RightToLeft)
             columns = [
                 (self.synchronize_views_cb, self.symmetrical_buttons_cb, 0),
                 (self.recursive_folder_contents_cb, expand_holder, 0),
+                (vis_row1, vis_row2, 0),
                 (row1_tail, row2_slot, 1),
             ]
             if mirrored:

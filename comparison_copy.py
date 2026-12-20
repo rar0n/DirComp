@@ -480,7 +480,7 @@ class ComparisonCopyMixin:
         pairs.setContentsMargins(0, 0, 0, 0)
         pairs.setHorizontalSpacing(12)
         pairs.setVerticalSpacing(outer.spacing())
-        pairs.addWidget(self._mirror_checkbox(self.synchronize_views_cb), 0, 0)
+        pairs.addWidget(self._mirror_checkbox(self.synchronize_views_cb, "Sync Views"), 0, 0)
         pairs.addWidget(stats_cb, 0, 1)
         pairs.addWidget(self._mirror_checkbox(self.use_binary_sizes_cb, "Binary sizes"), 1, 0)
         pairs.addWidget(buttons_cb, 1, 1)

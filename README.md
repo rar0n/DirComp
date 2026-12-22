@@ -1,13 +1,11 @@
 # DirComp - Directory Compare and Duplicate Finder
-And file structure exploration
+(And file explorer)
 
 Python app for Windows and Linux (Tested Windows 10 (not everything yet) and Linux Mint 21.3)
 
 ## Two modes
 - Compare Folders
 - Duplicate Finder
-
-**Ta-daa!** Kinda finished! (When are these things really finished?) In spin-down WIP phase. Expect some minor tweaks, maybe debugging if something is found.
 
 
 ## **IMPORTANT NOTE !**

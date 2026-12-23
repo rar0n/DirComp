@@ -72,7 +72,7 @@ def _press_blend(color_hex: str, other_hex: str, amount: float = 0.15) -> QColor
 
 
 def _indent_wheel_color(color1_hex: str, color2_hex: str, steps: int, depth_index: int, reverse: bool = False) -> QColor:
-    """Depth-based color for the File List View's indentation guide
+    """Depth-based color for the Treeview's indentation guide
     lines (see DirDropTreeWidget.drawBranches in dnd_widgets.py).
     `steps` colors are laid out between color1_hex (position 0) and
     color2_hex (position steps-1); `depth_index` (0-based ancestor
@@ -122,7 +122,7 @@ def _indent_wheel_color(color1_hex: str, color2_hex: str, steps: int, depth_inde
 # constants.TAG_COLORS entries that make up each one's file-list row
 # coloring: (file tag, folder tag), or just (folder tag,) for Diff
 # Folders, which only exists for folders. Rows of the Settings tab's
-# "Comparison type colors (File List View)" table are built from this,
+# "Comparison type colors (Treeview)" table are built from this,
 # each entry editing its own TAG_COLORS entry independently -- and it's
 # also what "Reload Defaults" seeds those entries from, using the
 # matching button's default in _DEFAULT_SELECT_COLORS below. Select
@@ -234,7 +234,7 @@ _MAIN_BUTTON_ICON_KINDS = {"cut": "cut", "copy": "copy", "copy_flat": "copy", "p
 # i.e. the theme's default button colors (_default_button_colors()),
 # until one is picked in the Settings tab. Rename (File Op Buttons),
 # Copy -->/Move --> (Clipboard Buttons), Refresh (Misc Colors), and the
-# buttons around the File List View (File List View Colors -> Button
+# buttons around the Treeview (Treeview Colors -> Button
 # Colors).
 _THEME_DEFAULT_MAIN_BUTTON_KEYS = (
     "rename", "dates", "copy_across", "move_across", "refresh",
@@ -645,7 +645,7 @@ class _SelectionColorDelegate(QStyledItemDelegate):
     touches selected rows; unselected rows still go through the
     existing diff-tag coloring untouched.
 
-    Also (Settings tab -> File List View -> "Selection opacity", 100%
+    Also (Settings tab -> Treeview -> "Selection opacity", 100%
     being the plain flat fill) replaces that flat Highlight fill with a
     per-row one: each selected row's own diff-tag background (already sitting
     on it via Qt.BackgroundRole -- see ListingMixin._apply_tag, which
@@ -741,7 +741,7 @@ _SCROLLBAR_COLORS = {"groove": "#1A1A1A", "handle": "#E8E8E8"}
 # clearly visible-but-dimmed through the handle,
 # high enough that the handle itself still unambiguously reads as "the
 # handle" and not just a faint tint. The live value (a per-theme
-# setting -- Settings tab -> File List View / Statistics View -> "Scrollbar handle
+# setting -- Settings tab -> Treeview / Statistics View -> "Scrollbar handle
 # opacity", see ThemeOpsMixin's color sets) is _SCROLLBAR_STYLE below,
 # a dict updated in place like _SCROLLBAR_COLORS; the constants here are
 # the built-in default (77.5% before it became a setting).
@@ -755,11 +755,11 @@ _SCROLLBAR_HANDLE_OPACITY = _DEFAULT_SCROLLBAR_HANDLE_OPACITY_PCT / 100.0
 # leaves the markers fully solid, higher fades them out. Capped at 90
 # (not 100) so the track can never fully hide them the way the handle
 # can -- there'd be no point to a marker setting that can erase the
-# marker outright. Also a per-theme setting (Settings tab -> File List
-# View -> "Scrollbar track opacity"), alongside handle_opacity in
+# marker outright. Also a per-theme setting (Settings tab -> Treeview
+# -> "Scrollbar track opacity"), alongside handle_opacity in
 # _SCROLLBAR_STYLE.
 _DEFAULT_SCROLLBAR_TRACK_OPACITY_PCT = 0
-# Marker luminance difference threshold (Settings tab -> File List View ->
+# Marker luminance difference threshold (Settings tab -> Treeview ->
 # "Marker Δ luminance threshold"; per theme, like the two
 # opacities): a selection marker that, as it is actually seen (faded by the
 # track opacity, or by the handle's), differs in luminance (0..255) from
@@ -767,7 +767,7 @@ _DEFAULT_SCROLLBAR_TRACK_OPACITY_PCT = 0
 # on a dark track stays visible. 0 = off.
 _DEFAULT_SCROLLBAR_MARKER_LUMA_THRESHOLD = 0
 # How the FLV scrollbar handle shows the selection markers beneath it
-# (Settings tab -> File List View / Statistics View -> Scrollbar Tweaks -> "Scrollbar handle style"). Unlike
+# (Settings tab -> Treeview / Statistics View -> Scrollbar Tweaks -> "Scrollbar handle style"). Unlike
 # the two opacities above this is a per-theme widget value (saved inside each
 # theme's set under "widgets"; see settings_ops._per_theme_widgets). The index of a name here is also
 # its radio button's id in that Settings-tab QButtonGroup, and what gets
@@ -1039,8 +1039,8 @@ class _SelectionMarkerScrollBar(_ThemedScrollBar):
     are dimmed by two different, non-compounding settings -- each gets
     exactly one:
       - Ordinary track markers fade according to
-        _SCROLLBAR_STYLE["track_opacity"] (Settings tab -> File List
-        View -> "Scrollbar track opacity", see its own comment above
+        _SCROLLBAR_STYLE["track_opacity"] (Settings tab -> Treeview
+        -> "Scrollbar track opacity", see its own comment above
         _SCROLLBAR_STYLE for the 0=solid/90=faded direction). They
         never overlap the handle (see the clip region below), so a
         plain painter.setOpacity blend against the groove color already
@@ -1077,7 +1077,7 @@ class _SelectionMarkerScrollBar(_ThemedScrollBar):
         self._total_rows = 0
 
     # Orientation helpers: everything below measures positions *along*
-    # the track (top->bottom for the File List View's vertical
+    # the track (top->bottom for the Treeview's vertical
     # scrollbar, left->right for the Statistics View's horizontal one)
     # and draws marker ticks *across* it.
     def _lo(self, rect) -> int:
@@ -1860,7 +1860,7 @@ class _SpinBoxWheelGuard(QObject):
     So do lists and tables marked with set_wheel_needs_focus (the
     File Filter List and every Settings-tab table): views that sit
     inside a scrolling page. That one is opt-in, because the main views
-    (the File List View trees) must keep scrolling on hover."""
+    (the Treeview trees) must keep scrolling on hover."""
 
     @staticmethod
     def _owning_spin(obj):

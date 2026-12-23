@@ -3,9 +3,10 @@
 
 Python app for Windows and Linux (Tested Windows 10 (not everything yet) and Linux Mint 21.3)
 
-## Two modes
+## Three modes
 - Compare Folders
 - Duplicate Finder
+- File Explorer mode (one pane)
 
 
 ## **IMPORTANT NOTE !**
@@ -61,7 +62,7 @@ Back up your files! (And also your folders!)
 - Batch re-date
 - Link folders to sync (opening one in a pane loads the other in the other pane)
 - Sticky scroll (VSCode like but for folders)
-  - Pin outermost or innermost folders, up to a portion of the treeview / FLV
+  - Pin outermost or innermost folders, up to a portion of the Treeview
 - Indentation lines in different styles
   - Optional indentation line breaks for collapsed folders or sticky scroll pinned folders
   - Color gradients for deeper levels.
@@ -226,20 +227,24 @@ File listings depend on:
 
 - ### Duplicate Finder
 
-  The right-side pane is re-used, listing duplicates found in the left pane's folder in the treeview / File List View.
+  The right-side pane is re-used, listing duplicates found in the left pane's folder in the Treeview.
   2 modes:
   - In folders - Shows the parent folders of any duplicate files
   - In file sets - Shows just the file listed pr. duplicate set.
 
   In this mode, the right pane's button groups is swapped for most of the **Comparison Options** settings.
 
+- ### File Explorer mode
+
+  Only the left pane, in a window half as wide, and nothing is compared. Turn it on with the option in Quick Options or the Settings tab. Click Compare Folders or Duplicate Finder (or untick the option) to leave it.
+
 
 
 ## GUI
 Each pane (left and right) shows files or folders in 2 different views
 
-- Treeview (File List View)
-  - Just your standard tree view of files and folders (also somewhat unfortunately called File List View in code, my bad)
+- Treeview
+  - Just your standard tree view of files and folders
 - Statistics View
   - 2 modes: Files or Folders
   - A bar chart with some different types of statistics (date timeline, file sizes, File Filter matches)
@@ -278,7 +283,7 @@ Each pane (left and right) shows files or folders in 2 different views
      - Item Parent - Select an item's (file or folder) parent folder
      - Item Child - Select a folders content, but only one level down
      - Hide selected - hides the selected items (a selected folder is hidden with everything inside it)
-       - Similar to File Filter, it hides items from the File List View (the top Treeview) in the pane.
+       - Similar to File Filter, it hides items from the pane's Treeview.
        - It's a separate hide mechanic, cleared when nothing is selected and the button toggles to "Unhide".
          - Alternatively pressing "Show all" button in the "Both Panes" group.
        - This can be used to refine a file / folder set you want to work on or exclude (In case you don't want to sync certain folders for example)
@@ -295,6 +300,10 @@ Each pane (left and right) shows files or folders in 2 different views
 
   - #### File Op
     Self explanatory, rudimentary implemented for now.
+    - Right-click > File operations also has **Hash** / **Fingerprint** (skips files already hashed) and **Force rehash**, for the selected items or the folder you right-click in. Needs one of those two comparison types.
+
+  - #### Drag'n'drop
+    Hold **Ctrl** (copy) or **Shift** (move) and drag an already selected item, within a pane, to the other pane or to another program. Any other drag selects rows.
 
   - #### Both Panes buttons
     Functions that act on both panes:
@@ -308,7 +317,7 @@ Each pane (left and right) shows files or folders in 2 different views
 
 
   - ### Global File Filter (lower left)
-    #### This filters which files is shown in the tree view (File List View), and thus also in Statistics View
+    #### This filters which files is shown in the Treeview, and thus also in Statistics View
     - Multiple entries are OR'ed together
     - Optionally invert the whole filter
     - Clear button clears it.
@@ -318,7 +327,7 @@ Each pane (left and right) shows files or folders in 2 different views
     - Synchronize Views - Scrolling and selections are synchonized between views, if possible.
     - Symmetrical (ish) GUI - Whether or not (most of) the buttons on the right pane have mirrored placements from the left pane.
     - Recursive Folder Selections - Sets wither all folders are scanned (on), or only the already expanded ones (off)
-      - Expand to Selection - If the above is on, selects if the folder is expanded in the tree view (FLV), if something inside it is selected (E.G via a Select button)
+      - Expand to Selection - If the above is on, selects if the folder is expanded in the Treeview, if something inside it is selected (E.G via a Select button)
     - File Explorer mode - Only the left pane, in a window half as wide, without comparing. Click Compare Folders or Duplicate Finder (or untick it) to leave it.
     - Binary sizes - Use binary units like GiB (Gigabinary Bytes, etc).
     - Nice bins - Statistics View's bin have normal calendar units or file size units

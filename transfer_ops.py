@@ -1602,7 +1602,7 @@ class TransferMixin:
             QMessageBox.warning(self, "Rename completed with errors", "\n".join(errors))
 
     def _rename_candidates(self, pane: DirectoryPane):
-        """[(path, is_dir)] of what Rename acts on, in File List View order:
+        """[(path, is_dir)] of what Rename acts on, in Treeview order:
         the items the user picked -- with Recursive Folder Selections on,
         a selected folder's contents (selected along with it) are left
         out, so only the folder itself counts."""

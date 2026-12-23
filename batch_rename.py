@@ -12,7 +12,7 @@ The rules, always in this order, each one optional:
        <name>    the name (without extension) after step 1
        <ext>     the extension (without the dot) after step 1
        <n>       a counter: start, step and digits from the dialog,
-                 counted in File List View order
+                 counted in Treeview order
        <date>    the item's date (Modified, Accessed or Changed/Created)
                  in the dialog's strftime format, e.g. %Y-%m-%d
        <parent>  the name of the folder the item is in
@@ -222,7 +222,7 @@ def _key(path: str, fold: bool) -> str:
 
 
 def make_plan(paths_with_kind, rules: Rules) -> "tuple[Plan, str]":
-    """`paths_with_kind`: [(path, is_dir)] in File List View order (the
+    """`paths_with_kind`: [(path, is_dir)] in Treeview order (the
     counter's order). Returns (plan, error) -- error is a bad find
     pattern's message (then nothing is renamed). Run check_plan on it
     (again, after adding items) before renaming."""

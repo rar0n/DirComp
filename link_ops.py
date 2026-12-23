@@ -18,7 +18,7 @@ Rules (agreed with Ragnar, 2026-12-19):
   as folder history's DEL (self._saved_folder_links is the on-disk copy).
 - Shown by the Link/Unlink button's state, and in the folder history
   drop-downs by a link symbol plus the "Linked folder or snapshot" color
-  (File List View -> Folder history drop-down colors).
+  (Treeview -> Folder history drop-down colors).
 - Removed by Unlink (with the pair loaded) or from the Settings tab's
   "Linked folders" table.
 """

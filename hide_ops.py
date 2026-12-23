@@ -13,7 +13,7 @@ its own root (see hide_selected).
 
 Hiding works like the File Filter: rows that are hidden are never created
 (ListingMixin._build_entries asks NameFilter, which asks the pane's
-HiddenPaths), so everything that follows the filter -- the File List View,
+HiddenPaths), so everything that follows the filter -- the Treeview,
 folder "N items" counts, the Select group's searches, the Statistics View,
 the Duplicate Finder's scope -- follows hiding too, and a hidden item can
 never be selected. The Sync button leaves hidden items alone (sync_ops).

@@ -240,7 +240,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         if not hasattr(self, "_selection_tint_opacity"):
             self._selection_tint_opacity = 50
         if not hasattr(self, "_flv_bg_color"):
-            # Settings tab -> File List View -> File List View Colors ->
+            # Settings tab -> Treeview -> Treeview Colors ->
             # "Default Background": the file lists' own background. None
             # = follow the theme's list background (_default_base_color,
             # i.e. what it has always been); a hex string once it's been
@@ -259,20 +259,20 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         if not hasattr(self, "_indent_hover_opacity"):
             self._indent_hover_opacity = 50
         if not hasattr(self, "_indent_lines_enabled"):
-            # Settings tab -> File List View -> Indentation Line ->
+            # Settings tab -> Treeview -> Indentation Line ->
             # Enable / Line thickness (see DirDropTreeWidget.drawBranches).
             self._indent_lines_enabled = True
         if not hasattr(self, "_indent_line_thickness"):
             self._indent_line_thickness = 1
         if not hasattr(self, "_indent_line_style"):
-            # Settings tab -> File List View -> Indentation Line -> Line
+            # Settings tab -> Treeview -> Indentation Line -> Line
             # style: 0 straight, 1 diagonally indented, 2 curved
             # indented, 3 S-curve indented (dnd_widgets.LINE_STYLE_*).
             # Per theme.
             self._indent_line_style = 0
 
         if not hasattr(self, "_dup_steps"):
-            # Settings tab -> File List View Colors -> Default / Misc colors -> Duplicate File Colors (Duplicate
+            # Settings tab -> Treeview Colors -> Default / Misc colors -> Duplicate File Colors (Duplicate
             # Finder mode: one background color per set of identical files,
             # from a color-wheel range like the indentation lines'; see
             # ThemeMixin._duplicate_group_colors). Per theme. _dup_fg_mode:
@@ -286,7 +286,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             self._dup_fg_color = "#000000"
 
         if not hasattr(self, "_indent_tick_enabled"):
-            # Settings tab -> File List View -> Indentation Line -> Line
+            # Settings tab -> Treeview -> Indentation Line -> Line
             # style -> Enable file tick marks / Tick mark length. Per theme.
             self._indent_tick_enabled = False
             self._indent_tick_length = 6
@@ -294,7 +294,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         if not hasattr(self, "_tree_indentation"):
             self._tree_indentation = _DEFAULT_TREE_INDENTATION
         if not hasattr(self, "_sticky_scroll_enabled"):
-            # Settings tab -> File List View -> Sticky scroll (see
+            # Settings tab -> Treeview -> Sticky scroll (see
             # DirDropTreeWidget._sticky_rows). Per theme: the widget values
             # through the color set's "widgets", the separator color as a
             # color-set entry of its own (theme_ops).
@@ -304,7 +304,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             self._sticky_separator_thickness = 2  # px
         if not hasattr(self, "_sticky_bg_color"):
             # Sticky scroll -> Background color. None: the list's own
-            # background (Settings -> File List View Colors). Per theme.
+            # background (Settings -> Treeview Colors). Per theme.
             self._sticky_bg_color = None
         if not hasattr(self, "_indent_mark_sticky"):
             # Indentation Line -> Collapsed markers (see DirDropTreeWidget.
@@ -322,11 +322,11 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             self._sticky_separator_color = "#606060" if getattr(self, "_theme", "dark") == "light" else "#A0A0A0"
         if not hasattr(self, "_file_list_history_limit"):
             # Settings tab -> Global Options -> "Nr. of history entries in
-            # File List View" (see panes.DirectoryPane.folder_history /
+            # Treeview" (see panes.DirectoryPane.folder_history /
             # SettingsMixin._record_folder_history).
             self._file_list_history_limit = 10
         if not hasattr(self, "_ctx_sep_spaces"):
-            # Settings tab -> Context Menu -> "Copy File List formatting"
+            # Settings tab -> Context Menu -> "Copy Treeview formatting"
             # (see ContextMenuMixin._copy_flv_data). Plain attributes so
             # they survive a UI rebuild.
             self._ctx_sep_spaces = True    # False: tab-separated; True: spaces
@@ -364,7 +364,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             self._sync_min_files = 10
             # Settings tab -> Mouse -> "Mouse drag tolerance" (px): moving
             # less than this between press and release is a click, never a
-            # drag -- File List View (drag-select, drag'n'drop) and
+            # drag -- Treeview (drag-select, drag'n'drop) and
             # Statistics View (selections, panning) alike.
             self._drag_tolerance = 10
             # Settings tab -> Date format (dateformat.py): the chosen
@@ -430,7 +430,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             # "Log base" of every logarithmic axis ("2", "e" or "10")
             self._log_base = "10"
         if not hasattr(self, "_file_list_ratio"):
-            # Fraction of each pane's vertical space the File List view
+            # Fraction of each pane's vertical space the Treeview
             # gets, the rest going to the Statistics view below it --
             # see _apply_file_list_ratio_to_splitter/_set_file_list_ratio
             # and the draggable QSplitter built in
@@ -475,7 +475,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             self._stats_button_colors = {key: None for key in _STATS_BUTTON_KEYS}
         if not hasattr(self, "_main_button_colors"):
             self._main_button_colors = {k: list(v) for k, v in _DEFAULT_MAIN_BUTTON_COLORS.items()}
-            # Rename, Copy -->/Move -->, Refresh and the File List View's
+            # Rename, Copy -->/Move -->, Refresh and the Treeview's
             # own buttons have no fixed design color of their own -- None
             # here means "use _default_button_colors()" until customized,
             # same convention self._stats_button_colors uses.
@@ -503,7 +503,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             self._title_text_bold = True
         if not hasattr(self, "_title_label_color"):
             # Title and overview counts -> Title Colors -> "Titles": the
-            # "File List View" / "Statistics View" titles (and the Duplicate
+            # "Treeview" / "Statistics View" titles (and the Duplicate
             # Finder heading). None = the GUI text color. Per theme.
             self._title_label_color = None
             self._title_label_bold = True
@@ -537,7 +537,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             # that cannot be compared by hash.
             self._status_warning_color = "#FF5050"
         if not hasattr(self, "_history_live_color"):
-            # File List View -> Folder history drop-down colors -> "Live folder entries" / "Snapshot
+            # Treeview -> Folder history drop-down colors -> "Live folder entries" / "Snapshot
             # file" (Fg only): drop-down text colors of the entry combos.
             self._history_live_color = "#FFFFFF"
             self._history_snapshot_color = "#C8C8C8"
@@ -781,7 +781,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
 
     def _dup_list_button_sheet(self) -> str:
         """Stylesheet of the Duplicate Finder's list-mode switch (In
-        folders / In file sets): Settings tab -> File List View ->
+        folders / In file sets): Settings tab -> Treeview ->
         In folders / In file sets."""
         bg, fg = self._main_button_color_for("dup_list_unpressed")
         pressed_bg, pressed_fg = self._main_button_color_for("dup_list_pressed")
@@ -789,7 +789,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
 
     def _build_main_tab_top_row(self) -> QWidget:
         """The row above both panes (where each pane's Hash button used to
-        sit): each pane's "File List View" title with that pane's folder
+        sit): each pane's "Treeview" title with that pane's folder
         entry combo beside it (placement follows Symmetrical GUI on the right --
         see PaneTitleRowLayout), and centered in the row the mode switch --
         [Compare Folders] [Duplicate Finder] -- which is not
@@ -862,7 +862,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             cluster.setParent(row)
             cluster.hide()
 
-        # Each pane's "File List View" title: the left one at the left edge,
+        # Each pane's "Treeview" title: the left one at the left edge,
         # the right one at the right edge with Symmetrical GUI on, else just
         # right of the mode switch; each pane's folder entry combo (history
         # drop-down) takes the room beside its title, up to the mode switch
@@ -870,7 +870,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         # the top of each pane, 2026-12-18.) Duplicate Finder mode: the
         # right pane's "Duplicate Finder" title takes its entry's place.
         for side, pane in (("left", self.left), ("right", self.right)):
-            title = QLabel("File List View", row)
+            title = QLabel("Treeview", row)
             if self._explorer_mode and pane is self.right:
                 # Not shown, but other code expects both to exist.
                 pane.flv_title_label = title
@@ -878,7 +878,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
                 pane.entry.setParent(row)
                 pane.entry.hide()
                 continue
-            title.setToolTip("The File List View (tree view) of this pane, below.")
+            title.setToolTip("The Treeview of this pane, below.")
             pane.flv_title_label = title
             entry = pane.entry
             entry.setParent(row)
@@ -1505,10 +1505,10 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         return f'<span style="color:{self._title_numeric_color};{weight}">{value}</span>'
 
     # The overview count labels: "Total: N items (size)" and "Free: size"
-    # above each File List View, "Files: X - Folders: Y" in each Statistics
+    # above each Treeview, "Files: X - Folders: Y" in each Statistics
     # View's title line.
     _OVERVIEW_LABELS = ("total_items_label", "free_space_label", "tl_totals_label")
-    # The titles: "File List View" (row above the panes), "Statistics View".
+    # The titles: "Treeview" (row above the panes), "Statistics View".
     _TITLE_LABELS = ("flv_title_label", "tl_title_label")
 
     def _overview_text_stylesheet(self) -> str:
@@ -1557,7 +1557,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
                         self._set_label_point_size(label, size)
                     except RuntimeError:
                         pass  # from before a UI rebuild
-            # GUI Accessibility -> File List View -> Diff totals font size.
+            # GUI Accessibility -> Treeview -> Diff totals font size.
             label = getattr(pane, "count_label", None)
             if label is not None:
                 try:
@@ -1736,7 +1736,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
     def _main_button_color_for(self, key: str) -> tuple[str, str]:
         """(bg, fg) for one of Clipboard's Copy/Cut/Paste/Paste Folders/
         Copy -->/Move -->, File Op's Rename/New Folder/Delete, Refresh, or
-        the File List View's Up one folder/Select Directory/Clear view/
+        the Treeview's Up one folder/Select Directory/Clear view/
         Expand/Collapse. An explicit self._main_button_colors[key] (list,
         not None) always wins; failing that, _DEFAULT_MAIN_BUTTON_COLORS
         [key]'s fixed design color for the ones that have one, or
@@ -1844,7 +1844,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         return self._uniform_button_dims
 
     def _view_button_width(self) -> int:
-        """Shared width of the File List View's "Clear view" and the
+        """Shared width of the Treeview's "Clear view" and the
         Statistics View's "Reset view" buttons, which sit one above the
         other at the pane's outer edge: the wider of the two labels plus
         the usual bevel and one-average-character padding. Cached --
@@ -2012,7 +2012,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         # every time a pane's operation emptied its own label or flipped it
         # between plain and rich text, the row shrank or grew, and the main
         # layout handed those pixels to and from the splitter above: the
-        # File List View and Statistics View visibly stuttered. Once the
+        # Treeview and Statistics View visibly stuttered. Once the
         # *other* label had shown the tallest variant it held the row
         # open, which is why the stutter stopped after the first action
         # on the other pane (and, with Dual Pane off, never would have,

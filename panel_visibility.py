@@ -11,10 +11,10 @@ Finder mode the Comparison Options excerpt and Quick Options too. What is
 left of that row -- the Global File Filter, the short Both Panes group and
 Quick Options (Duplicate Finder: "Extra copies keep") -- gets the row's
 whole width (CenterSplitLayout), so
-the File List and Statistics Views above get the room.
+the Treeview and Statistics Views above get the room.
 
 Statistics View off: each pane's Statistics View (the lower half of the
-pane's splitter) is hidden, so its File List View gets the whole height.
+pane's splitter) is hidden, so its Treeview gets the whole height.
 
 Only visibility changes: nothing is rebuilt, so the panes keep their
 contents, selection and expanded folders.
@@ -105,7 +105,7 @@ class PanelVisibilityMixin:
                 if stats.isHidden() == show:
                     stats.setVisible(show)
                     if show and splitter is not None:
-                        # Back at the File List / Statistics View ratio.
+                        # Back at the Treeview / Statistics View ratio.
                         self._apply_file_list_ratio_to_splitter(splitter)
             except RuntimeError:
                 pass  # replaced by a UI rebuild

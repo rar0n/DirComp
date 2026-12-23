@@ -1,5 +1,5 @@
 """
-ContextMenuMixin: the File List View's right-click menu.
+ContextMenuMixin: the Treeview's right-click menu.
 
     Open
     Open with...            (Linux: sub-menu of installed apps; Windows: the shell's dialog)
@@ -343,9 +343,9 @@ class ContextMenuMixin:
             add(copy_metadata, label, lambda k=kind, i=info: self._copy_digest(pane, clicked_path, k, i),
                 info is not None)
         copy_metadata.addSeparator()
-        add(copy_metadata, "Copy File List View Data",
+        add(copy_metadata, "Copy Treeview Data",
             lambda: self._copy_flv_data(pane, False), bool(selected))
-        add(copy_metadata, "Copy File List View Data + Hash / Fingerprint",
+        add(copy_metadata, "Copy Treeview Data + Hash / Fingerprint",
             lambda: self._copy_flv_data(pane, True),
             bool(selected) and selected_kind in (CMP_HASH, CMP_FINGERPRINT))
         add(menu, "Open", lambda: self._open_paths(paths), has_sel)
@@ -473,7 +473,7 @@ class ContextMenuMixin:
             entry(plain.get(key))
 
     # ------------------------------------------------------------------
-    # Copy File List View Data
+    # Copy Treeview Data
     # ------------------------------------------------------------------
     def _copy_flv_data(self, pane, with_digests: bool, names_only: bool = False):
         """(names_only: just the names, one per line, no indentation.)
@@ -606,7 +606,7 @@ class ContextMenuMixin:
 
     def _format_flv_records(self, records, right_cols=frozenset({1}), header=None) -> list:
         """Lay out (depth, columns) records as text lines per Settings ->
-        Context Menu -> Copy File List formatting: tab-separated with no
+        Context Menu -> Copy Treeview formatting: tab-separated with no
         indentation, or spaces (folder indentation per depth, column
         separation spaces, optionally padded so the columns line up, the Size column right-aligned)."""
         if not getattr(self, "_ctx_sep_spaces", False):

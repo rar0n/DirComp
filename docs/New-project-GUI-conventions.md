@@ -131,7 +131,7 @@ Three levels, made by helpers (`_settings_section` / `_settings_subsection` /
 
 | Level | Font | What it is |
 |---|---|---|
-| 1 (section) | 18 pt bold | Big area, e.g. "Global Settings", "File List View". Title on a line of its own, at the left. |
+| 1 (section) | 18 pt bold | Big area, e.g. "Global Settings", "Treeview". Title on a line of its own, at the left. |
 | 2 (group) | 12 pt bold | A block of related controls or one color table, inside its section's frame. |
 | 3 (subgroup) | 10 pt bold | A block nested in a Level 2 block, when closely related things belong together. |
 

@@ -19,7 +19,7 @@ from PySide6.QtWidgets import (
     QComboBox, QLineEdit, QTreeWidget, QTreeWidgetItem, QAbstractItemView, QStyle, QStyleOptionViewItem,
 )
 
-# Sticky scroll modes (Settings tab -> File List View -> Sticky scroll):
+# Sticky scroll modes (Settings tab -> Treeview -> Sticky scroll):
 # pin the outermost folder levels (from the root down), or only the innermost
 # ones -- the levels closest to where you are, "rolling" deeper as you go.
 STICKY_OUTERMOST = 0
@@ -46,7 +46,7 @@ def _paint_collapsed_marker(painter, color, line_w, style, xt, yt, xb, yb, ampli
     two ends, in the line's own color and thickness, so it joins the line
     without a step.
 
-    `unit` is the File List View font's line height (px): the capacitor's
+    `unit` is the Treeview font's line height (px): the capacitor's
     plate gap, the dot spacing and the double tick's spacing are sized from
     it, so every marker grows with the font size (the caller sizes
     `amplitude` from it too)."""
@@ -1736,7 +1736,7 @@ class DirDropTreeWidget(QTreeWidget):
         everything left of the name, where the guide lines and expand
         arrows go) the same treatment _SelectionColorDelegate gives the
         cells to its right: the tree's normal row color tinted toward the
-        selection color by Settings -> File List View -> Selection
+        selection color by Settings -> Treeview -> Selection
         opacity. Qt fills that area itself with the flat Highlight color
         -- at full strength, i.e. ignoring the opacity -- before calling
         drawBranches, so this paints over that fill; everything

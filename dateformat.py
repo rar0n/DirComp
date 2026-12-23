@@ -1,6 +1,6 @@
 """
 The date format for every date DirComp shows (Settings -> Global Settings ->
-Date format, shared by all themes): the File List View's date columns, the
+Date format, shared by all themes): the Treeview's date columns, the
 Statistics View's time labels and readouts, the Properties dialog and the
 Newer/Older tooltips.
 

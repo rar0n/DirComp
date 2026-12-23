@@ -1,6 +1,6 @@
 """
 UndoOpsMixin: the Both Panes group's Undo button, its right-click undo
-history, Ctrl+Z, and F2 (rename the selected item in the File List View
+history, Ctrl+Z, and F2 (rename the selected item in the Treeview
 that has focus).
 
 File operations record what they did with _undo_record (see undo_journal
@@ -410,7 +410,7 @@ class UndoOpsMixin:
             self._undo_last()
 
     def _on_rename_shortcut(self):
-        """F2: rename in the File List View that has the keyboard focus."""
+        """F2: rename in the Treeview that has the keyboard focus."""
         if not self._on_main_tab():
             return
         focus = QApplication.focusWidget()

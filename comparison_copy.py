@@ -335,7 +335,7 @@ class ComparisonCopyMixin:
         grid.setColumnStretch(entry_col, 1)
 
         # Same size as the Global File Filter's Clear button; its colors are
-        # its own (Settings -> File List View -> Duplicate Finder Misc Colors
+        # its own (Settings -> Treeview -> Duplicate Finder Misc Colors
         # -> Extra copies keep), the "active" ones while the field holds text.
         self.prefer_clear_button = QPushButton("Clear")
         self.prefer_clear_button.setFixedSize(*self._refresh_button_size())

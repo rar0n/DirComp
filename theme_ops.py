@@ -33,7 +33,7 @@ from custom_widgets import (
 )
 
 
-# Tick mark settings (Settings -> File List View -> Indentation Line ->
+# Tick mark settings (Settings -> Treeview -> Indentation Line ->
 # Line style): live attribute, color-set key (per theme, see
 # _builtin_color_set/_capture_color_set/_load_color_set_into_live) and
 # built-in default -- one table so the three of them can't drift apart.
@@ -140,7 +140,7 @@ _THEMES = tuple(_THEME_DEFAULTS.keys())
 #   main     -- Main tab: Global File Filter, Comparison type and the
 #               other Quick Options / Comparison Options drop-downs
 #   settings -- every drop-down list on the Settings tab
-#   flv      -- each pane's folder history (File List View)
+#   flv      -- each pane's folder history (Treeview)
 #   sv       -- each pane's Statistics View Metric
 DROPDOWN_GROUPS = ("main", "settings", "flv", "sv")
 DROPDOWN_PARTS = ("field", "list", "hover", "border")
@@ -343,7 +343,7 @@ class ThemeOpsMixin:
             self.indent_hover_opacity_spin.blockSignals(True)
             self.indent_hover_opacity_spin.setValue(self._indent_hover_opacity)
             self.indent_hover_opacity_spin.blockSignals(False)
-        # File List View Indentation: plain spin box (not covered by
+        # Treeview Indentation: plain spin box (not covered by
         # _refresh_color_swatches), and the trees themselves need the
         # reset value applied directly since signals are blocked here.
         if getattr(self, "tree_indentation_spin", None):
@@ -976,7 +976,7 @@ class ThemeOpsMixin:
         self._refresh_indent_line_display()
 
     def _on_tree_indentation_changed(self, value):
-        """Settings tab -> File List View -> Indentation: apply the new
+        """Settings tab -> Treeview -> Indentation: apply the new
         per-level indent to both panes' trees right away (setIndentation
         re-lays out and repaints them itself; the guide lines and their
         hover hit-testing read self.indentation() live -- see
@@ -1078,7 +1078,7 @@ class ThemeOpsMixin:
         self._repaint_all_scrollbars()
 
     def _on_scrollbar_handle_style_toggled(self, style_id: int, checked: bool):
-        """Settings tab -> File List View / Statistics View -> Scrollbar Tweaks -> "Scrollbar handle style"
+        """Settings tab -> Treeview / Statistics View -> Scrollbar Tweaks -> "Scrollbar handle style"
         radio group (QButtonGroup.idToggled: fires for the button that
         just got checked AND the one that just got unchecked, so only
         the former is acted on). style_id indexes _SCROLLBAR_HANDLE_STYLES.
@@ -1152,7 +1152,7 @@ class ThemeOpsMixin:
         self._apply_group_borders()
 
     def _on_history_color_changed(self, snapshot: bool, hex_color: str):
-        """Settings tab -> File List View -> Folder history drop-down colors
+        """Settings tab -> Treeview -> Folder history drop-down colors
         -> "Live folder entries" / "Snapshot file entries": text color of
         that kind of entry in the folder-history drop-downs."""
         if snapshot:
@@ -1410,7 +1410,7 @@ class ThemeOpsMixin:
             "selection_info_color": defaults["selection_info"],
         }
         main_button_colors = {k: list(v) for k, v in _DEFAULT_MAIN_BUTTON_COLORS.items()}
-        # Rename, Copy -->/Move -->, Refresh and the File List View's own
+        # Rename, Copy -->/Move -->, Refresh and the Treeview's own
         # buttons: None = the theme's default button colors until picked.
         for key in _THEME_DEFAULT_MAIN_BUTTON_KEYS:
             main_button_colors[key] = None
@@ -1824,7 +1824,7 @@ class ThemeOpsMixin:
         # (including re-applying the just-reset selection-tint state),
         # without tearing down and repopulating the pane trees for
         # nothing (see that fix's own history for why that's costly).
-        # The per-theme widget settings (Indentation, File List share,
+        # The per-theme widget settings (Indentation, Treeview share,
         # Statistics View bins/font size, Bold, ...) back to the values
         # the very first build gave them -- through the widgets' own
         # setters, after any rebuild so they're the live ones, and

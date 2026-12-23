@@ -388,7 +388,7 @@ class SettingsMixin:
         if stats:
             values["stats_selection_opacity"] = stats
         # Widget settings that are per theme now but used to be plain
-        # top-level values (Use Only 1 Date Column, File List share,
+        # top-level values (Use Only 1 Date Column, Treeview share,
         # Statistics View font size/bins/..., Bold, Indentation, ...).
         widgets = {n: top[n] for n in self._per_theme_widgets() if n in top}
         if widgets:
@@ -707,7 +707,7 @@ class SettingsMixin:
         surprising way for it to behave."""
         reply = QMessageBox.question(
             self, "Clear History",
-            "Remove every entry from both panes' File List View history?",
+            "Remove every entry from both panes' Treeview history?",
             QMessageBox.Yes | QMessageBox.No, QMessageBox.No,
         )
         if reply != QMessageBox.Yes:
@@ -721,7 +721,7 @@ class SettingsMixin:
 
     def _on_file_list_history_limit_changed(self, value):
         """Settings tab -> Global Options -> "Nr. of history entries in
-        File List View" spin box. Trims both panes' history down to the
+        Treeview" spin box. Trims both panes' history down to the
         new limit right away (same as any other live Settings-tab
         control), but -- unlike _record_folder_history/_on_clear_folder_
         history above -- doesn't force an immediate disk save on its own:

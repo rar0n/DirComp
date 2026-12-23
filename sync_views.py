@@ -714,7 +714,7 @@ class SyncMixin:
         other_pane's tree via counterpart-path lookup same as every
         other tree-selection sync in this app -- entirely mode-agnostic,
         the same as selecting those files directly in other_pane's own
-        File List View would be. That mirror's own tail would normally
+        Treeview would be. That mirror's own tail would normally
         call _sync_timeline_selection(other_pane) itself once it's done,
         but it runs *reentrantly* while this call's own outer
         _select_paths_in_tree(pane.tree, ...) walk is still mid-flight,

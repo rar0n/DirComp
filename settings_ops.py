@@ -209,6 +209,7 @@ class SettingsMixin:
             "indent_hover_bold": getattr(self, "indent_hover_bold_cb", None),
             "indent_mark_sticky": getattr(self, "indent_mark_sticky_cb", None),
             "indent_mark_collapsed": getattr(self, "indent_mark_collapsed_cb", None),
+            "indent_mark_hidden": getattr(self, "indent_mark_hidden_cb", None),
             "indent_marker_style": getattr(self, "indent_marker_style_group", None),
             "indent_mark_all_lines": getattr(self, "indent_mark_all_lines_cb", None),
             "indent_mark_last_pinned": getattr(self, "indent_mark_last_pinned_cb", None),

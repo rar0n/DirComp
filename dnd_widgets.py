@@ -670,6 +670,12 @@ class DirDropTreeWidget(QTreeWidget):
         # folders, mark collapsed folders, marker shape, mark every line on
         # the row, mark the last pinned row's lines) -- see _collapsed_marker_for / drawBranches.
         self.collapsed_marker_provider = None
+        # Set by the owner to a callable(folder item) telling where in its
+        # contents hidden items are missing, or None ("Mark hidden items",
+        # see HideOpsMixin._hidden_item_gaps); its answers are kept until
+        # the rows change (doItemsLayout).
+        self.hidden_gaps_provider = None
+        self.hidden_gaps_cache = {}
         # While a pinned row is being painted: (its folder, the row shown
         # right below it) -- so drawBranches can tell whether that folder's
         # contents are hidden (see _collapsed_marker_for).
@@ -817,6 +823,34 @@ class DirDropTreeWidget(QTreeWidget):
         if mark_collapsed and not item.isExpanded() and self.model().hasChildren(index):
             return int(shape)
         return None
+
+    def doItemsLayout(self):
+        self.hidden_gaps_cache.clear()
+        super().doItemsLayout()
+
+    def _lines_with_hidden_items(self, item, chain, next_depth) -> list:
+        """The folders of `chain` (`item`'s ancestors) whose line gets a
+        marker on `item`'s row because hidden items are missing right there:
+        after this row, or before it when it is the folder's first one. An
+        expanded folder with nothing but hidden items has no line of its own to show
+        that on, so the line next to its row is marked instead."""
+        gaps = self.hidden_gaps_provider
+        if gaps is None or not chain:
+            return []
+        found = []
+        parent_gaps = gaps(chain[-1])
+        if parent_gaps and None in parent_gaps and chain[-1].child(0) is item:
+            found.append(chain[-1])
+        elif item.isExpanded() and item.childCount() == 0 and gaps(item):
+            found.append(chain[-1])
+        for level in range(len(chain) - 1, -1, -1):
+            if next_depth > level + 1:
+                break  # more rows of this folder's contents follow
+            child = item if level == len(chain) - 1 else chain[level + 1]
+            missing = gaps(chain[level])
+            if missing and child.data(0, PATH_ROLE) in missing:
+                found.append(chain[level])
+        return found
 
     def _sticky_separator_px(self) -> int:
         return self._sticky_settings()[4]
@@ -1878,13 +1912,16 @@ class DirDropTreeWidget(QTreeWidget):
         marker_all = (marker is not None and self.collapsed_marker_provider is not None
                       and len(tuple(self.collapsed_marker_provider())) > 3
                       and bool(tuple(self.collapsed_marker_provider())[3]))
-        # The font's line height: what every marker is sized from.
-        # "Mark all lines on the Sticky scroll separator line": each line for itself.
-        last_marked = self._last_pinned_marked if enabled else ()
-        if marker is None and last_marked:
+        # "Mark all lines on the Sticky scroll separator line" and "Mark
+        # hidden items": each line for itself.
+        lines_marked = []
+        if enabled:
+            lines_marked = [*self._last_pinned_marked, *self._lines_with_hidden_items(item, chain, next_depth)]
+        if marker is None and lines_marked:
             line_marker = int(tuple(self.collapsed_marker_provider())[2])
         else:
             line_marker = marker
+        # The font's line height: what every marker is sized from.
         marker_unit = QFontMetricsF(self.font()).height() if line_marker is not None else 16.0
         if enabled and depth > 0:
             painter.save()
@@ -1914,7 +1951,7 @@ class DirDropTreeWidget(QTreeWidget):
                 # tab's Indentation spin box at any value.
                 x = rect.left() + indent * (level + 1)
                 if (marker is not None and (level == depth - 1 or marker_all)
-                        or any(chain[level] is a for a in last_marked)):
+                        or any(chain[level] is a for a in lines_marked)):
                     # The line is drawn as usual except for a band in the
                     # middle of the row, where the marker goes instead.
                     height = y2 - y1

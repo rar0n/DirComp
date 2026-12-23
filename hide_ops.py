@@ -30,9 +30,13 @@ panes, clears the File Filter, and turns Recursive Folder Selections on
 
 import os
 
-from PySide6.QtCore import QTimer
+from PySide6.QtCore import Qt, QTimer
 
+from constants import IS_DIR_ROLE, PATH_ROLE
 from custom_widgets import _bevel_button_stylesheet, fitting_button_text
+from listing_ops import (
+    COL_ACCESSED, COL_CHANGED, COL_COUNT, COL_MODIFIED, COL_NAME, COL_SIZE, COL_TYPE,
+)
 
 
 def _norm(path: str) -> str:
@@ -46,6 +50,7 @@ class HiddenPaths:
     def __init__(self):
         self.paths = set()
         self._memo = {}
+        self._by_folder = None
 
     def __bool__(self):
         return bool(self.paths)
@@ -53,6 +58,15 @@ class HiddenPaths:
     def add(self, paths):
         self.paths.update(_norm(p) for p in paths)
         self._memo.clear()
+        self._by_folder = None
+
+    def in_folder(self, folder: str) -> list:
+        """The paths hidden directly in `folder`."""
+        if self._by_folder is None:
+            self._by_folder = {}
+            for path in self.paths:
+                self._by_folder.setdefault(os.path.dirname(path), []).append(path)
+        return self._by_folder.get(_norm(folder), [])
 
     def keeps(self, path: str) -> bool:
         """Is `path` shown -- neither it nor any folder above it hidden."""
@@ -294,6 +308,79 @@ class HideOpsMixin:
         with Recursive Folder Selections off, everything inside collapsed
         folders. Each item counts once, whatever keeps it out."""
         return max(0, self._tree_listable_count(pane) - listed)
+
+    def _hidden_item_gaps(self, tree, folder):
+        """Where hidden items are missing among `folder`'s rows: the path
+        of the row right before each gap, None for a gap before the first
+        row. Items that wouldn't be listed anyway (File Filter, List Files/
+        Directories) don't count. For Collapsed markers -> "Mark hidden
+        items"; kept in the tree's hidden_gaps_cache."""
+        pane = self._pane_for_tree(tree)
+        if not self._pane_hiding(pane) or not folder.data(0, IS_DIR_ROLE):
+            return None
+        path = folder.data(0, PATH_ROLE)
+        column = getattr(tree, "_sort_column", None)
+        ascending = column is None or getattr(tree, "_sort_ascending", True)
+        key = (self._hide_generation(), column, ascending, folder.childCount())
+        cached = tree.hidden_gaps_cache.get(path)
+        if cached is not None and cached[0] == key:
+            return cached[1]
+        gaps = set()
+        hidden = pane.hidden_paths.in_folder(path)
+        if hidden:
+            memo = getattr(self, "_name_filter_memo", None)
+            name_filter = self._name_filter(pane, hiding=False)
+            for hidden_path in hidden:
+                node = self._snapshot_lookup(hidden_path, pane)
+                if node is None:
+                    continue
+                if node["is_dir"]:
+                    listed = self.list_directories_cb.isChecked() and name_filter.dir_passes(node)
+                else:
+                    listed = self.list_files_cb.isChecked() and name_filter.file_passes(node)
+                if listed:
+                    row = self._row_of_hidden(folder, node, column, ascending)
+                    gaps.add(folder.child(row - 1).data(0, PATH_ROLE) if row else None)
+            # The listing's own remembered folder results stay in use.
+            self._name_filter_memo = memo
+        tree.hidden_gaps_cache[path] = (key, gaps)
+        return gaps
+
+    def _row_of_hidden(self, folder, node, column, ascending) -> int:
+        """The row `node` would have among `folder`'s rows, in the order
+        ListingMixin sorts them (_build_entries, _sort_item_list)."""
+        is_dir = node["is_dir"]
+        name = node["name"].lower()
+        dirs_first = self.sort_directories_first_cb.isChecked()
+        by_text = column in (None, COL_NAME, COL_TYPE)
+        if column == COL_TYPE:
+            value = "folder" if is_dir else os.path.splitext(name)[1][1:] or "file"
+        elif by_text:
+            value = name
+        else:
+            field = {COL_SIZE: "size", COL_MODIFIED: "mtime", COL_CHANGED: "ctime",
+                     COL_ACCESSED: "atime", COL_COUNT: "dup_count"}.get(column)
+            value = node.get(field) or 0
+
+        def before(item):
+            if dirs_first and bool(item.data(0, IS_DIR_ROLE)) != is_dir:
+                return not is_dir
+            if by_text:
+                other = item.text(COL_NAME if column is None else column).lower()
+            else:
+                other = item.data(column, Qt.UserRole) or 0
+            if other != value:
+                return (other < value) == ascending
+            return item.text(COL_NAME).lower() < name
+
+        low, high = 0, folder.childCount()
+        while low < high:
+            middle = (low + high) // 2
+            if before(folder.child(middle)):
+                low = middle + 1
+            else:
+                high = middle
+        return low
 
     # ---------------------------------------------------------- Colors
 

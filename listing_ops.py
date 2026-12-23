@@ -17,7 +17,7 @@ import os
 import shutil
 import dateformat
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QItemSelectionModel, Qt
 from PySide6.QtGui import QColor, QBrush
 from PySide6.QtWidgets import QTreeWidget, QTreeWidgetItem
 
@@ -1904,7 +1904,50 @@ class ListingMixin:
         self._sort_item_list(tree, parent_item, column, ascending)
 
     def _apply_sort(self, tree, column, ascending):
-        self._sort_item_list(tree, None, column, ascending)
+        """Sort the whole tree. Expanded folders stay expanded and selected
+        items selected: sorting takes every row out and puts it back, and
+        Qt forgets both for a row that is taken out."""
+        pane = self._pane_for_tree(tree)
+        if getattr(pane, "_tree_rebuild_pending", False):
+            # Freshly listed rows: nothing to keep yet (update_listing
+            # restores both itself).
+            self._sort_item_list(tree, None, column, ascending)
+            return
+        expanded, selected = [], []
+        for item in self._iter_items(tree):
+            if item.isExpanded():
+                expanded.append(item)
+            if item.isSelected():
+                selected.append(item)
+        current, current_column = tree.currentItem(), tree.currentColumn()
+        anchor = tree.range_anchor_item()
+        model = tree.selectionModel()
+        scrollbar = tree.verticalScrollBar()
+        scroll_value = scrollbar.value()
+        # Nothing has changed in the end, so nobody needs to hear about the
+        # steps in between.
+        tree.setUpdatesEnabled(False)
+        tree.blockSignals(True)
+        scrollbar.blockSignals(True)
+        try:
+            model.clearSelection()
+            model.clearCurrentIndex()
+            self._sort_item_list(tree, None, column, ascending)
+            for item in expanded:
+                item.setExpanded(True)
+            if current is not None:
+                model.setCurrentIndex(tree.indexFromItem(current, max(0, current_column)),
+                                      QItemSelectionModel.NoUpdate)
+            tree.select_items(selected)
+            tree.set_range_anchor_item(anchor)
+        finally:
+            scrollbar.blockSignals(False)
+            tree.blockSignals(False)
+            tree.setUpdatesEnabled(True)
+        tree.executeDelayedItemsLayout()
+        scrollbar.setValue(scroll_value)
+        if pane is not None:
+            self._schedule_selection_markers_update(pane)
 
     def _sort_item_list(self, tree, parent_item, column, ascending):
         if parent_item is None:

@@ -1570,14 +1570,43 @@ class DirDropTreeWidget(QTreeWidget):
         state["current"] = None  # same y, new row under it
         self._drag_select_update()
 
+    def range_anchor_item(self):
+        """The row last pressed without Shift, or None."""
+        index = self._range_anchor
+        if index is None or not index.isValid():
+            return None
+        return self.itemFromIndex(self.model().index(index.row(), index.column(), index.parent()))
+
+    def set_range_anchor_item(self, item):
+        self._range_anchor = None if item is None else QPersistentModelIndex(self.indexFromItem(item, 0))
+
+    def select_items(self, items):
+        """Add `items` to the selection in one go, neighbouring rows as one
+        range (much faster than one by one for thousands of rows)."""
+        rows = {}
+        for item in items:
+            index = self.indexFromItem(item, 0)
+            parent = index.parent()
+            rows.setdefault(parent.internalId() if parent.isValid() else None, (parent, []))[1].append(index.row())
+        model = self.model()
+        last_column = self.columnCount() - 1
+        selection = QItemSelection()
+        for parent, numbers in rows.values():
+            numbers.sort()
+            start = previous = numbers[0]
+            for row in numbers[1:] + [None]:
+                if row is None or row != previous + 1:
+                    selection.select(model.index(start, 0, parent), model.index(previous, last_column, parent))
+                    start = row
+                previous = row
+        self.selectionModel().select(selection, QItemSelectionModel.Select)
+
     def _shift_anchor(self):
         """The row a Shift range starts at: the one last pressed without
         Shift while it is still selected, else the current row."""
-        index = self._range_anchor
-        if index is not None and index.isValid():
-            item = self.itemFromIndex(self.model().index(index.row(), index.column(), index.parent()))
-            if item is not None and item.isSelected():
-                return item
+        item = self.range_anchor_item()
+        if item is not None and item.isSelected():
+            return item
         return self.currentItem()
 
     def _drag_select_click(self, item, modifiers):

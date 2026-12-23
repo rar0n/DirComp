@@ -560,7 +560,7 @@ class SettingsTabMixin:
         # Row 3 (2026-12-20): "Statistics View" under Symmetrical (ish) GUI
         # and "Buttons" beside it, under Scan expanded folders (not
         # indented) -- Statistics View first, as in Quick Options. The real settings: the Main tab's copies (Quick
-        # Options, Extra copies keep or the Global File Filter, by mode) mirror these -- see PanelVisibilityMixin.
+        # Options or the Global File Filter, by mode) mirror these -- see PanelVisibilityMixin.
         self.show_buttons_cb = QCheckBox("Buttons")
         self.show_buttons_cb.setChecked(self._show_buttons)
         self.show_buttons_cb.setToolTip(

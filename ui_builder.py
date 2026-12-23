@@ -642,6 +642,8 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             self._fill_comparison_copy_holder()
         else:
             self._fill_quick_nice_bins()
+        if not self._dual_pane_enabled:
+            self._fill_filter_options()
 
         self._apply_right_pane_drops()
         self._dup_update_expand_buttons()
@@ -2123,13 +2125,16 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             cb.setSizePolicy(QSizePolicy.Preferred, cb.sizePolicy().verticalPolicy())
         if not self.invert_filter_cb.toolTip():
             self.invert_filter_cb.setToolTip("Invert: show only the names that do not match the filter.")
-        if self._explorer_mode:
+        if not self._dual_pane_enabled:
             # Clear starts the row instead of having the drop-down's column
-            # to itself: two more checkboxes to fit (_fill_explorer_options).
+            # to itself, and Apply sits after the text entry: three more
+            # checkboxes to fit (_fill_filter_options).
             grid.removeWidget(self.clear_filter_button)
             invert_apply_row.insertWidget(0, self.clear_filter_button)
             invert_apply_row.insertSpacing(1, 12)
-            grid.addLayout(invert_apply_row, 1, 0, 1, 2)
+            invert_apply_row.removeWidget(self.apply_filter_button)
+            grid.addWidget(self.apply_filter_button, 0, 2)
+            grid.addLayout(invert_apply_row, 1, 0, 1, 3)
         else:
             grid.addLayout(invert_apply_row, 1, 1)
 
@@ -2164,9 +2169,9 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             return
         enabled = self._any_folder_set()
         try:
-            if self._explorer_mode:
-                # This group also holds the Buttons / Stat. View toggles
-                # then, which work without a folder.
+            if not self._dual_pane_enabled:
+                # This group also holds the Stat. View / Buttons / File
+                # Explorer mode options then, which work without a folder.
                 toggles = getattr(self, "_filter_visibility_copies", ())
                 for child in frame.findChildren(QWidget, options=Qt.FindDirectChildrenOnly):
                     if child not in toggles:

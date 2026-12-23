@@ -43,6 +43,26 @@ class PanelVisibilityMixin:
         return (self._mirror_checkbox(self.show_buttons_cb),
                 self._mirror_checkbox(self.show_statistics_view_cb))
 
+    def _fill_filter_options(self):
+        """Duplicate Finder and File Explorer mode: Stat. View, Buttons and
+        File Explorer mode in the Global File Filter's second row, after
+        Ignore case -- the same place in both, in a group that stays when the
+        buttons are hidden (2026-12-23). (Compare Folders mode has them in
+        Quick Options, see ComparisonCopyMixin._fill_quick_nice_bins.)"""
+        buttons_cb, stats_cb = self._visibility_copies()
+        stats_cb.setText("Stat. View")
+        copies = (stats_cb, buttons_cb, self._mirror_checkbox(self.explorer_mode_cb))
+        row = self._filter_options_row
+        index = row.indexOf(self.ignore_case_filter_cb) + 1
+        for cb in copies:
+            cb.setMinimumWidth(self.ignore_case_filter_cb.minimumWidth())
+            cb.setSizePolicy(self.ignore_case_filter_cb.sizePolicy())
+            row.insertSpacing(index, 12)
+            row.insertWidget(index + 1, cb)
+            index += 2
+        self._filter_visibility_copies = copies
+        self._sync_global_filter_enabled()
+
     # -------------------------------------------------------------- Apply
 
     def _apply_panel_visibility(self):
@@ -76,8 +96,7 @@ class PanelVisibilityMixin:
                 group.updateGeometry()
             if not dual:
                 # The upper part of the Duplicate Finder block; "Extra copies
-                # keep" stays, with Buttons / Statistics View. File Explorer
-                # mode: Quick Options.
+                # keep" stays. File Explorer mode: Quick Options.
                 for name in ("comparison_copy_group", "global_options_group"):
                     group = getattr(self, name, None)
                     if group is not None:

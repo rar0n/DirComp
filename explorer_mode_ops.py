@@ -7,8 +7,8 @@ app's three modes:
   Duplicate Finder   neither flag (_duplicate_mode_active)
   File Explorer      _explorer_mode (_dual_pane_enabled is off)
 
-File Explorer mode is a saved setting (Settings -> Options, with a copy in
-Quick Options); the other two are picked with the mode buttons only, which
+File Explorer mode is a saved setting (Settings -> Options, with a copy on
+the Main tab); the other two are picked with the mode buttons only, which
 also leave File Explorer mode. Unticking the option goes back to the mode it
 was switched on from.
 
@@ -19,8 +19,9 @@ LinkOpsMixin). It is re-read when Compare Folders comes back.
 
 Main tab layout, below the pane (ExplorerBottomLayout): the button groups
 without what needs a second pane, Quick Options right-aligned beside them,
-under those the Global File Filter (with the Buttons / Stat. View toggles) and
-the status line, and at the lower right Both Panes: Undo, Show all, Cancel.
+under those the Global File Filter (with the Stat. View / Buttons / File
+Explorer mode options, see PanelVisibilityMixin._fill_filter_options) and the
+status line, and at the lower right Both Panes: Undo, Show all, Cancel.
 
 Window width: switching halves / doubles it. Each mode keeps a width of its
 own once it was resized to something else; both are saved with the settings.
@@ -189,10 +190,8 @@ class ExplorerModeMixin:
         return row
 
     def _fill_explorer_options(self):
-        """File Explorer mode's copies of Settings-tab controls, once that
-        tab exists: Quick Options in one column like Duplicate Finder
-        mode's, and the Buttons / Stat. View toggles in the Global File
-        Filter, which stays when the buttons are hidden."""
+        """File Explorer mode's Quick Options, once the Settings tab (with
+        the real controls) exists: one column, like Duplicate Finder mode's."""
         outer = self._quick_options_outer
         outer.setSpacing(4)
         group = self.global_options_group
@@ -206,20 +205,6 @@ class ExplorerModeMixin:
         outer.addWidget(self.recursive_folder_contents_cb)
         outer.addLayout(expand)
         outer.addWidget(self._mirror_checkbox(self.use_binary_sizes_cb, "Binary sizes"))
-        outer.addWidget(self._mirror_checkbox(self.explorer_mode_cb))
         outer.addWidget(self.main_comparison_type_combo, 0, Qt.AlignLeft)
         self.main_comparison_type_combo.show()
         outer.addStretch(1)
-
-        buttons_cb, stats_cb = self._visibility_copies()
-        stats_cb.setText("Stat. View")
-        row = self._filter_options_row
-        # After Ignore case, before the stretch and Apply.
-        index = row.indexOf(self.ignore_case_filter_cb) + 1
-        for cb in (buttons_cb, stats_cb):
-            cb.setMinimumWidth(self.ignore_case_filter_cb.minimumWidth())
-            cb.setSizePolicy(self.ignore_case_filter_cb.sizePolicy())
-            row.insertWidget(index, cb)
-            row.insertSpacing(index, 12)
-        self._filter_visibility_copies = (buttons_cb, stats_cb)
-        self._sync_global_filter_enabled()

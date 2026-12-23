@@ -371,11 +371,6 @@ class ComparisonCopyMixin:
         self.extra_copies_keep_copy.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
         self.extra_copies_keep_copy.setMinimumContentsLength(7)
         self._update_keep_size_items()
-        # Buttons / Statistics View copies, here rather than in Quick Options
-        # (2026-12-23): this group stays when the buttons are hidden. After
-        # Ignore case (mirrored: before).
-        buttons_cb, stats_cb = self._visibility_copies()
-        stats_cb.setText("Stat. View")
         if mirrored:
             # Mirrored all the way: [drop-down] : keep ... Ignore case,
             # Invert, then Clear at the right end.
@@ -384,11 +379,6 @@ class ComparisonCopyMixin:
             options.addSpacing(6)
             options.addWidget(keep_label)
             options.addStretch(1)
-            # Statistics View before Buttons here too (his ask, 2026-12-20).
-            options.addWidget(stats_cb)
-            options.addSpacing(12)
-            options.addWidget(buttons_cb)
-            options.addSpacing(12)
             options.addWidget(self.prefer_ignore_case_cb)
             options.addSpacing(12)
             options.addWidget(self.prefer_invert_cb)
@@ -401,10 +391,6 @@ class ComparisonCopyMixin:
             options.addWidget(self.prefer_invert_cb)
             options.addSpacing(12)
             options.addWidget(self.prefer_ignore_case_cb)
-            options.addSpacing(12)
-            options.addWidget(stats_cb)
-            options.addSpacing(12)
-            options.addWidget(buttons_cb)
             options.addStretch(1)
             options.addWidget(keep_label)
             options.addSpacing(6)
@@ -441,12 +427,12 @@ class ComparisonCopyMixin:
     def _fill_quick_options(self):
         """Duplicate Finder mode's Quick Options: one column -- Recursive
         Folder Selections, its two dependents indented below it (Expand To
-        Selection, and a copy of Scan expanded folders), Synchronize Views
-        and Binary sizes, File Explorer mode. Nice bins / Bin count and
+        Selection, and a copy of Scan expanded folders), Binary sizes,
+        Synchronize Views. Nice bins / Bin count and
         Symmetrical GUI were dropped here (2026-12-19) so the group is as
         short as the Comparison Options excerpt beside it; they stay in the
-        Settings tab. Statistics View / Buttons are in "Extra copies keep"
-        (2026-12-23)."""
+        Settings tab. Statistics View / Buttons / File Explorer mode are in
+        the Global File Filter (2026-12-23)."""
         outer = getattr(self, "_quick_options_outer", None)
         if outer is None:
             return
@@ -472,16 +458,8 @@ class ComparisonCopyMixin:
         outer.addWidget(self.recursive_folder_contents_cb)
         outer.addLayout(indented(self.expand_matching_cb))
         outer.addLayout(indented(scan_copy))
-        # Synchronize Views / Binary sizes side by side, so the group keeps
-        # its five lines with File Explorer mode as the last one.
-        pair = QHBoxLayout()
-        pair.setContentsMargins(0, 0, 0, 0)
-        pair.setSpacing(12)
-        pair.addWidget(self._mirror_checkbox(self.synchronize_views_cb, "Sync Views"))
-        pair.addWidget(self._mirror_checkbox(self.use_binary_sizes_cb, "Binary sizes"))
-        pair.addStretch(1)
-        outer.addLayout(pair)
-        outer.addWidget(self._mirror_checkbox(self.explorer_mode_cb))
+        outer.addWidget(self._mirror_checkbox(self.use_binary_sizes_cb, "Binary sizes"))
+        outer.addWidget(self._mirror_checkbox(self.synchronize_views_cb))
         outer.addStretch(1)
 
     # ------------------------------------------- Nice bins / Bin count copy

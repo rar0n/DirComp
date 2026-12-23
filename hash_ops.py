@@ -327,7 +327,53 @@ class HashOpsMixin:
                     nodes.append(node)
         return nodes
 
-    def _hash_pane(self, pane, rehash: bool = False):
+    def _menu_hash_nodes(self, pane, roots, progress):
+        """The files the right-click menu's Hash / Force rehash go for:
+        `roots` (paths of files and folders) and, for a folder, the files in
+        it -- at every depth with Recursive Folder Selections on, else only
+        those directly in it. Files that aren't listed (File Filter, Hide
+        selected) or take no part in comparisons (Ignore empty files / hard
+        links) are left out. Nodes of the Duplicate Finder's right pane are
+        swapped for the left pane's own ones, which are the real ones."""
+        recursive = self._recursive_folder_contents_enabled()
+        name_filter = self._name_filter(pane)
+        dup_right = self._duplicate_mode_active() and pane is self.right
+        found = {}
+
+        def add(node):
+            if self._ignored_kind(node) or node.get("placeholder") or not name_filter.file_passes(node):
+                return
+            if dup_right:
+                node = self._snapshot_lookup(node["full_path"], self.left)
+            if node is not None:
+                found[os.path.normpath(node["full_path"])] = node
+
+        for path in roots:
+            node = self._snapshot_lookup(path, pane)
+            if node is None:
+                continue
+            if not node["is_dir"]:
+                add(node)
+                continue
+            stack = [node]
+            while stack:
+                for child in (stack.pop()["children"] or {}).values():
+                    if not progress.tick():
+                        return list(found.values())
+                    if not child["is_dir"]:
+                        add(child)
+                    elif recursive and (name_filter.keeps is None or name_filter.keeps(child["full_path"])):
+                        stack.append(child)
+        return list(found.values())
+
+    def _hash_paths(self, pane, roots, rehash: bool = False):
+        """Right-click menu -> File operations -> Hash / Fingerprint, and
+        Force rehash (`rehash`), on `roots` (see _menu_hash_nodes)."""
+        target = self.left if self._duplicate_mode_active() else pane
+        return self._hash_pane(target, rehash=rehash,
+                               find=lambda progress: self._menu_hash_nodes(pane, roots, progress))
+
+    def _hash_pane(self, pane, rehash: bool = False, find=None):
         """The pane's "Hash" button: hash its not-yet-hashed files under
         the current comparison type. Enumerates first (busy bar), then
         shows progress by bytes; the pane's Cancel button stops it and
@@ -335,7 +381,8 @@ class HashOpsMixin:
         `rehash` (the Rehash button): hash every file in scope, not just the
         unhashed ones, and replace ALL stored digests of each file (every
         key) with the new one; counts files whose digest changed although
-        size and date did not."""
+        size and date did not. `find(progress)`: the files to look at, instead
+        of the button's own scope."""
         if (not self._hash_type_selected() or pane.snapshot_root is None
                 or getattr(pane, "snapshot_file", None)):
             return False
@@ -358,7 +405,7 @@ class HashOpsMixin:
             else:
                 cache_failed = True
         try:
-            nodes = self._files_to_hash(pane, progress)
+            nodes = self._files_to_hash(pane, progress) if find is None else find(progress)
             todo = list(nodes) if rehash else [n for n in nodes if self._node_hash(n) is None]
             if not progress.cancelled and todo:
                 if getattr(self, "hash_progress_in_list_cb", None) is not None \
@@ -433,7 +480,7 @@ class HashOpsMixin:
             message += " (could not write the hash cache)"
         other = self.right if pane is self.left else self.left
         waiting = 0
-        if other.snapshot_index:
+        if self._dual_pane_enabled and other.snapshot_index:
             waiting = sum(1 for n in other.snapshot_index.values()
                           if not n["is_dir"] and self._node_hash(n) is None)
         if waiting and not progress.cancelled:
@@ -779,7 +826,9 @@ class HashOpsMixin:
         if getattr(pane, "snapshot_file", None) or not pane.entry.text():
             return False
         dup_mode = self._duplicate_mode_active() and pane is self.left
-        rehash = self._hash_type_selected()
+        # File Explorer mode has no other Refresh, so this one only re-reads
+        # (the right-click menu's Force rehash does the rest).
+        rehash = self._hash_type_selected() and not self._explorer_mode
         if rehash:
             scope = ("the files being scanned for duplicates" if dup_mode
                      else "every file in this pane" if self._recursive_folder_contents_enabled()

@@ -930,7 +930,7 @@ class ThemeOpsMixin:
             chips.append(f'<span style="background-color:{bg}; color:{fg};">&nbsp;{i + 1}&nbsp;</span>')
         label.setText("&nbsp;".join(chips))
         # The duplicate rows already on screen follow the new colors.
-        if not getattr(self, "_dual_pane_enabled", True):
+        if self._duplicate_mode_active():
             self._recolor_all_items()
 
     def _on_dup_steps_changed(self, value):

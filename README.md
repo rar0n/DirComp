@@ -319,8 +319,7 @@ Each pane (left and right) shows files or folders in 2 different views
     - Symmetrical (ish) GUI - Whether or not (most of) the buttons on the right pane have mirrored placements from the left pane.
     - Recursive Folder Selections - Sets wither all folders are scanned (on), or only the already expanded ones (off)
       - Expand to Selection - If the above is on, selects if the folder is expanded in the tree view (FLV), if something inside it is selected (E.G via a Select button)
-    - Pane drag'n'drop - Enables drag'n'drop in and between panes
-      - Items can always be drag'n'dropped to/from external file explorers regardless
+    - File Explorer mode - Only the left pane, in a window half as wide, without comparing. Click Compare Folders or Duplicate Finder (or untick it) to leave it.
     - Binary sizes - Use binary units like GiB (Gigabinary Bytes, etc).
     - Nice bins - Statistics View's bin have normal calendar units or file size units
       - Bin count - Max how many bins to attempt to fit in view, depending on above setting

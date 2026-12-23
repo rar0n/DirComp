@@ -2748,6 +2748,9 @@ class PaneTitleRowLayout(QLayout):
 
     def __init__(self, parent, pane_gap: int, spacing: int = 6, mirrored: bool = True):
         super().__init__(parent)
+        # File Explorer mode: the left pane's row alone -- title, entry, and
+        # the mode switch (`center`) at the right edge.
+        self.single = False
         self._gap = pane_gap
         self._mirrored = mirrored
         self._spacing = spacing
@@ -2822,6 +2825,12 @@ class PaneTitleRowLayout(QLayout):
         # usual spacing, so the entry never looks glued to a title.
         gap = 3 * sp
         left_edge, right_edge = inner.x(), inner.right() + 1
+        if self.single:
+            title_w, switch_w = self._hint("left_title").width(), self._hint("center").width()
+            place("left_title", left_edge, title_w)
+            place("center", right_edge - switch_w, switch_w)
+            place("left_entry", left_edge + title_w + gap, right_edge - switch_w - sp - left_edge - title_w - gap)
+            return
         if "left_button" in self._slots or "right_button" in self._slots:
             # Split mode switch: each pane's row is title, entry, button.
             mid = rect.x() + rect.width() // 2
@@ -2948,6 +2957,8 @@ class StatusLineLayout(QLayout):
     the Both Panes group (UiBuilderMixin._build_both_panes_group)."""
 
     NAMES = ("left_label", "bar", "right_label")
+    #: File Explorer mode: one pane, so its label and then the bar.
+    single = False
 
     def __init__(self, parent, spacing: int = 6):
         super().__init__(parent)
@@ -3016,6 +3027,12 @@ class StatusLineLayout(QLayout):
             y = inner.y() + (height - h) // 2
             item.setGeometry(QRect(int(x0), y, max(0, int(x1 - x0)), h))
 
+        if self.single:
+            # The label's texts need more room than the bar.
+            bx0 = inner.x() + inner.width() * 3 // 5
+            place("left_label", inner.x(), bx0 - sp)
+            place("bar", bx0, inner.right() + 1)
+            return
         bar_w = rect.width() // 4
         bx0 = rect.x() + (rect.width() - bar_w) // 2
         bx1 = bx0 + bar_w
@@ -3385,3 +3402,118 @@ class CenterSplitLayout(QLayout):
         # buttons stay clickable.
         if center.widget() is not None:
             center.widget().raise_()
+
+
+class ExplorerBottomLayout(QLayout):
+    """File Explorer mode's part of the Main tab below the pane, in two
+    columns that are stacked independently of each other:
+
+      [cluster                 ]      [quick]
+      [filter                          ][both]
+      [status (label, progress bar)    ][both]
+
+    `quick` and `both` have their own width, at the right edge -- `quick` at
+    the top, `both` at the bottom; the rest takes the width left beside them.
+    A hidden slot takes no room. Offers what ResponsiveLayoutMixin asks of
+    CenterSplitLayout (side_width, extra_width, ...), whose place it takes."""
+
+    NAMES = ("cluster", "quick", "filter", "status", "both")
+    extend_left = extend_right = right_cell_extended = False
+
+    def __init__(self, parent=None, spacing: int = 6):
+        super().__init__(parent)
+        self._gap = spacing
+        self._slots = {}  # name -> QWidgetItem
+        self._order = []
+        self.total_width = 0
+
+    def set_widget(self, name: str, widget):
+        """name: one of NAMES."""
+        self.addChildWidget(widget)
+        item = QWidgetItem(widget)
+        self._slots[name] = item
+        self._order.append(item)
+        self.invalidate()
+
+    def addItem(self, item):
+        self._order.append(item)
+        self.invalidate()
+
+    def count(self):
+        return len(self._order)
+
+    def itemAt(self, index):
+        return self._order[index] if 0 <= index < len(self._order) else None
+
+    def takeAt(self, index):
+        if 0 <= index < len(self._order):
+            item = self._order.pop(index)
+            for name, slot in list(self._slots.items()):
+                if slot is item:
+                    del self._slots[name]
+            self.invalidate()
+            return item
+        return None
+
+    def expandingDirections(self):
+        return Qt.Horizontal
+
+    def _hint(self, name) -> QSize:
+        item = self._slots.get(name)
+        if item is None or item.isEmpty():
+            return QSize(0, 0)
+        return item.sizeHint().expandedTo(item.minimumSize())
+
+    def _beside(self, name, inner: int) -> int:
+        """What is left of the width `inner` beside `name`."""
+        width = self._hint(name).width()
+        return max(0, inner - width - self._gap) if width else inner
+
+    def side_width(self, total_width: int) -> int:
+        margins = self.contentsMargins()
+        return self._beside("quick", total_width - margins.left() - margins.right())
+
+    def extra_width(self) -> int:
+        return 0
+
+    def center_height(self) -> int:
+        return 0
+
+    def _stack_height(self, names) -> int:
+        heights = [h for h in (self._hint(n).height() for n in names) if h]
+        return sum(heights) + self._gap * max(0, len(heights) - 1)
+
+    def sizeHint(self):
+        margins = self.contentsMargins()
+        height = max(self._stack_height(("cluster", "filter", "status")), self._stack_height(("quick", "both")))
+        width = max(self._hint("quick").width(), self._hint("both").width())
+        return QSize(width + margins.left() + margins.right(), height + margins.top() + margins.bottom())
+
+    def minimumSize(self):
+        return self.sizeHint()
+
+    def setGeometry(self, rect):
+        super().setGeometry(rect)
+        self.total_width = rect.width()
+        margins = self.contentsMargins()
+        area = rect.adjusted(margins.left(), margins.top(), -margins.right(), -margins.bottom())
+        right, bottom = area.x() + area.width(), area.y() + area.height()
+
+        def place(name, x, y, width, height):
+            item = self._slots.get(name)
+            if item is not None and not item.isEmpty():
+                item.setGeometry(QRect(x, y, max(0, width), max(0, height)))
+
+        both, quick = self._hint("both"), self._hint("quick")
+        place("both", right - both.width(), bottom - both.height(), both.width(), both.height())
+        lower_w = self._beside("both", area.width())
+        status_h, filter_h = self._hint("status").height(), self._hint("filter").height()
+        # The filter's frame starts level with Both Panes' where there is
+        # room; the status line is at the very bottom.
+        place("status", area.x(), bottom - status_h, lower_w, status_h)
+        filter_y = bottom - status_h - self._gap - filter_h
+        place("filter", area.x(), filter_y, lower_w, filter_h)
+        cluster_h = filter_y - self._gap - area.y()
+        place("cluster", area.x(), area.y(), self._beside("quick", area.width()), cluster_h)
+        place("quick", right - quick.width(), area.y(), quick.width(),
+              min(quick.height(), bottom - both.height() - self._gap - area.y()))

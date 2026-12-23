@@ -67,7 +67,7 @@ from custom_widgets import (
 # re-imported here so `from ui_builder import X` keeps working elsewhere. The two
 # date-column ones moved into responsive_layout.py, their only user.
 from constants import (  # noqa: F401
-    PANE_TIMELINE_HEIGHT, MINIMUM_WINDOW_WIDTH, _PANE_GAP, _PANE_SIDE_MARGIN, _CLUSTER_V_GAP,
+    PANE_TIMELINE_HEIGHT, _PANE_GAP, _PANE_SIDE_MARGIN, _CLUSTER_V_GAP,
     _DISABLED_CHECKBOX_STYLE, _CLUSTER_GROUP_GAP, _CLUSTER_GROUP_PAD, _TABLE_HEADER_STYLE, _SECTION_HEADER_PT,
     _SECTION_HEADER_STYLE, _SUBTITLE_PT, _SUBTITLE_STYLE, _SUBSUBTITLE_PT, _SUBSUBTITLE_STYLE,
     _SUBSECTION_GAP, _DISABLED_SPINBOX_STYLE, _DEFAULT_TREE_INDENTATION, _MIN_TREE_INDENTATION,
@@ -225,6 +225,14 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             self._symmetrical_buttons = True
         if not hasattr(self, "_dual_pane_enabled"):
             self._dual_pane_enabled = True
+            # File Explorer mode (ExplorerModeMixin): saved, off by default.
+            self._explorer_mode = False
+            self._explorer_from_duplicates = False
+            # Window widths with two panes / one pane (None: not known yet),
+            # and the one File Explorer mode was entered with.
+            self._two_pane_width = None
+            self._one_pane_width = None
+            self._one_pane_start = None
         if not hasattr(self, "_force_single_date_column"):
             self._force_single_date_column = False
         if not hasattr(self, "_selection_tint_color"):
@@ -305,6 +313,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             self._indent_mark_collapsed = False
             self._indent_marker_style = 0  # dnd_widgets.MARKER_GAP
             self._indent_mark_all_lines = False
+            self._indent_mark_last_pinned = False
         if not hasattr(self, "_indent_hover_bold"):
             # Indentation Line -> "Hovered indentation line folder bold
             # highlight". Per theme (a persisted widget, see settings_ops).
@@ -327,10 +336,6 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             # Settings tab -> Options -> "Use Binary sizes" (see
             # constants.format_bytes): off = decimal kB/MB, on = KiB/MiB.
             self._binary_sizes = False
-            # Settings tab -> Options -> "Pane drag'n'drop" (see
-            # DirDropTreeWidget._internal_drop_plan): off = items dropped
-            # on the file lists are ignored.
-            self._pane_dnd = False
             # Settings tab -> Global Options -> "Tooltips" (see
             # custom_widgets.set_tooltips_enabled).
             self._tooltips_enabled = True
@@ -571,7 +576,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
                 "light": self._builtin_color_set("light"),
             }
 
-        self.setMinimumWidth(MINIMUM_WINDOW_WIDTH)
+        self.setMinimumWidth(self._minimum_width_for_mode())
 
         # A rebuild keeps the tab that was showing, and the new tab widget
         # starts on it: any event pumping while the rest of the UI is built
@@ -631,7 +636,9 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
     def _finish_main_tab(self):
         """What a freshly built Main tab needs once the Settings tab exists
         (both a full _build_ui and a Main-tab-only _rebuild_main_tab)."""
-        if not self._dual_pane_enabled:
+        if self._explorer_mode:
+            self._fill_explorer_options()
+        elif not self._dual_pane_enabled:
             self._fill_comparison_copy_holder()
         else:
             self._fill_quick_nice_bins()
@@ -723,14 +730,20 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         panes_layout.addWidget(left_widget)
         panes_layout.addWidget(right_widget)
         # Duplicate Finder mode shows it too: it lists the duplicates found
-        # in the left pane (DuplicateFinderMixin._dup_sync_right).
-        right_widget.setVisible(True)
-        if not self._dual_pane_enabled:
+        # in the left pane (DuplicateFinderMixin._dup_sync_right). File
+        # Explorer mode doesn't.
+        right_widget.setVisible(not self._explorer_mode)
+        if self._duplicate_mode_active():
             # Duplicate Finder mode: the right pane looks right from the
             # start, with or without a folder loaded.
             self._dup_style_right_pane()
         self._panes_row = panes_row
         main_layout.addWidget(panes_row, stretch=1)
+        if self._explorer_mode:
+            main_layout.addWidget(self._build_explorer_bottom(
+                self._build_filter_frame(), self._build_global_options_group()))
+            self.file_type_dropdown.set_width_source(self.main_comparison_type_combo)
+            return central
         # Under the panes: each pane's Select/File Op/Clipboard cluster
         # either side of the central Both Panes group.
         filter_frame = self._build_filter_frame()
@@ -803,7 +816,9 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
                      metrics.horizontalAdvance("Compare Folders")) + (12 if compact else 2 * (8 + 2) + 16)
 
         mode_group = QButtonGroup(cluster)
-        mode_group.setExclusive(True)
+        # File Explorer mode: neither is pressed (an exclusive group would
+        # keep the first one clicked in; the switch rebuilds them anyway).
+        mode_group.setExclusive(not self._explorer_mode)
 
         self.mode_duplicate_button = QPushButton("Duplicate Finder", cluster)
         self.mode_duplicate_button.setToolTip(
@@ -819,7 +834,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             button.setFixedSize(mode_w, uniform_h)
             mode_group.addButton(button)
         self.mode_compare_button.setChecked(self._dual_pane_enabled)
-        self.mode_duplicate_button.setChecked(not self._dual_pane_enabled)
+        self.mode_duplicate_button.setChecked(self._duplicate_mode_active())
         # clicked, not toggled: only a real click on the *other* button
         # changes mode (the exclusive group already keeps the current
         # one pressed in); the checkbox's own handler does the rebuild.
@@ -836,7 +851,8 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         # Folders at the left pane's end and Duplicate Finder at the right
         # edge (2026-12-19; Duplicate Finder mode too since 2026-12-20, its
         # big title taking the entry's place). See PaneTitleRowLayout.
-        split_switch = not self._symmetrical_buttons
+        split_switch = not self._symmetrical_buttons and not self._explorer_mode
+        row_layout.single = self._explorer_mode
         if split_switch:
             for button in (self.mode_compare_button, self.mode_duplicate_button):
                 cluster_layout.removeWidget(button)
@@ -855,6 +871,13 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         # right pane's "Duplicate Finder" title takes its entry's place.
         for side, pane in (("left", self.left), ("right", self.right)):
             title = QLabel("File List View", row)
+            if self._explorer_mode and pane is self.right:
+                # Not shown, but other code expects both to exist.
+                pane.flv_title_label = title
+                title.hide()
+                pane.entry.setParent(row)
+                pane.entry.hide()
+                continue
             title.setToolTip("The File List View (tree view) of this pane, below.")
             pane.flv_title_label = title
             entry = pane.entry
@@ -1011,6 +1034,14 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         self.sync_button._short_texts = ("Sync",)
         self._both_panes_buttons = [self.undo_button, self.sync_button, self.swap_pane_button, self.link_button,
                                     self.show_all_button, self.refresh_button, self.cancel_button]
+        if self._explorer_mode:
+            # One pane: just these three (the pane has a Refresh of its own).
+            shown = [self.undo_button, self.show_all_button, self.cancel_button]
+            for button in self._both_panes_buttons:
+                if button not in shown:
+                    button.setParent(group)
+                    button.hide()
+            self._both_panes_buttons = shown
         for row, button in enumerate(self._both_panes_buttons):
             grid.addWidget(button, row, 0, alignment=Qt.AlignHCenter)
         self.both_panes_group = group
@@ -1042,10 +1073,8 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
 
     def _request_mode(self, compare_folders: bool):
         """A mode button was clicked: switch to that mode if it isn't the
-        current one (through the Compare folders setting, so the Settings
-        tab's checkbox follows)."""
-        if compare_folders != self._dual_pane_enabled:
-            self.dual_pane_cb.setChecked(compare_folders)
+        current one."""
+        self._switch_mode(dual=compare_folders, explorer=False)
 
     # ------------------------------------------------------- Rebuild/state
 
@@ -1447,51 +1476,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         enabled = bool(checked_state)
         if enabled == self._dual_pane_enabled:
             return
-        self._dual_pane_enabled = enabled
-        # Both panes stay on screen in both modes (the right one lists the
-        # duplicates in Duplicate Finder mode), so the window keeps its size.
-        # The right pane's real snapshot is put away while it shows the
-        # duplicates, and back when Compare folders returns.
-        if not enabled:
-            self._dup_stashed_right = (self.right.snapshot_root, self.right.snapshot_index)
-        else:
-            stashed = getattr(self, "_dup_stashed_right", None)
-            if stashed is not None:
-                self.right.snapshot_root, self.right.snapshot_index = stashed
-            self._dup_stashed_right = None
-            self._set_secondary_status(self.right, "")
-
-        state = self._capture_ui_state()
-        # The left pane keeps its expanded folders and its selection across
-        # the switch (e.g. to pick things in Duplicate Finder mode and then
-        # copy them elsewhere in Compare folders mode).
-        left_tree = self.left.tree if getattr(self.left, "tree", None) is not None else None
-        kept_expanded = self._collect_expanded_paths(left_tree) if left_tree is not None else set()
-        kept_selected = self._collect_selected_paths(left_tree) if left_tree is not None else set()
-        # Only the Main tab depends on the mode: the Settings tab stays as
-        # it is (rebuilding it too is what made the switch slow).
-        self._rebuild_main_tab()
-        self._restore_ui_state(state)
-        if kept_expanded or kept_selected:
-            # Left pane only: with Synchronize Views the selection must not
-            # be mirrored onto the right pane (whose own selection is gone).
-            guard_was_set = self._sync_guard
-            self._sync_guard = True
-            try:
-                self._restore_expanded_paths(self.left.tree, kept_expanded)
-                if kept_selected:
-                    self._select_paths_in_tree(self.left.tree, kept_selected, additive=False,
-                                                auto_expand=False, select_subtree=False)
-            finally:
-                self._sync_guard = guard_was_set
-            self.update_selection_count(self.left.tree, self.left)
-        # Re-apply the "no dual pane -> no comparison coloring" fallback
-        # (see _recolor_all_items) now that the just-rebuilt tree is
-        # freshly repopulated -- _restore_ui_state's own navigate call
-        # doesn't know about this override on its own.
-        self._recolor_all_items()
-        # Settings -> Panel buttons, for whatever the switch rebuilt since.
-        self._apply_panel_buttons(relayout=True)
+        self._switch_mode(dual=enabled, explorer=False)
 
     def _on_force_single_date_column_changed(self, checked):
         self._force_single_date_column = bool(checked)
@@ -2050,9 +2035,14 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         layout = StatusLineLayout(container)
         layout.setContentsMargins(_PANE_SIDE_MARGIN, 0, _PANE_SIDE_MARGIN, 0)
         self._status_line_layout = layout
+        layout.single = self._explorer_mode
         layout.set_widget("left_label", self.left_selection_label)
         layout.set_widget("bar", self.progress_bar)
-        layout.set_widget("right_label", self.right_selection_label)
+        if self._explorer_mode:
+            self.right_selection_label.setParent(container)
+            self.right_selection_label.hide()
+        else:
+            layout.set_widget("right_label", self.right_selection_label)
         settings_bar = getattr(self, "settings_progress_bar", None)
         if settings_bar is not None and MirroredProgressBar._alive(settings_bar):
             self.progress_bar.add_mirror(settings_bar)
@@ -2110,6 +2100,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         self.invert_filter_cb = QCheckBox("Invert")
         self.invert_filter_cb.stateChanged.connect(self.apply_filter)
         invert_apply_row = QHBoxLayout()
+        self._filter_options_row = invert_apply_row
         invert_apply_row.setContentsMargins(0, 0, 0, 0)
         invert_apply_row.addWidget(self.invert_filter_cb)
         # On by default, and a plain per-session choice like Invert: not
@@ -2131,7 +2122,15 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             cb.setSizePolicy(QSizePolicy.Preferred, cb.sizePolicy().verticalPolicy())
         if not self.invert_filter_cb.toolTip():
             self.invert_filter_cb.setToolTip("Invert: show only the names that do not match the filter.")
-        grid.addLayout(invert_apply_row, 1, 1)
+        if self._explorer_mode:
+            # Clear starts the row instead of having the drop-down's column
+            # to itself: two more checkboxes to fit (_fill_explorer_options).
+            grid.removeWidget(self.clear_filter_button)
+            invert_apply_row.insertWidget(0, self.clear_filter_button)
+            invert_apply_row.insertSpacing(1, 12)
+            grid.addLayout(invert_apply_row, 1, 0, 1, 2)
+        else:
+            grid.addLayout(invert_apply_row, 1, 1)
 
         self._sync_global_filter_enabled()
         self._update_hide_controls()
@@ -2164,7 +2163,14 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             return
         enabled = self._any_folder_set()
         try:
-            if frame.isEnabled() != enabled:
+            if self._explorer_mode:
+                # This group also holds the Buttons / Stat. View toggles
+                # then, which work without a folder.
+                toggles = getattr(self, "_filter_visibility_copies", ())
+                for child in frame.findChildren(QWidget, options=Qt.FindDirectChildrenOnly):
+                    if child not in toggles:
+                        child.setEnabled(enabled)
+            elif frame.isEnabled() != enabled:
                 frame.setEnabled(enabled)
             frame.setToolTip("" if enabled else "Available once a folder is loaded.")
         except RuntimeError:
@@ -2274,7 +2280,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         )
         self.main_comparison_type_combo.activated.connect(self._on_main_comparison_type_activated)
 
-        # Duplicate Finder mode (Compare folders off): Quick Options is laid
+        # Duplicate Finder and File Explorer mode: Quick Options is laid
         # out differently (_quick_options_outer below). Synchronize Views
         # and the comparison type drop-down stay as live widgets, just not
         # shown there (each has a copy in that layout).
@@ -2319,7 +2325,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         self.symmetrical_buttons_cb.setStyleSheet(_DISABLED_CHECKBOX_STYLE)
         self.symmetrical_buttons_cb.stateChanged.connect(self._on_symmetrical_buttons_changed)
         if not one_line:
-            # Slots for copies of Settings tab controls: Pane drag'n'drop
+            # Slots for copies of Settings tab controls: File Explorer mode
             # in row 1 (after Recursive Folder Selections); Binary sizes
             # after Expand To Selection and, at the right end, Nice bins +
             # Bin count in row 2. Empty here: filled once the Settings
@@ -2359,7 +2365,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             self._quick_options_outer = outer
         else:
             # A grid, so the columns line up across both rows:
-            #   Synchronize Views     | Recursive Folder Selections | Pane drag'n'drop ...   Comparison type
+            #   Synchronize Views     | Recursive Folder Selections | File Explorer mode ... Comparison type
             #   Symmetrical (ish) GUI |    Expand To Selection      | Binary sizes ... Nice bins Bin count
             # Expand To Selection stays indented under Recursive Folder
             # Selections (its dependent), in a holder with a 20 px lead.

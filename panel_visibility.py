@@ -1,7 +1,8 @@
 """
 PanelVisibilityMixin: Settings tab -> Options -> "Buttons" and "Statistics
-View" (2026-12-20), with copies in Quick Options (both modes) and, in
-Duplicate Finder mode while the buttons are hidden, in "Extra copies keep".
+View" (2026-12-20), with copies on the Main tab in a group that stays when the
+buttons are hidden: Quick Options (Compare Folders), "Extra copies keep"
+(Duplicate Finder) or the Global File Filter (File Explorer mode).
 
 Buttons off: the button groups under the panes (each pane's Select / File
 Op / Clipboard) are hidden, and the central Both Panes group is cut down to
@@ -66,7 +67,8 @@ class PanelVisibilityMixin:
             # Quick Options / Extra copies keep.
             kept = {getattr(self, "undo_button", None), getattr(self, "cancel_button", None)}
             for button in getattr(self, "_both_panes_buttons", ()):
-                if button not in kept:
+                # (File Explorer mode's three always fit.)
+                if button not in kept and not self._explorer_mode:
                     button.setVisible(show)
             group = getattr(self, "both_panes_group", None)
             if group is not None and group.layout() is not None:
@@ -74,13 +76,12 @@ class PanelVisibilityMixin:
                 group.updateGeometry()
             if not dual:
                 # The upper part of the Duplicate Finder block; "Extra copies
-                # keep" stays, and takes over Buttons / Statistics View.
+                # keep" stays, with Buttons / Statistics View. File Explorer
+                # mode: Quick Options.
                 for name in ("comparison_copy_group", "global_options_group"):
                     group = getattr(self, name, None)
                     if group is not None:
                         group.setVisible(show)
-                for cb in getattr(self, "_keep_visibility_copies", ()):
-                    cb.setVisible(not show)
         except RuntimeError:
             return  # replaced by a UI rebuild
         row_layout = getattr(self, "_cluster_row_layout", None)

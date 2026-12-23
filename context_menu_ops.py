@@ -9,6 +9,7 @@ ContextMenuMixin: the File List View's right-click menu.
                              Relative Paste, Paste Folders only, Copy Metadata >
     ------------------
     File operations...  >  New Folder, Rename, Change dates..., Delete   (the File Op group's)
+                           | Hash / Fingerprint, Force rehash
     ------------------
     Select all / Clear selection
     Select...  >  the rest of the Select group (Invert, Hide, Missing, ...)
@@ -38,6 +39,10 @@ the pane's folder on empty space), however many items are selected.
 Right-clicking never changes the selection (2026-12-20): the menu acts on
 the current selection, and the right-clicked spot only decides where Paste
 and New Folder go (and whose hash / fingerprint Copy Metadata copies).
+
+Hash / Fingerprint (2026-12-23; named after the comparison type, greyed out
+for the others) follows Paste's rule: a selected row = the whole selection,
+anywhere else = the folder clicked in (see HashOpsMixin._menu_hash_nodes).
 """
 
 import configparser
@@ -367,10 +372,11 @@ class ContextMenuMixin:
         across_ok = (has_sel and self._dual_pane_enabled and bool(other_pane.entry.text())
                      and not getattr(other_pane, "snapshot_file", None))
         to_right = pane is self.left
-        add(special, "Copy -->" if to_right else "<-- Copy",
-            lambda: self.transfer_between_panes(pane, other_pane, move=False), across_ok)
-        add(special, "Move -->" if to_right else "<-- Move",
-            lambda: self.transfer_between_panes(pane, other_pane, move=True), across_ok)
+        if not self._explorer_mode:
+            add(special, "Copy -->" if to_right else "<-- Copy",
+                lambda: self.transfer_between_panes(pane, other_pane, move=False), across_ok)
+            add(special, "Move -->" if to_right else "<-- Move",
+                lambda: self.transfer_between_panes(pane, other_pane, move=True), across_ok)
         add(special, "Relative Paste",
             lambda: self.paste_from_clipboard(pane, list(targets), keep_path=True), paste_ok)
         add(special, "Paste Folders only",
@@ -388,7 +394,7 @@ class ContextMenuMixin:
         new_folder_dir = None
         if clicked_path:
             new_folder_dir = clicked_path if clicked.data(0, IS_DIR_ROLE) else os.path.dirname(clicked_path)
-        new_folder_dir = new_folder_dir or pane.entry.text()
+        new_folder_dir = new_folder_dir or self._pane_root_dir(pane)
         add(file_ops, "New Folder", lambda: self.create_new_folder(pane, new_folder_dir),
             bool(new_folder_dir) and not getattr(pane, "snapshot_file", None))
         add(file_ops, "Rename", lambda: self.rename_selected(pane),
@@ -396,6 +402,20 @@ class ContextMenuMixin:
         add(file_ops, "Change dates...", lambda: self.change_dates(pane),
             has_sel and not getattr(pane, "snapshot_file", None))
         add(file_ops, "Delete", lambda: self.delete_selected(pane), has_sel)
+        file_ops.addSeparator()
+        if clicked is not None and clicked.isSelected():
+            hash_roots, hash_what = paths, "selected"
+        else:
+            hash_folder = new_folder_dir
+            hash_roots = [hash_folder] if hash_folder else []
+            # (& would be a shortcut mark in a menu.)
+            hash_what = f"in \"{(os.path.basename(hash_folder) or hash_folder).replace('&', '&&')}\"" if hash_folder else ""
+        hash_name = "Fingerprint" if self._cmp_type == CMP_FINGERPRINT else "Hash"
+        hash_ok = (bool(hash_roots) and self._hash_type_selected()
+                   and not getattr(pane, "snapshot_file", None))
+        add(file_ops, f"{hash_name} {hash_what}".strip(), lambda: self._hash_paths(pane, hash_roots), hash_ok)
+        add(file_ops, f"Force rehash {hash_what}".strip(),
+            lambda: self._hash_paths(pane, hash_roots, rehash=True), hash_ok)
         menu.addSeparator()
 
         # Selection: Select all and Clear selection here, the rest of the
@@ -445,7 +465,7 @@ class ContextMenuMixin:
         if self._dual_pane_enabled:
             for key in ("missing", "matching", "newer", "older", "smaller", "larger", "diff_folders"):
                 entry(toggles.get(key))
-        else:
+        elif not self._explorer_mode:
             for key in ("dup_all", "dup_extra", "dup_sel", "dup_sel_extra"):
                 entry(toggles.get(key))
         menu.addSeparator()

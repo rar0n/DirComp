@@ -268,6 +268,8 @@ class SyncMixin:
                 break
 
     def _synchronize_views_enabled(self) -> bool:
+        if getattr(self, "_explorer_mode", False):
+            return False  # the other pane isn't shown
         cb = getattr(self, "synchronize_views_cb", None)
         return cb.isChecked() if cb else False
 

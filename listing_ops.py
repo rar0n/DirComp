@@ -306,7 +306,8 @@ class ListingMixin:
         left_dir = self.left.entry.text()
         right_dir = self.right.entry.text()
         left_valid = bool(left_dir) and self._isdir(left_dir)
-        right_valid = bool(right_dir) and self._isdir(right_dir)
+        # File Explorer mode: the hidden right pane keeps what it has.
+        right_valid = not self._explorer_mode and bool(right_dir) and self._isdir(right_dir)
 
         progress = getattr(self, "active_transfer_progress", None)
         owns_progress = progress is None
@@ -350,7 +351,7 @@ class ListingMixin:
                     self._refresh_pane_snapshot(self.left, left_dir if left_valid else None, progress)
                 # Duplicate Finder mode: the right pane is a view of the left
                 # pane's duplicates (_dup_sync_right below), never scanned.
-                if (not dup_mode and not progress.cancelled
+                if (not dup_mode and not self._explorer_mode and not progress.cancelled
                         and (rescan_panes is None or self.right in rescan_panes)):
                     if owns_progress:
                         progress.start_phase(None)
@@ -492,8 +493,9 @@ class ListingMixin:
                 if initiating_pane is not None:
                     total_items = self._snapshot_item_count(initiating_pane)
                 else:
-                    total_items = (self._snapshot_item_count(self.left)
-                                    + self._snapshot_item_count(self.right))
+                    total_items = self._snapshot_item_count(self.left)
+                    if not self._explorer_mode:
+                        total_items += self._snapshot_item_count(self.right)
                 self._finish_transfer_progress(result_count=total_items)
 
     def _relist_from_existing_snapshots(self):
@@ -534,7 +536,7 @@ class ListingMixin:
         left_dir = self.left.entry.text()
         right_dir = self.right.entry.text()
         left_valid = bool(left_dir) and self._isdir(left_dir)
-        right_valid = bool(right_dir) and self._isdir(right_dir)
+        right_valid = not self._explorer_mode and bool(right_dir) and self._isdir(right_dir)
         if left_valid:
             self.update_listing(left_dir, self.left, right_dir if right_valid else None,
                                  refresh_snapshot=False, retag_only=False)
@@ -1511,12 +1513,13 @@ class ListingMixin:
         -- for the same reason."""
         if not self._recursive_folder_contents_enabled():
             self._recount_pane_items(self.left)
-            self._recount_pane_items(self.right)
+            if not self._explorer_mode:
+                self._recount_pane_items(self.right)
             return
         progress = self._start_transfer_progress(total=None, label="Recounting...", silent=True)
         try:
             self._recount_pane_items(self.left, progress)
-            if not progress.cancelled:
+            if not progress.cancelled and not self._explorer_mode:
                 self._recount_pane_items(self.right, progress)
         finally:
             self._finish_transfer_progress()
@@ -1843,7 +1846,7 @@ class ListingMixin:
             return tag
         if tag in self._DIR_DIFF_TAGS and self._recursive_folder_contents_enabled():
             return "diff_content_dir"
-        if (self._dual_pane_enabled and tag == "directory"
+        if (not self._duplicate_mode_active() and tag == "directory"
                 and self._folder_has_no_files(self._snapshot_lookup(item.data(0, PATH_ROLE)))):
             return "empty_dir_cmp"
         return tag

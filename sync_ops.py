@@ -198,6 +198,8 @@ class FolderSyncMixin:
 
     def _sync_unavailable_reason(self) -> str:
         """Why Sync can't run right now ("" = it can)."""
+        if self._explorer_mode:
+            return "Sync needs two folders -- it is not available in File Explorer mode."
         if self._duplicate_mode_active():
             return "Sync needs two folders -- it is not available in Duplicate Finder mode."
         if not SEND2TRASH_AVAILABLE and not getattr(self, "_sync_overwrite", False):

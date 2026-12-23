@@ -468,14 +468,14 @@ class SettingsTabMixin:
         global_grid.addWidget(self.use_binary_sizes_cb, 1, 4)
         self._apply_binary_sizes(self._binary_sizes)
 
-        # Row 1, column 0 (top left): "Pane drag'n'drop".
-        # Only on this tab; read live by both file lists.
-        self.pane_dnd_cb = QCheckBox("Pane drag'n'drop")
-        self.pane_dnd_cb.setChecked(self._pane_dnd)
-        self.pane_dnd_cb.setToolTip(
-            "Pane drag'n'drop: drag items within or between panes like a file explorer (Ctrl copies, Shift moves); off ignores drops.")
-        self.pane_dnd_cb.toggled.connect(lambda checked: setattr(self, "_pane_dnd", bool(checked)))
-        global_grid.addWidget(self.pane_dnd_cb, 0, 0)
+        # Row 1, column 0 (top left): "File Explorer mode". The real setting;
+        # the Main tab's Quick Options have copies (see ExplorerModeMixin).
+        self.explorer_mode_cb = QCheckBox("File Explorer mode")
+        self.explorer_mode_cb.setChecked(self._explorer_mode)
+        self.explorer_mode_cb.setToolTip(
+            "File Explorer mode: show only the left pane, in a window half as wide, without comparing.")
+        self.explorer_mode_cb.toggled.connect(self._on_explorer_mode_toggled)
+        global_grid.addWidget(self.explorer_mode_cb, 0, 0)
 
         # Row 2: dependents, each indented below its decider.
         # Symmetrical GUI/Synchronize Views depend on Dual Pane; Expand
@@ -560,8 +560,7 @@ class SettingsTabMixin:
         # Row 3 (2026-12-20): "Statistics View" under Symmetrical (ish) GUI
         # and "Buttons" beside it, under Scan expanded folders (not
         # indented) -- Statistics View first, as in Quick Options. The real settings: the Main tab's copies (Quick
-        # Options, and Extra copies keep in Duplicate Finder mode while the
-        # buttons are hidden) mirror these -- see PanelVisibilityMixin.
+        # Options, Extra copies keep or the Global File Filter, by mode) mirror these -- see PanelVisibilityMixin.
         self.show_buttons_cb = QCheckBox("Buttons")
         self.show_buttons_cb.setChecked(self._show_buttons)
         self.show_buttons_cb.setToolTip(
@@ -1825,6 +1824,13 @@ class SettingsTabMixin:
         self.indent_mark_all_lines_cb.setChecked(self._indent_mark_all_lines)
         self.indent_mark_all_lines_cb.toggled.connect(self._on_indent_marker_changed)
         marker_outer.addWidget(self.indent_mark_all_lines_cb)
+        self.indent_mark_last_pinned_cb = QCheckBox("Mark lines on the last pinned row")
+        self.indent_mark_last_pinned_cb.setToolTip(
+            "Mark lines on the last pinned row: mark each indentation line whose own folder has rows scrolled away under the pinned rows."
+        )
+        self.indent_mark_last_pinned_cb.setChecked(self._indent_mark_last_pinned)
+        self.indent_mark_last_pinned_cb.toggled.connect(self._on_indent_marker_changed)
+        marker_outer.addWidget(self.indent_mark_last_pinned_cb)
         self._sync_indent_marker_states()
         self.indent_marker_block = self._settings_subsubsection("Collapsed markers", marker_group)
         indent_line_outer.addWidget(self.indent_marker_block)
@@ -3236,10 +3242,13 @@ class SettingsTabMixin:
         self._repaint_trees()
 
     def _sync_indent_marker_states(self):
-        """The marker shape is greyed out while neither mark option is on."""
+        """The marker shape is greyed out while no mark option is on;
+        "Mark all lines" needs one of the first two (the last pinned row's
+        option works on its own)."""
         on = self.indent_mark_sticky_cb.isChecked() or self.indent_mark_collapsed_cb.isChecked()
-        self.indent_marker_style_label.setEnabled(on)
         self.indent_mark_all_lines_cb.setEnabled(on)
+        on = on or self.indent_mark_last_pinned_cb.isChecked()
+        self.indent_marker_style_label.setEnabled(on)
         for radio in self._indent_marker_radios:
             radio.setEnabled(on)
 
@@ -3251,6 +3260,7 @@ class SettingsTabMixin:
         marker = self.indent_marker_style_group.checkedId()
         self._indent_marker_style = marker if marker >= 0 else 0
         self._indent_mark_all_lines = self.indent_mark_all_lines_cb.isChecked()
+        self._indent_mark_last_pinned = self.indent_mark_last_pinned_cb.isChecked()
         self._sync_indent_marker_states()
         self._repaint_trees()
 
@@ -3523,8 +3533,8 @@ class SettingsTabMixin:
     def _build_mouse_group(self) -> QGroupBox:
         """Global Settings -> Mouse: "Mouse drag tolerance" (px). Moving
         the mouse less than this between press and release counts as a
-        click, not a drag -- in the File List View (drag-select in the
-        indentation area, drag'n'drop) and the Statistics View
+        click, not a drag -- in the File List View (drag-select,
+        drag'n'drop) and the Statistics View
         (selections, panning). Shared by all themes."""
         group = QGroupBox("")
         outer = QVBoxLayout(group)

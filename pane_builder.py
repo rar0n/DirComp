@@ -161,7 +161,7 @@ class PaneBuilderMixin:
         # Indentation Line -> Collapsed markers.
         tree.collapsed_marker_provider = lambda: (
             self._indent_mark_sticky, self._indent_mark_collapsed, self._indent_marker_style,
-            self._indent_mark_all_lines,
+            self._indent_mark_all_lines, self._indent_mark_last_pinned,
         )
         tree.header().setSectionResizeMode(QHeaderView.Interactive)
         tree.header().setStretchLastSection(False)
@@ -296,10 +296,8 @@ class PaneBuilderMixin:
             0, lambda: self.update_listings()
             if getattr(self, "active_transfer_progress", None) is None else None
         ) if action == Qt.MoveAction else None
-        # "Pane drag'n'drop" (Settings > Global Options): read live.
-        tree.pane_dnd_enabled = lambda: getattr(self, "_pane_dnd", False)
-        # Settings -> Mouse -> "Mouse drag tolerance" (drag-select in the
-        # indentation area, see DirDropTreeWidget.mousePressEvent).
+        # Settings -> Mouse -> "Mouse drag tolerance" (drag-select and
+        # drag'n'drop, see DirDropTreeWidget.mousePressEvent).
         tree.drag_tolerance_provider = lambda: getattr(self, "_drag_tolerance", 10)
         tree.root_folder_getter = lambda p=pane: p.entry.text()
         pane.tree = tree
@@ -423,7 +421,7 @@ class PaneBuilderMixin:
         # status line and toolbar buttons are hidden (see
         # DuplicateFinderMixin._dup_sync_right).
         pane.dup_title_label = None
-        if pane is self.right and not self._dual_pane_enabled:
+        if pane is self.right and self._duplicate_mode_active():
             title = QLabel("Duplicate Finder")
             title_font = title.font()
             title_font.setPointSizeF(title_font.pointSizeF() * 1.6)
@@ -495,7 +493,7 @@ class PaneBuilderMixin:
             toolbar_layout.addWidget(select_button)
             toolbar_layout.addWidget(up_button)
 
-        if pane is self.right and not self._dual_pane_enabled:
+        if pane is self.right and self._duplicate_mode_active():
             # Duplicate Finder: the list's two modes, at the toolbar's inner
             # end (the other end has Save Snapshot).
             list_group = QButtonGroup(tree)
@@ -888,7 +886,8 @@ class PaneBuilderMixin:
 
         # Duplicate Finder mode (Compare folders off): these two take the
         # place of the six compare buttons above (see _group_buttons).
-        pane.dup_layout = not self._dual_pane_enabled
+        pane.dup_layout = self._duplicate_mode_active()
+        pane.explorer_layout = self._explorer_mode
         for text, type_key, tip in (
             ("Duplicates", "dup_all",
              "Select every file that has an identical copy (the whole set of each group)."),

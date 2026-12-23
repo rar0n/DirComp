@@ -195,7 +195,7 @@ class LinkOpsMixin:
             button.setStyleSheet(_bevel_button_stylesheet(*self._main_button_color_for(key)))
             left = self._pane_link_path(getattr(self, "left", None))
             right = self._pane_link_path(getattr(self, "right", None))
-            enabled = (not self._duplicate_mode_active()
+            enabled = (self._dual_pane_enabled
                        and getattr(self, "active_transfer_progress", None) is None
                        and bool(left) and bool(right) and link_key(left) != link_key(right))
             button.setEnabled(enabled)
@@ -210,7 +210,7 @@ class LinkOpsMixin:
         other pane without a listing pass of its own, so the caller's one
         update_listings covers both. Returns the other pane if it was
         navigated, else None."""
-        if self._duplicate_mode_active():
+        if not self._dual_pane_enabled:
             return None
         linked = self._linked_folder_for(path)
         if linked is None:

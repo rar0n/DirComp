@@ -371,13 +371,11 @@ class ComparisonCopyMixin:
         self.extra_copies_keep_copy.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
         self.extra_copies_keep_copy.setMinimumContentsLength(7)
         self._update_keep_size_items()
-        # Buttons / Statistics View copies, only shown while the buttons are
-        # hidden -- Quick Options (which has them otherwise) is hidden too
-        # then (PanelVisibilityMixin). After Ignore case (mirrored: before).
+        # Buttons / Statistics View copies, here rather than in Quick Options
+        # (2026-12-23): this group stays when the buttons are hidden. After
+        # Ignore case (mirrored: before).
         buttons_cb, stats_cb = self._visibility_copies()
-        self._keep_visibility_copies = (buttons_cb, stats_cb)
-        for cb in (buttons_cb, stats_cb):
-            cb.setVisible(not getattr(self, "_show_buttons", True))
+        stats_cb.setText("Stat. View")
         if mirrored:
             # Mirrored all the way: [drop-down] : keep ... Ignore case,
             # Invert, then Clear at the right end.
@@ -444,10 +442,11 @@ class ComparisonCopyMixin:
         """Duplicate Finder mode's Quick Options: one column -- Recursive
         Folder Selections, its two dependents indented below it (Expand To
         Selection, and a copy of Scan expanded folders), Synchronize Views
-        and Binary sizes. Nice bins / Bin count, Pane drag'n'drop and
+        and Binary sizes, File Explorer mode. Nice bins / Bin count and
         Symmetrical GUI were dropped here (2026-12-19) so the group is as
         short as the Comparison Options excerpt beside it; they stay in the
-        Settings tab."""
+        Settings tab. Statistics View / Buttons are in "Extra copies keep"
+        (2026-12-23)."""
         outer = getattr(self, "_quick_options_outer", None)
         if outer is None:
             return
@@ -473,21 +472,16 @@ class ComparisonCopyMixin:
         outer.addWidget(self.recursive_folder_contents_cb)
         outer.addLayout(indented(self.expand_matching_cb))
         outer.addLayout(indented(scan_copy))
-        # Synchronize Views / Binary sizes with, beside them (2026-12-20),
-        # copies of Statistics View / Buttons -- a grid, so the two columns
-        # line up.
-        buttons_cb, stats_cb = self._visibility_copies()
-        stats_cb.setText("Stat. View")  # short here (his ask, 2026-12-20)
-        pairs = QGridLayout()
-        pairs.setContentsMargins(0, 0, 0, 0)
-        pairs.setHorizontalSpacing(12)
-        pairs.setVerticalSpacing(outer.spacing())
-        pairs.addWidget(self._mirror_checkbox(self.synchronize_views_cb, "Sync Views"), 0, 0)
-        pairs.addWidget(stats_cb, 0, 1)
-        pairs.addWidget(self._mirror_checkbox(self.use_binary_sizes_cb, "Binary sizes"), 1, 0)
-        pairs.addWidget(buttons_cb, 1, 1)
-        pairs.setColumnStretch(2, 1)
-        outer.addLayout(pairs)
+        # Synchronize Views / Binary sizes side by side, so the group keeps
+        # its five lines with File Explorer mode as the last one.
+        pair = QHBoxLayout()
+        pair.setContentsMargins(0, 0, 0, 0)
+        pair.setSpacing(12)
+        pair.addWidget(self._mirror_checkbox(self.synchronize_views_cb, "Sync Views"))
+        pair.addWidget(self._mirror_checkbox(self.use_binary_sizes_cb, "Binary sizes"))
+        pair.addStretch(1)
+        outer.addLayout(pair)
+        outer.addWidget(self._mirror_checkbox(self.explorer_mode_cb))
         outer.addStretch(1)
 
     # ------------------------------------------- Nice bins / Bin count copy
@@ -532,7 +526,7 @@ class ComparisonCopyMixin:
 
     def _fill_quick_nice_bins(self):
         """Compare folders mode: fills Quick Options' two slots with copies
-        of the Settings tab's controls -- Pane drag'n'drop on row 1 (after
+        of the Settings tab's controls -- File Explorer mode on row 1 (after
         Recursive Folder Selections); Binary sizes on row 2 (after Expand
         To Selection) and, at the right end of row 2 (where Refresh was
         before it moved to the Both Panes group, 2026-12-19), Nice bins,
@@ -547,7 +541,7 @@ class ComparisonCopyMixin:
         vis_slots = getattr(self, "_quick_visibility_slots", None)
         if vis_slots:
             # Statistics View above Buttons (the longer name on row 1), in
-            # their own column before Pane drag'n'drop / Binary sizes.
+            # their own column before File Explorer mode / Binary sizes.
             buttons_cb, stats_cb = self._visibility_copies()
             for widget in (buttons_cb, stats_cb):
                 widget.setMinimumWidth(24)
@@ -556,14 +550,14 @@ class ComparisonCopyMixin:
             vis_slots[1].addSpacing(16)
             vis_slots[1].addWidget(buttons_cb)
         nice_cb, label, spin = self._nice_bins_copy_widgets()
-        dnd_cb = self._mirror_checkbox(self.pane_dnd_cb, "Pane drag'n'drop")
+        explorer_cb = self._mirror_checkbox(self.explorer_mode_cb)
         binary_cb = self._mirror_checkbox(self.use_binary_sizes_cb, "Binary sizes")
         # These give way (clipped) when Quick Options is short of room, so
         # the two fixed checkbox columns before them keep their place.
-        for widget in (dnd_cb, binary_cb, nice_cb, label):
+        for widget in (explorer_cb, binary_cb, nice_cb, label):
             widget.setMinimumWidth(24)
         row1_slot.addSpacing(16)
-        row1_slot.addWidget(dnd_cb)
+        row1_slot.addWidget(explorer_cb)
         row1_slot.addStretch(1)
         row2_slot.addSpacing(16)
         row2_slot.addWidget(binary_cb)

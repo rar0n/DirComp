@@ -177,6 +177,8 @@ PANE_TIMELINE_HEIGHT = 220
 # down to this width; the other widgets' own minimum size hints can still
 # keep the window from actually getting this small.
 MINIMUM_WINDOW_WIDTH = 850
+# The same in File Explorer mode (one pane; half of a 1366 px screen is 683).
+MINIMUM_EXPLORER_WIDTH = 600
 
 # Explicit disabled-state color for the Global Options dependent
 # checkboxes (Synchronize Views/Symmetrical GUI/Expand To Selection/

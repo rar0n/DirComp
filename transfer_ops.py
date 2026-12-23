@@ -268,7 +268,8 @@ class TransferMixin:
         # rebuilds the UI, a swap relists both panes.
         # Refresh (Both Panes group) too: it was disabled with Quick Options
         # before it moved (2026-12-19).
-        for attr in ("mode_duplicate_button", "mode_compare_button", "swap_pane_button", "refresh_button"):
+        for attr in ("mode_duplicate_button", "mode_compare_button", "swap_pane_button", "refresh_button",
+                     "explorer_mode_cb"):
             button = getattr(self, attr, None)
             if button is not None:
                 button.setEnabled(enabled)
@@ -1560,7 +1561,9 @@ class TransferMixin:
             return
 
         targets = [(pane, old_path, new_path)]
-        if self._synchronize_views_enabled():
+        # Compare Folders only: in the other modes the right pane's folder
+        # isn't on screen.
+        if self._dual_pane_enabled and self._synchronize_views_enabled():
             base_dir = pane.entry.text()
             other_pane = self.right if pane is self.left else self.left
             other_base = other_pane.entry.text()
@@ -1709,7 +1712,7 @@ class TransferMixin:
         exists there."""
         if self._snapshot_blocks(pane, what="New Folder"):
             return
-        root = pane.entry.text()
+        root = self._pane_root_dir(pane)
         current_dir = parent_dir or root
         if not current_dir or not os.path.isdir(current_dir):
             QMessageBox.warning(self, "New Folder", "Select a valid directory first.")
@@ -1726,7 +1729,8 @@ class TransferMixin:
             return
 
         targets = [(pane, current_dir)]
-        if self._synchronize_views_enabled():
+        # Compare Folders only, like Rename's.
+        if self._dual_pane_enabled and self._synchronize_views_enabled():
             other_pane = self.right if pane is self.left else self.left
             other_dir = other_pane.entry.text()
             if other_dir and current_dir != root:
@@ -2036,7 +2040,7 @@ class TransferMixin:
 
     def _on_paths_dropped(self, pane: DirectoryPane, paths, target_dir: str, move: bool, source_tree):
         """Items dragged from one of the file lists and dropped on `pane`
-        with "Pane drag'n'drop" on (see DirDropTreeWidget._internal_drop_plan
+        with Ctrl or Shift held (see DirDropTreeWidget._internal_drop_plan
         for move/copy and the target): into `target_dir`, or the pane's own
         folder when that is "". Works as Paste does -- items directly into
         the folder by name, the same Overwrite / Rename / Cancel question

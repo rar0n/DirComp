@@ -46,6 +46,7 @@ from hide_ops import HideOpsMixin
 from link_ops import LinkOpsMixin
 from panel_button_ops import PanelButtonsMixin
 from panel_visibility import PanelVisibilityMixin
+from explorer_mode_ops import ExplorerModeMixin
 from gui_access_ops import GuiAccessMixin, apply_startup_font
 from context_menu_ops import ContextMenuMixin
 from undo_ops import UndoOpsMixin
@@ -82,6 +83,7 @@ class DirectoryComparisonApp(
     LinkOpsMixin,
     PanelButtonsMixin,
     PanelVisibilityMixin,
+    ExplorerModeMixin,
     GuiAccessMixin,
     ContextMenuMixin,
     DateOpsMixin,

@@ -958,7 +958,8 @@ class PaneBuilderMixin:
         # the File Filter, like the file list itself.
         item_childs_button = QPushButton("Item Childs")
         item_childs_button.setToolTip(
-            "Item Childs: add the items one level down from every selected folder, one level per press."
+            "Item Childs: replace every selected folder with the items in it, one level down per press.\n"
+            "Files and empty folders stay selected."
         )
         item_childs_button.clicked.connect(lambda checked=False, p=pane: self.select_item_childs(p))
         item_childs_button.setFixedSize(_select_button_width, _select_button_height)
@@ -968,7 +969,8 @@ class PaneBuilderMixin:
 
         all_childs_button = QPushButton("All Childs")
         all_childs_button.setToolTip(
-            "All Childs: select everything inside every selected folder, at all levels."
+            "All Childs: replace every selected folder with all files and empty folders in it, at all levels\n"
+            "(the same as pressing Item Childs repeatedly)."
         )
         all_childs_button.clicked.connect(lambda checked=False, p=pane: self.select_all_childs(p))
         all_childs_button.setFixedSize(_select_button_width, _select_button_height)

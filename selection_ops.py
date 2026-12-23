@@ -1742,47 +1742,68 @@ class SelectionMixin:
         self._select_ancestor_folders(pane, full_walk=True)
 
     def select_item_childs(self, pane: DirectoryPane):
-        """Item Childs, the counterpart of Item Parent: adds the items one
-        level down from every selected folder, additively (the selection
-        stays), regardless of Recursive Folder Selections. Each press goes
-        one more level down, since the folders just added are selected too."""
+        """Item Childs, going down where Item Parent goes up: replaces every
+        selected folder with the items one level down in it, regardless of
+        Recursive Folder Selections. Each press goes one more level down,
+        since the folders just selected are replaced in turn; files and
+        folders with nothing inside stay selected."""
         self._select_descendants(pane, full_walk=False)
 
     def select_all_childs(self, pane: DirectoryPane):
-        """All Childs, the counterpart of All Parents: adds everything at
-        every level below every selected folder, regardless of Recursive
-        Folder Selections."""
+        """All Childs, going down where All Parents goes up: ends where
+        pressing Item Childs repeatedly would, with every file and every
+        empty folder at any level inside the selected folders selected, but
+        none of the folders that hold them. Regardless of Recursive Folder
+        Selections."""
         self._select_descendants(pane, full_walk=True)
 
     def _select_descendants(self, pane: DirectoryPane, full_walk: bool):
-        """Shared engine behind Item Childs and All Childs. Reads each
-        selected folder's entries through _build_entries -- the same rows
+        """Shared engine behind Item Childs and All Childs: a folder is
+        replaced by its contents, and anything with nothing inside it (a
+        file, an empty folder) stays selected. That goes for a selected
+        folder inside another selected folder too: it is one of the outer
+        one's items, but is itself replaced.
+
+        Reads each folder's entries through _build_entries -- the same rows
         the file list would show (List Directories/Files, File Filter,
-        Invert, Ignore case) -- so a filtered-out item is never selected.
-        A selected file has no children and contributes nothing. The
-        folders themselves needn't be expanded: _select_paths_in_tree
+        Invert, Ignore case) -- so a filtered-out item is never selected,
+        and a folder with everything in it filtered out counts as empty.
+        The folders themselves needn't be expanded: _select_paths_in_tree
         populates whatever it needs to reach the targets (and expands them
         when Expand To Selection is on). Each target is selected on its
-        own (select_subtree off): with full_walk off only that one level is
-        wanted, and with it on every level is already in the list."""
+        own (select_subtree off)."""
         self._begin_timed_operation(pane)
-        folders = [item.data(0, PATH_ROLE) for item in pane.tree.selectedItems()
-                   if item.data(0, IS_DIR_ROLE) and item.data(0, PATH_ROLE)]
-        child_paths = set()
-        stack = list(folders)
+        keep = set()
+        stack = []
+        for item in pane.tree.selectedItems():
+            path = item.data(0, PATH_ROLE)
+            if path:
+                keep.add(path)
+                if item.data(0, IS_DIR_ROLE):
+                    stack.append(path)
+        replaced = set()
         seen = set()
         while stack:  # explicit stack: very deep trees
             folder = stack.pop()
             if folder in seen:
                 continue
             seen.add(folder)
-            for e in self._build_entries(folder, pane=pane) or []:
-                child_paths.add(e["full_path"])
+            entries = self._build_entries(folder, pane=pane)
+            if not entries:
+                continue
+            replaced.add(folder)
+            for e in entries:
+                keep.add(e["full_path"])
                 if full_walk and e["is_dir"]:
                     stack.append(e["full_path"])
-        if child_paths and self._select_paths_in_tree(
-                pane.tree, child_paths, additive=True, select_subtree=False,
+        # One replacing call rather than a select plus a deselect, so the
+        # other pane (Synchronize Views) is mirrored once, from the result.
+        if replaced and self._select_paths_in_tree(
+                pane.tree, keep - replaced, additive=False, select_subtree=False,
                 auto_expand=self._expand_folders_matching_selection_enabled()):
+            # Folders were deselected, so a pressed Missing/Diff Folders/...
+            # button no longer matches the selection.
+            self._pop_toggle_buttons(pane)
             self._reset_mirrored_pane_toggle_buttons(pane)
             self._scroll_tree_to_first_selected(pane.tree)
             self._append_operation_duration()

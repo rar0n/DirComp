@@ -584,6 +584,7 @@ class DuplicateFinderMixin:
         for button, is_unique in zip(getattr(self.right, "dup_list_buttons", None) or [], (False, True)):
             button.setChecked(is_unique == unique)
         self._dup_sync_right()
+        self._dup_follow_left()
 
     def _dup_clear_right(self):
         """No duplicate scan (nothing loaded, or a Hash type not hashed yet
@@ -674,6 +675,60 @@ class DuplicateFinderMixin:
                     self._scroll_tree_to_first_selected(self.left.tree)
                 else:
                     self.left.tree.clearSelection()
+            finally:
+                self._dup_reveal_guard = False
+        QTimer.singleShot(0, run)
+
+    def _dup_follow_left(self):
+        """Duplicate Finder mode with Synchronize Views on: the left pane's
+        selection was changed, so select what belongs to it in the right pane
+        and scroll there (2026-12-23). "In file sets": the sets the selected
+        files are in, a selected folder counting for every file below it;
+        "In folders": the same files and folders. Nothing there = nothing
+        selected. The left selection itself stays as it was made: the other
+        copies are not added, so that a single one can be picked. (The other
+        way round, _on_dup_right_selection, needs no option.)"""
+        left, right = getattr(self, "left", None), getattr(self, "right", None)
+        if (right is None or not self._duplicate_mode_active() or not self._synchronize_views_checked()
+                or getattr(self, "_dup_reveal_guard", False) or getattr(left, "_dup_follow_pending", False)):
+            return
+        left._dup_follow_pending = True
+
+        def run():
+            left._dup_follow_pending = False
+            if (not self._duplicate_mode_active() or not self._synchronize_views_checked()
+                    or getattr(self, "_dup_reveal_guard", False)
+                    or getattr(left, "_tree_rebuild_pending", False)
+                    or getattr(right, "_tree_rebuild_pending", False)):
+                return
+            if self._sync_guard or getattr(self, "_bulk_select_guard", False):
+                left._dup_follow_pending = True
+                QTimer.singleShot(50, run)  # still being selected: once it is done
+                return
+            listed = {path: node["full_path"] for path, node in (right.snapshot_index or {}).items()}
+            items = left.tree.selectedItems()
+            groups = set()  # every copy in the sets selected
+            if getattr(self, "_dup_unique_only", True):
+                files = self._dup_files_of(left, items)
+                targets = []
+                for nodes in ((getattr(left, "_dup_info", None) or {}).get("groups") or {}).values():
+                    paths = [os.path.normpath(n["full_path"]) for n in nodes]
+                    if not files.isdisjoint(paths):
+                        groups.update(paths)
+                        targets += [listed[p] for p in paths if p in listed]
+            else:
+                paths = (item.data(0, PATH_ROLE) for item in items)
+                targets = [listed[p] for p in (os.path.normpath(p) for p in paths if p) if p in listed]
+            self._dup_reveal_guard = True
+            try:
+                if targets:
+                    self._select_paths_in_tree(right.tree, targets, additive=False, auto_expand=True,
+                                                select_subtree=False, expand_matched_dirs=False)
+                    self._scroll_tree_to_first_selected(right.tree)
+                else:
+                    right.tree.clearSelection()
+                # What a Ctrl+click there adds to / removes from.
+                right._dup_sel_prev = groups or self._dup_files_of(right, right.tree.selectedItems())
             finally:
                 self._dup_reveal_guard = False
         QTimer.singleShot(0, run)

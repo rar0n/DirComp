@@ -232,6 +232,8 @@ File listings depend on:
   - In folders - Shows the parent folders of any duplicate files
   - In file sets - Shows just the file listed pr. duplicate set.
 
+  Selecting in the right pane selects all the copies in the left pane. With Synchronize Views on, selecting in the left pane also selects and scrolls to the same file (or its file set) in the right pane.
+
   In this mode, the right pane's button groups is swapped for most of the **Comparison Options** settings.
 
 - ### File Explorer mode

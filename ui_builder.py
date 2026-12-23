@@ -845,6 +845,9 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
 
         cluster_layout.addWidget(self.mode_compare_button)
         cluster_layout.addWidget(self.mode_duplicate_button)
+        # File Explorer mode: only Compare Folders, more room for the folder
+        # entry (2026-12-23). The Duplicate Finder is one more click away.
+        self.mode_duplicate_button.setVisible(not self._explorer_mode)
 
         self._apply_mode_button_colors()
 
@@ -2127,14 +2130,11 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             self.invert_filter_cb.setToolTip("Invert: show only the names that do not match the filter.")
         if not self._dual_pane_enabled:
             # Clear starts the row instead of having the drop-down's column
-            # to itself, and Apply sits after the text entry: three more
-            # checkboxes to fit (_fill_filter_options).
+            # to itself: three more checkboxes to fit (_fill_filter_options).
             grid.removeWidget(self.clear_filter_button)
             invert_apply_row.insertWidget(0, self.clear_filter_button)
             invert_apply_row.insertSpacing(1, 12)
-            invert_apply_row.removeWidget(self.apply_filter_button)
-            grid.addWidget(self.apply_filter_button, 0, 2)
-            grid.addLayout(invert_apply_row, 1, 0, 1, 3)
+            grid.addLayout(invert_apply_row, 1, 0, 1, 2)
         else:
             grid.addLayout(invert_apply_row, 1, 1)
 
@@ -2295,7 +2295,8 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         self.synchronize_views_cb = QCheckBox("Synchronize Views")
         self.synchronize_views_cb.setToolTip(
             "Synchronize Views: keep the two panes' scrolling, selection and expanded folders in step, "
-            "and do file operations on the matching items in both."
+            "and do file operations on the matching items in both; in the Duplicate Finder, the right pane "
+            "follows the left one's selection."
         )
         if one_line:
             self.synchronize_views_cb.setParent(group)

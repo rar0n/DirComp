@@ -135,7 +135,7 @@ class SyncMixin:
             return
         if not full_path:
             return
-        if not self._synchronize_views_enabled():
+        if not self._synchronize_views_checked():
             self._navigate_pane(pane, full_path, record_history=False)
             return
 
@@ -193,7 +193,7 @@ class SyncMixin:
         # What is selected stays selected (additive): going up several
         # folders leaves a trail of selected folders until cleared.
         kept = self._selected_paths(pane)
-        if not self._synchronize_views_enabled():
+        if not self._synchronize_views_checked():
             self._navigate_pane(pane, parent, record_history=False)
             self._select_folder_came_from(pane, current, kept)
             return
@@ -268,6 +268,17 @@ class SyncMixin:
                 break
 
     def _synchronize_views_enabled(self) -> bool:
+        """Are the two panes' selection, scrolling and expanded folders
+        mirrored: Compare Folders mode only. The Duplicate Finder's right pane
+        lists the left pane's own files, so nothing has a counterpart there
+        by path under the (hidden) right folder; its selection follows by
+        other rules (DuplicateFinderMixin._dup_follow_left)."""
+        return bool(getattr(self, "_dual_pane_enabled", True)) and self._synchronize_views_checked()
+
+    def _synchronize_views_checked(self) -> bool:
+        """Is the option on, in a mode with two panes: for what it does in
+        the Duplicate Finder too (column sort, Statistics View Metric, and
+        the right folder going along with the left one)."""
         if getattr(self, "_explorer_mode", False):
             return False  # the other pane isn't shown
         cb = getattr(self, "synchronize_views_cb", None)
@@ -285,6 +296,7 @@ class SyncMixin:
         if not state:
             return
         self._sync_tree_sort_to(self.left.tree, self.right.tree)
+        self._dup_follow_left()
 
     def _sync_tree_sort_to(self, src_tree, dst_tree):
         """Copy src_tree's active column sort (column + direction) onto
@@ -494,6 +506,10 @@ class SyncMixin:
         *manual* selection change on the source side, and update_listing
         already restores + re-mirrors whatever was selected on each side
         independently once its own rebuild finishes."""
+        if self._duplicate_mode_active():
+            if tree is self.left.tree:
+                self._dup_follow_left()
+            return
         source_pane = self._pane_for_tree(tree)
         other_pane = self.right if tree is self.left.tree else self.left
         if (not self._synchronize_views_enabled() or self._sync_guard

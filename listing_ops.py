@@ -1880,7 +1880,7 @@ class ListingMixin:
         # silently drift apart while "synchronized" in every other
         # respect (scroll/selection/expansion already mirror; sorting now
         # does too). See SyncMixin._sync_tree_sort_to.
-        if self._synchronize_views_enabled():
+        if self._synchronize_views_checked():
             pane = self._pane_for_tree(tree)
             other_pane = self.right if pane is self.left else self.left
             self._sync_tree_sort_to(tree, other_pane.tree)

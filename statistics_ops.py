@@ -549,7 +549,7 @@ class TimelineOpsMixin:
         _on_statistics_metric_changed for that pane and calls back into
         this method -- with the guard set, that second call just no-ops
         instead of trying to mirror the change straight back."""
-        if not self._synchronize_views_enabled() or self._sync_guard:
+        if not self._synchronize_views_checked() or self._sync_guard:
             return
         other_pane = self.right if pane is self.left else self.left
         combo = getattr(pane, "tl_metric_combo", None)
@@ -574,10 +574,10 @@ class TimelineOpsMixin:
         always wins at this moment -- arbitrary, but consistent, and
         matches this method only ever needing to run in one direction.
         No-ops on toggling Synchronize Views off, and on any signal
-        arguments -- state is re-read via _synchronize_views_enabled()
+        arguments -- state is re-read via _synchronize_views_checked()
         rather than trusted from whatever stateChanged happened to pass,
         the same as this checkbox's own other handler already does."""
-        if not self._synchronize_views_enabled():
+        if not self._synchronize_views_checked():
             return
         left_combo = getattr(self.left, "tl_metric_combo", None)
         right_combo = getattr(self.right, "tl_metric_combo", None)

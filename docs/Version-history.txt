@@ -110,9 +110,10 @@ One entry per day, under that day's last version, naming the main features
              Windows: Delete no longer fails with "cannot find the path" (slashes); items with
              paths of 260+ characters can go to the undo folder (the Recycle Bin can't take them).
              Settings -> Undo "Always use DirComp undo folders": Delete skips the trash.
-2026.12.23.3 File Explorer mode (one pane, half the window width, nothing compared).
+2026.12.23.4 File Explorer mode (one pane, half the window width, nothing compared).
              Drag'n'drop always on for a drag that starts in the selection; any other
              drag selects rows. Right-click: Hash / Fingerprint, Force rehash.
-             Synchronize Views: Delete, Paste and moves within a pane act on both panes.
+             Synchronize Views: Delete, Paste and moves within a pane act on both panes;
+             in the Duplicate Finder the right list follows the left selection.
              Sticky scroll: markers per line on the last pinned row. "File List View"
              is now called "Treeview".

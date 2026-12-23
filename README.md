@@ -282,9 +282,9 @@ Each pane (left and right) shows files or folders in 2 different views
    ##### Common:
      Your basic Select All, Clear, Invert (selection) and a couple of auxillaries:
      - All Parents - Select an items parents all the way up to the top of the pane's root folder
-     - All Childs - The reverse of the above, selects everything inside a folder
+     - All Childs - Replaces a selected folder with all files (and empty folders) inside it, at all levels. Same as pressing Item Childs repeatedly
      - Item Parent - Select an item's (file or folder) parent folder
-     - Item Child - Select a folders content, but only one level down
+     - Item Childs - Replaces a selected folder with its content, one level down per press. Files and empty folders stay selected
      - Hide selected - hides the selected items (a selected folder is hidden with everything inside it)
        - Similar to File Filter, it hides items from the pane's Treeview.
        - It's a separate hide mechanic, cleared when nothing is selected and the button toggles to "Unhide".

@@ -833,24 +833,42 @@ class DirDropTreeWidget(QTreeWidget):
         marker on `item`'s row because hidden items are missing right there:
         after this row, or before it when it is the folder's first one. An
         expanded folder with nothing but hidden items has no line of its own to show
-        that on, so the line next to its row is marked instead."""
+        that on, so the line next to its row is marked instead. None
+        stands for the top level (its line, see _top_line_kind)."""
         gaps = self.hidden_gaps_provider
-        if gaps is None or not chain:
+        if gaps is None:
             return []
         found = []
-        parent_gaps = gaps(chain[-1])
-        if parent_gaps and None in parent_gaps and chain[-1].child(0) is item:
-            found.append(chain[-1])
+        owners = [None, *chain]  # each line's folder, outermost first
+        parent = owners[-1]
+        parent_gaps = gaps(parent)
+        first = self.topLevelItem(0) if parent is None else parent.child(0)
+        if parent_gaps and None in parent_gaps and first is item:
+            found.append(parent)
         elif item.isExpanded() and item.childCount() == 0 and gaps(item):
-            found.append(chain[-1])
-        for level in range(len(chain) - 1, -1, -1):
-            if next_depth > level + 1:
+            found.append(parent)
+        for depth in range(len(chain), -1, -1):
+            if next_depth > depth:
                 break  # more rows of this folder's contents follow
-            child = item if level == len(chain) - 1 else chain[level + 1]
-            missing = gaps(chain[level])
+            child = item if depth == len(chain) else chain[depth]
+            missing = gaps(owners[depth])
             if missing and child.data(0, PATH_ROLE) in missing:
-                found.append(chain[level])
+                found.append(owners[depth])
         return found
+
+    def _top_line_kind(self, item, chain):
+        """How the top level's guide line -- in the otherwise empty column
+        at the left edge -- behaves on `item`'s row, like _line_kind, or
+        None on a top-level folder's own row: the line stops there, ending
+        on the row before and starting again on the row after."""
+        def stops(row):
+            return row is None or (row.parent() is None and bool(row.data(0, IS_DIR_ROLE)))
+        if not chain and stops(item):
+            return None
+        first, last = stops(self.itemAbove(item)), stops(self.itemBelow(item))
+        if first:
+            return "tip" if last else "out"
+        return "back" if last else "mid"
 
     def _sticky_separator_px(self) -> int:
         return self._sticky_settings()[4]
@@ -939,12 +957,14 @@ class DirDropTreeWidget(QTreeWidget):
         scrolled away between their own row and `below`, the first row shown
         under the pinned ones -- at any depth inside them; the pinned rows
         (`rows`) are not hidden. Settings: Collapsed markers -> "Mark all
-        lines on the Sticky scroll separator line"."""
+        lines on the Sticky scroll separator line". None stands for the
+        top level (its line, see _top_line_kind)."""
         pinned = [row[0] for row in rows]
         hiding = []
-        for ancestor in self._ancestor_chain(item):
+        chain = self._ancestor_chain(item)
+        for ancestor in [None, *chain] if chain else []:
             # At most the pinned rows in between, so this is a short walk.
-            row = self.itemBelow(ancestor)
+            row = self.topLevelItem(0) if ancestor is None else self.itemBelow(ancestor)
             while row is not None and row is not below and any(row is p for p in pinned):
                 row = self.itemBelow(row)
             if row is not None and row is not below:
@@ -1930,6 +1950,7 @@ class DirDropTreeWidget(QTreeWidget):
         # Per-level line widths: a line whose owning folder is selected
         # (and expanded, as it has visible rows below it) is thicker by
         # the highlight increase, never past the next indentation level.
+        # The top level's line (level -1) belongs to no folder.
         widths = [self._effective_thickness(owner, thickness, indent, sel_enabled, sel_increase,
                                             hover_thick)
                   for owner in chain]
@@ -1946,13 +1967,24 @@ class DirDropTreeWidget(QTreeWidget):
         lines_marked = []
         if enabled:
             lines_marked = [*self._last_pinned_marked, *self._lines_with_hidden_items(item, chain, next_depth)]
+        # The top level's line, in the first column. A top-level folder's row
+        # has none, except a piece of its own when it needs a marker.
+        top_kind = self._top_line_kind(item, chain) if enabled else None
+        top_line = top_kind is not None
+        if enabled and not top_line and None in lines_marked:
+            top_kind = "tip"
+        parent_width = widths[-1] if widths else thickness
+
+        def kind_of(level):
+            return top_kind if level < 0 else _line_kind(level, depth, first_child, next_depth)
+
         if marker is None and lines_marked:
             line_marker = int(tuple(self.collapsed_marker_provider())[2])
         else:
             line_marker = marker
         # The font's line height: what every marker is sized from.
         marker_unit = QFontMetricsF(self.font()).height() if line_marker is not None else 16.0
-        if enabled and depth > 0:
+        if enabled and (depth > 0 or top_kind is not None):
             painter.save()
             if shifted:
                 # Only the slanted/curved pieces need it (vertical runs
@@ -1960,14 +1992,15 @@ class DirDropTreeWidget(QTreeWidget):
                 painter.setRenderHint(QPainter.Antialiasing, True)
             y1, y2 = rect.top(), rect.bottom() + 1
             parent_color = None
-            for level in range(depth):
+            for level in range(0 if top_kind is None else -1, depth):
+                owner = chain[level] if level >= 0 else None
                 base_color = _indent_wheel_color(color1, color2, steps, level, reverse)
-                line_w = widths[level]
-                if chain[level] is self._hover_ancestor:
+                line_w = widths[level] if level >= 0 else thickness
+                if owner is not None and owner is self._hover_ancestor:
                     base_color = _press_blend(
                         base_color.name(), hover_color, hover_opacity / 100.0,
                     )
-                if level == depth - 1:
+                if level == depth - 1 and (level >= 0 or top_line):
                     # The immediate parent's line (hover blend and all):
                     # the color of this row's file tick, below.
                     parent_color = base_color
@@ -1980,13 +2013,13 @@ class DirDropTreeWidget(QTreeWidget):
                 # tab's Indentation spin box at any value.
                 x = rect.left() + indent * (level + 1)
                 if (marker is not None and (level == depth - 1 or marker_all)
-                        or any(chain[level] is a for a in lines_marked)):
+                        or any(owner is a for a in lines_marked)):
                     # The line is drawn as usual except for a band in the
                     # middle of the row, where the marker goes instead.
                     height = y2 - y1
                     band_top = y1 + int(round(height * (1 - _MARKER_BAND) / 2))
                     band_bottom = y2 - int(round(height * (1 - _MARKER_BAND) / 2))
-                    kind = _line_kind(level, depth, first_child, next_depth) if shifted else "mid"
+                    kind = kind_of(level) if shifted else "mid"
                     def line_x(y):
                         if not shifted:
                             return x
@@ -2015,7 +2048,7 @@ class DirDropTreeWidget(QTreeWidget):
                     # right.
                     painter.fillRect(QRect(x, y1, line_w, y2 - y1), base_color)
                     continue
-                kind = _line_kind(level, depth, first_child, next_depth)
+                kind = kind_of(level)
                 if kind == "mid":
                     painter.fillRect(QRect(x + half, y1, line_w, y2 - y1), base_color)
                 else:
@@ -2035,23 +2068,24 @@ class DirDropTreeWidget(QTreeWidget):
                     # Level depth-1's line is the one at x0 = this row's
                     # own arrow column's left edge (see the loop above);
                     # a tick on the left of it must also know where the
-                    # line one level further out is (none at depth 1).
+                    # line one level further out is (none at the top level).
                     x0 = rect.left() + indent * depth
+                    has_outer = depth >= 1
                     path = outer_path = None
                     if shifted:
                         path = _line_path(
-                            _line_kind(depth - 1, depth, first_child, next_depth),
+                            kind_of(depth - 1),
                             style, half, height,
                         )
-                        if left_side and depth >= 2:
+                        if left_side and has_outer:
                             outer_path = _line_path(
-                                _line_kind(depth - 2, depth, first_child, next_depth),
+                                kind_of(depth - 2),
                                 style, half, height,
                             )
                     for tick in _tick_rects(
-                        path, outer_path, depth >= 2, x0, indent, widths[-1], length,
+                        path, outer_path, has_outer, x0, indent, parent_width, length,
                         left_side, y1, y2,
-                        bar=widths[-1],
+                        bar=parent_width,
                     ):
                         painter.fillRect(tick, parent_color)
             painter.restore()
@@ -2072,7 +2106,7 @@ class DirDropTreeWidget(QTreeWidget):
             # Diagonal/curved: the parent's line now runs through the
             # middle of this column, so the arrow gets the part of the
             # column to its right instead of the whole width.
-            arrow_shift = (half + (widths[-1] if widths else thickness)) if shifted else 0
+            arrow_shift = (half + parent_width) if shifted else 0
             opt = QStyleOptionViewItem()
             opt.rect = QRect(
                 rect.left() + indent * depth + arrow_shift, rect.top(),

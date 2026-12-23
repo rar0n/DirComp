@@ -65,6 +65,7 @@ Back up your files! (And also your folders!)
   - Pin outermost or innermost folders, up to a portion of the Treeview
 - Indentation lines in different styles
   - Optional indentation line breaks for collapsed folders, hidden items or sticky scroll pinned folders
+  - A line for the top level too
   - Color gradients for deeper levels.
 - Save selected items as a plain text list
 - Dynamically re-organized Settings tab groups

@@ -310,15 +310,23 @@ class HideOpsMixin:
         return max(0, self._tree_listable_count(pane) - listed)
 
     def _hidden_item_gaps(self, tree, folder):
-        """Where hidden items are missing among `folder`'s rows: the path
-        of the row right before each gap, None for a gap before the first
-        row. Items that wouldn't be listed anyway (File Filter, List Files/
+        """Where hidden items are missing among `folder`'s rows (None: the
+        top-level rows): the path of the row right before each gap, None
+        for a gap before the first row. Items that wouldn't be listed anyway (File Filter, List Files/
         Directories) don't count. For Collapsed markers -> "Mark hidden
         items"; kept in the tree's hidden_gaps_cache."""
         pane = self._pane_for_tree(tree)
-        if not self._pane_hiding(pane) or not folder.data(0, IS_DIR_ROLE):
+        if not self._pane_hiding(pane):
             return None
-        path = folder.data(0, PATH_ROLE)
+        if folder is None:
+            if self._duplicate_mode_active() and pane is self.right:
+                return None  # a list of files from all over
+            path = pane.hide_root
+            folder = tree.invisibleRootItem()
+        elif folder.data(0, IS_DIR_ROLE):
+            path = folder.data(0, PATH_ROLE)
+        else:
+            return None
         column = getattr(tree, "_sort_column", None)
         ascending = column is None or getattr(tree, "_sort_ascending", True)
         key = (self._hide_generation(), column, ascending, folder.childCount())

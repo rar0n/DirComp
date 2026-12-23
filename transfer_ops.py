@@ -779,6 +779,7 @@ class TransferMixin:
 
     def _set_clipboard_paths(self, paths, cut: bool, base_dir):
         self._clipboard_source_base_dir = base_dir
+        self._clipboard_mirror = None
         urls = [QUrl.fromLocalFile(p) for p in paths]
         mime = QMimeData()
         mime.setUrls(urls)
@@ -799,6 +800,7 @@ class TransferMixin:
         base_dir = pane.entry.text()
         file_paths = [item.data(0, PATH_ROLE) for item in selected_items]
         self._clipboard_source_base_dir = base_dir
+        self._note_clipboard_source(pane, file_paths)
         urls = [QUrl.fromLocalFile(p) for p in file_paths]
 
         mime = QMimeData()
@@ -852,15 +854,23 @@ class TransferMixin:
         # delete it for good, so ask first (see trash_compat).
         permanent, to_stash = [], []
         undo_on = self._undo_recording()
+        # Synchronize Views (Compare Folders): the other pane's copies too,
+        # with a warning of its own instead of the plain question below.
+        in_folders = undo_on and bool(getattr(self, "_undo_always_folders", False))
+        matches = self._confirm_mirror_delete(
+            pane, paths, f"DirComp's undo folder ({self._undo_folder_name()})" if in_folders else "the trash")
+        if matches is None:
+            return
+        confirmed = matches is not False
+        paths = paths + (matches or [])
         # Settings -> Undo -> "Always use DirComp undo folders": every item
         # goes to its drive's undo folder instead (no Recycle Bin, so no
         # long-path question either); those that can't go there fall back
         # to the trash below.
-        always_folders = undo_on and bool(getattr(self, "_undo_always_folders", False))
-        if always_folders:
+        if in_folders:
             to_stash, paths = paths, []
             n = len(to_stash)
-            choice = QMessageBox.question(
+            choice = QMessageBox.Yes if confirmed else QMessageBox.question(
                 self, "Delete",
                 f"Move {n} item{'' if n == 1 else 's'} to DirComp's undo folder "
                 f"({self._undo_folder_name()})?",
@@ -913,7 +923,7 @@ class TransferMixin:
             if not paths and not permanent and not to_stash:
                 return
 
-        if paths:
+        if paths and not confirmed:
             also = (f"\n(And delete {len(permanent)} permanently.)" if permanent else
                     f"\n(And move {len(to_stash)} to the undo folder.)" if to_stash else "")
             choice = QMessageBox.question(
@@ -981,14 +991,15 @@ class TransferMixin:
         # Nothing to undo if none of them was found in the trash.
         if actions:
             n = len(actions)
-            self._undo_record("delete", f"Delete {n} item{'s' if n != 1 else ''}", actions,
+            self._undo_record("delete", f"Delete {n} item{'s' if n != 1 else ''}"
+                              + (" (both panes)" if matches else ""), actions,
                               backup_dirs=stash.session_dirs if stash else None,
                               extra={"bytes_by_undo_dir": stash.bytes_by_undo_dir} if stash else None)
         elif stash is not None:
             for d in stash.session_dirs:
                 shutil.rmtree(d, ignore_errors=True)
 
-        if pane is self._cut_source_pane:
+        if pane is self._cut_source_pane or (matches and self._cut_source_pane is not None):
             self._clear_cut_marks()
 
         self.update_listings(initiating_pane=pane)
@@ -1410,7 +1421,7 @@ class TransferMixin:
                 if overwrite_policy is None:
                     choice = QMessageBox.question(
                         self, "Overwrite?",
-                        f"'{os.path.basename(dest)}' already exists in the destination. Overwrite it?",
+                        f"'{os.path.basename(dest)}' already exists in\n{os.path.dirname(dest)}\n\nOverwrite it?",
                         QMessageBox.Yes | QMessageBox.YesToAll | QMessageBox.No
                         | QMessageBox.NoToAll | QMessageBox.Cancel,
                     )
@@ -1929,16 +1940,18 @@ class TransferMixin:
             if answer != QMessageBox.Yes:
                 return
 
+        mirror_roots = self._clipboard_mirror_roots(pane, paths)
         if keep_path:
             rel_root = self._safe_rel_root(paths, self._clipboard_source_base_dir)
-            self._paste_paths(pane, paths, base_dir, cut, rel_root, from_clipboard=True, extra_dirs=targets[1:])
+            self._paste_paths(pane, paths, base_dir, cut, rel_root, from_clipboard=True, extra_dirs=targets[1:],
+                              mirror_roots=mirror_roots)
             return
         plan = self._flat_paste_plan(paths, targets, cut)
         if plan is None:
             return  # Cancel
         names_by_target, overwrite = plan
         self._paste_paths(pane, paths, base_dir, cut, None, from_clipboard=True, extra_dirs=targets[1:],
-                          names_by_target=names_by_target, overwrite_policy=overwrite)
+                          names_by_target=names_by_target, overwrite_policy=overwrite, mirror_roots=mirror_roots)
 
     @staticmethod
     def _numbered_name(name: str, is_dir: bool, taken: set) -> str:
@@ -2040,7 +2053,7 @@ class TransferMixin:
 
     def _on_paths_dropped(self, pane: DirectoryPane, paths, target_dir: str, move: bool, source_tree):
         """Items dragged from one of the file lists and dropped on `pane`
-        with Ctrl or Shift held (see DirDropTreeWidget._internal_drop_plan
+        (see DirDropTreeWidget._internal_drop_plan
         for move/copy and the target): into `target_dir`, or the pane's own
         folder when that is "". Works as Paste does -- items directly into
         the folder by name, the same Overwrite / Rename / Cancel question
@@ -2060,13 +2073,15 @@ class TransferMixin:
             if plan is None:
                 return  # Cancel
             names_by_target, overwrite = plan
+            roots = self._mirror_roots(pane) if source_pane is pane else None
             self._paste_paths(pane, list(paths), base_dir, move, None, source_pane=source_pane,
-                              names_by_target=names_by_target, overwrite_policy=overwrite)
+                              names_by_target=names_by_target, overwrite_policy=overwrite,
+                              mirror_roots=roots[1:] if roots else None)
         QTimer.singleShot(0, run)
 
     def _paste_paths(self, pane: DirectoryPane, paths, base_dir: str, cut: bool, rel_root,
                      from_clipboard: bool = False, source_pane: "DirectoryPane | None" = None,
-                     extra_dirs=(), names_by_target=None, overwrite_policy=None):
+                     extra_dirs=(), names_by_target=None, overwrite_policy=None, mirror_roots=None):
         """Copies (or, `cut`, moves) `paths` into `base_dir` and selects the
         results in `pane` -- the second half of Paste, also used for drops.
         `from_clipboard` clears the clipboard/cut marks after a move; a drop
@@ -2074,7 +2089,14 @@ class TransferMixin:
         copy (when it is another pane). `extra_dirs`: further folders to copy
         into as well (never with a move). `names_by_target` /
         `overwrite_policy`: Paste's answer to name conflicts, per target
-        folder (see _flat_paste_plan / _transfer_paths)."""
+        folder (see _flat_paste_plan / _transfer_paths). `mirror_roots`: set
+        when `paths` come from `pane` itself, so that Synchronize Views does
+        the same with their counterparts in the other pane (see
+        MirrorOpsMixin._mirror_for_transfer); names already taken over there
+        are asked about on their own, never overwritten by the answer given
+        for this pane."""
+        mirror = self._mirror_for_transfer(pane, paths, mirror_roots)
+        mirrored = False
         progress = self._start_transfer_progress(label="Enumerating...", pane=pane)
         errors, dest_paths = [], []
         self._undo_capture_begin()
@@ -2088,11 +2110,29 @@ class TransferMixin:
                     dest_paths += part_paths
                     if progress.cancelled:
                         break
+                    other_dir = mirror[1](dest_dir) if mirror and mirror[0] else None
+                    if other_dir is None:
+                        continue
+                    try:
+                        self._makedirs_recorded(other_dir)
+                    except OSError as e:
+                        errors.append(f"{other_dir}: {e}")
+                        continue
+                    names = (names_by_target or {}).get(dest_dir) or {}
+                    part_errors, part_paths = self._transfer_paths(
+                        list(mirror[0].values()), other_dir, move=cut,
+                        rel_root=mirror_roots[1] if rel_root else None, progress=progress,
+                        names={match: names[p] for p, match in mirror[0].items() if p in names})
+                    errors += part_errors
+                    mirrored = mirrored or bool(part_paths)
+                    if progress.cancelled:
+                        break
             finally:
                 n = len(self._dedupe_nested_paths(list(paths)))
                 verb = ("Drop-move" if cut else "Drop-copy") if source_pane is not None else ("Cut-paste" if cut else "Paste")
                 self._undo_capture_commit(f"{verb} {n} item{'s' if n != 1 else ''} "
-                                          f"into {os.path.basename(os.path.normpath(base_dir)) or base_dir}")
+                                          f"into {os.path.basename(os.path.normpath(base_dir)) or base_dir}"
+                                          + (" (both panes)" if mirrored else ""))
 
             if cut and from_clipboard:
                 QApplication.clipboard().clear()
@@ -2203,6 +2243,9 @@ class TransferMixin:
         rel_root = self._safe_rel_root(folder_paths, self._clipboard_source_base_dir)
         recursive = self._recursive_folder_contents_enabled()
         top_set = set(folder_paths)
+        # Synchronize Views, pasted within one pane: the same new folders in
+        # the other pane (as New Folder does).
+        mirror = self._mirror_for_transfer(pane, folder_paths, self._clipboard_mirror_roots(pane, folder_paths))
 
         def dest_for(src, base_dir):
             rel = os.path.relpath(src, rel_root) if rel_root else os.path.basename(src)
@@ -2228,6 +2271,9 @@ class TransferMixin:
                             self._makedirs_recorded(dest)
                             if d in top_set and dest not in dest_paths:
                                 dest_paths.append(dest)
+                            other_dest = mirror[1](dest) if mirror else None
+                            if other_dest:
+                                self._makedirs_recorded(other_dest)
                         except OSError as e:
                             errors.append(f"{d} -> {base_dir}: {e}")
                     if stop:

@@ -601,12 +601,11 @@ class DirDropTreeWidget(QTreeWidget):
     """QTreeWidget that:
     - accepts a dropped directory from outside (a file manager) and
       navigates this view into it
-    - lets selected items be dragged with Ctrl (copy) or Shift (move) held:
-      out as real files/folders, e.g. onto a file manager window, or onto
-      this or the other pane, into the folder they are dropped on or in (see
-      _internal_drop_plan). The drag has to start on a selected row
-      (2026-12-23): anywhere else, and without a key, dragging selects rows
-      -- see mousePressEvent.
+    - lets selected items be dragged: out as real files/folders, e.g. onto a
+      file manager window, or onto this or the other pane, into the folder
+      they are dropped on or in, moved or copied (see _internal_drop_plan).
+      The drag has to start on a selected row (2026-12-23): anywhere else,
+      dragging selects rows -- see mousePressEvent.
     """
     directoryDropped = Signal(str)
     # (paths, target folder or "" for this pane's own root, move?, source tree)
@@ -693,9 +692,11 @@ class DirDropTreeWidget(QTreeWidget):
         # row the selection currently reaches. "row": the press was on a
         # row's name/columns or below the rows, and Qt has handled it.
         self._dsel = None
-        # A Ctrl/Shift press on a selected row, which starts dragging the
+        # A press on a selected row, which starts dragging the
         # selected files once moved (see _file_drag_press), or None.
         self._file_press = None
+        # The folder whose pinned row was just clicked, for a double-click.
+        self._sticky_clicked = None
         # Where a Shift range starts: the row last pressed without Shift
         # (see _shift_anchor).
         self._range_anchor = None
@@ -1176,12 +1177,16 @@ class DirDropTreeWidget(QTreeWidget):
         (never collapsing it). A double-click then lands on its real row."""
         self.scrollTo(self.indexFromItem(item, 0), QAbstractItemView.PositionAtTop)
         self._sticky_select(item, modifiers)
+        self._sticky_clicked = item
 
     def mouseReleaseEvent(self, event):
         press = self._file_press
         if press is not None and event.button() == Qt.LeftButton:
-            # Ctrl/Shift on a selected row, but not dragged: a plain click.
+            # On a selected row, but not dragged: a plain click.
             self._file_press = None
+            if press["qt"]:
+                super().mouseReleaseEvent(event)
+                return
             if press["sticky"]:
                 self._sticky_click(press["item"], press["modifiers"])
             else:
@@ -1217,6 +1222,13 @@ class DirDropTreeWidget(QTreeWidget):
         super().mouseReleaseEvent(event)
 
     def mouseDoubleClickEvent(self, event):
+        clicked, self._sticky_clicked = self._sticky_clicked, None
+        if clicked is not None and event.button() == Qt.LeftButton:
+            # On a pinned row: opens its folder, whatever row the first
+            # click's scrolling has put here (Qt didn't see that click).
+            event.accept()
+            self.itemDoubleClicked.emit(clicked, 0)
+            return
         if self._sticky_hit(event.position().toPoint()) is not None:
             # Still on a pinned row (its folder couldn't be scrolled to
             # that spot): the first press already selected it.
@@ -1588,6 +1600,7 @@ class DirDropTreeWidget(QTreeWidget):
 
     def mousePressEvent(self, event):
         self._sticky_swallow_release = False
+        self._sticky_clicked = None
         hit = self._sticky_hit(event.position().toPoint())
         if event.button() == Qt.RightButton:
             # A right-click never changes the selection (2026-12-20): the
@@ -1681,22 +1694,25 @@ class DirDropTreeWidget(QTreeWidget):
         super().mousePressEvent(event)
 
     def _file_drag_press(self, event, pinned) -> bool:
-        """A left press with Ctrl or Shift held on the name/columns of a
-        selected row (`pinned`: the pinned row under the pointer, if any) is
-        the start of dragging the selected files -- if the pointer then moves
-        (see mouseMoveEvent); released in place it is the click it always
-        was. On a row that isn't selected, or in the indentation area, Ctrl /
-        Shift select instead. True when this press is one of those."""
-        if not event.modifiers() & (Qt.ControlModifier | Qt.ShiftModifier):
-            return False
+        """A left press on the name/columns of a selected row (`pinned`: the
+        pinned row under the pointer, if any) is the start of dragging the
+        selected files -- if the pointer then moves (see mouseMoveEvent);
+        released in place it is the click it always was. On a row that isn't
+        selected, or in the indentation area, a drag selects instead. True
+        when this press is one of those."""
         pos = event.position().toPoint()
         item = pinned or self.itemAt(pos)
         if item is None or not item.isSelected() or getattr(self, "items_not_draggable", False):
             return False
         if pos.x() < self.visualItemRect(item).left():
             return False
+        # Without Ctrl/Shift Qt gets the press and the release: it keeps the
+        # selection until the release, and a double-click needs its press.
+        to_qt = pinned is None and not event.modifiers() & (Qt.ControlModifier | Qt.ShiftModifier)
+        if to_qt:
+            super().mousePressEvent(event)
         self._file_press = {"press": pos, "item": item, "sticky": pinned is not None,
-                            "modifiers": event.modifiers()}
+                            "modifiers": event.modifiers(), "qt": to_qt}
         return True
 
     def _reveal_ancestor(self, ancestor):
@@ -2057,18 +2073,18 @@ class DirDropTreeWidget(QTreeWidget):
         pane, or this one): (paths, target folder or "" for this pane's own
         root, move) when dropping here would do something, else None.
 
-        Ctrl copies, Shift moves (Shift wins if both are held), within a
-        pane as across them, whatever drives they are on. With neither key
-        held at the drop nothing happens. Dropped on a folder row the items
-        go into that folder, on a file row into that file's folder, anywhere
-        else into the pane's own folder."""
+        A plain drop moves within one pane and copies across panes (whatever
+        drives they are on); Ctrl copies, Shift moves (Shift wins if both are
+        held). Dropped on a folder row the items go into that folder, on a
+        file row into that file's folder, anywhere else into the pane's own
+        folder."""
         modifiers = event.modifiers()
         if modifiers & Qt.ShiftModifier:
             move = True
         elif modifiers & Qt.ControlModifier:
             move = False
         else:
-            return None
+            move = event.source() is self
         paths = [u.toLocalFile() for u in event.mimeData().urls() if u.isLocalFile()]
         if not paths:
             return None

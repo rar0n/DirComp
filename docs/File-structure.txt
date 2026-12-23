@@ -20,6 +20,7 @@ duplicate_ops.py       -   696 - Duplicate Finder mode: duplicate groups, colors
 file_filter_tab.py     -   249 - File Filter List (Settings tab) behind the Global File Filter drop-down (FileFilterTabMixin)
 link_ops.py            -   270 - Linked folders: Link folders (Both Panes), following links on folder open, Settings tab table (LinkOpsMixin)
 hide_ops.py            -   300 - "Hide selected" / "Unhide" toggle (Select group) / "Show all" (Both Panes): per-pane hidden paths (HideOpsMixin)
+mirror_ops.py          -   179 - Synchronize Views: file operations done to the matching items in the other pane too, Delete warning (MirrorOpsMixin)
 hash_cache_store.py    -   384 - persistent hash cache: one SQLite file (HashCacheStore), no Qt
 hash_ops.py            -   693 - per-pane Hash button: hashing, RAM + persistent cache, progress (HashOpsMixin)
 listing_ops.py         -  1968 - populating, refreshing and sorting each pane's file list (ListingMixin)
@@ -226,8 +227,8 @@ GNOME/Nemo/Nautilus/Dolphin-compatible drag source (see
 scroll: the rows of the folders you are scrolling through stay pinned at the
 top of the list (Settings > Treeview > Sticky scroll). A drag selects rows
 wherever it starts (Ctrl adds), auto-scrolling past the top/bottom -- except
-with Ctrl (copy) or Shift (move) held on a selected row, which drags the
-selected files. A click in the indentation area still jumps to the clicked
+on a selected row, which drags the selected files (moves within a pane,
+copies elsewhere; Ctrl copies, Shift moves). A click in the indentation area still jumps to the clicked
 guide line's folder or selects the row.
 
 

@@ -236,7 +236,7 @@ File listings depend on:
 
 - ### File Explorer mode
 
-  Only the left pane, in a window half as wide, and nothing is compared. Turn it on with the option in Quick Options or the Settings tab. Click Compare Folders or Duplicate Finder (or untick the option) to leave it.
+  Only the left pane, in a window half as wide, and nothing is compared. Turn it on with the option in Quick Options or the Settings tab. Click Compare Folders or Duplicate Finder (or untick the option) to leave it. Clicking the mode button that is already pressed in also switches to it.
 
 
 
@@ -303,7 +303,7 @@ Each pane (left and right) shows files or folders in 2 different views
     - Right-click > File operations also has **Hash** / **Fingerprint** (skips files already hashed) and **Force rehash**, for the selected items or the folder you right-click in. Needs one of those two comparison types.
 
   - #### Drag'n'drop
-    Hold **Ctrl** (copy) or **Shift** (move) and drag an already selected item, within a pane, to the other pane or to another program. Any other drag selects rows.
+    Drag from inside the selection to drag'n'drop it: within a pane it moves, to the other pane or another program it copies. Hold **Ctrl** to copy or **Shift** to move instead. A drag that starts outside the selection selects rows.
 
   - #### Both Panes buttons
     Functions that act on both panes:
@@ -325,6 +325,7 @@ Each pane (left and right) shows files or folders in 2 different views
   - ### Quick Options (lower right)
     This is just an excerpt from the Settings tab
     - Synchronize Views - Scrolling and selections are synchonized between views, if possible.
+      - In Compare Folders mode, file operations within a pane (Delete, Rename, New Folder, Dates, moving and copying to another folder in it) are also done to the items in the same place in the other pane. Delete asks first, and can be limited to the one pane.
     - Symmetrical (ish) GUI - Whether or not (most of) the buttons on the right pane have mirrored placements from the left pane.
     - Recursive Folder Selections - Sets wither all folders are scanned (on), or only the already expanded ones (off)
       - Expand to Selection - If the above is on, selects if the folder is expanded in the Treeview, if something inside it is selected (E.G via a Select button)

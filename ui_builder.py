@@ -823,11 +823,12 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         self.mode_duplicate_button = QPushButton("Duplicate Finder", cluster)
         self.mode_duplicate_button.setToolTip(
             "Duplicate Finder mode: the left pane is searched for duplicate files, "
-            "listed in the right pane."
+            "listed in the right pane (click again for File Explorer mode)."
         )
         self.mode_compare_button = QPushButton("Compare Folders", cluster)
         self.mode_compare_button.setToolTip(
-            "Compare Folders mode: the two panes' folders are compared with each other."
+            "Compare Folders mode: the two panes' folders are compared with each other "
+            "(click again for File Explorer mode)."
         )
         for button in (self.mode_duplicate_button, self.mode_compare_button):
             button.setCheckable(True)
@@ -835,9 +836,8 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             mode_group.addButton(button)
         self.mode_compare_button.setChecked(self._dual_pane_enabled)
         self.mode_duplicate_button.setChecked(self._duplicate_mode_active())
-        # clicked, not toggled: only a real click on the *other* button
-        # changes mode (the exclusive group already keeps the current
-        # one pressed in); the checkbox's own handler does the rebuild.
+        # clicked, not toggled: only a real click changes mode -- on the
+        # pressed-in button to File Explorer mode (see _request_mode).
         self.mode_duplicate_button.clicked.connect(lambda checked=False: self._request_mode(False))
         self.mode_compare_button.clicked.connect(lambda checked=False: self._request_mode(True))
 
@@ -1072,9 +1072,10 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
                 pass  # replaced by a UI rebuild
 
     def _request_mode(self, compare_folders: bool):
-        """A mode button was clicked: switch to that mode if it isn't the
-        current one."""
-        self._switch_mode(dual=compare_folders, explorer=False)
+        """A mode button was clicked: switch to that mode, or, if it is the
+        current one (its button is pressed in), to File Explorer mode."""
+        current = self._dual_pane_enabled if compare_folders else self._duplicate_mode_active()
+        self._switch_mode(dual=compare_folders and not current, explorer=current)
 
     # ------------------------------------------------------- Rebuild/state
 
@@ -2288,7 +2289,8 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
 
         self.synchronize_views_cb = QCheckBox("Synchronize Views")
         self.synchronize_views_cb.setToolTip(
-            "Synchronize Views: keep the two panes' scrolling, selection and expanded folders in step."
+            "Synchronize Views: keep the two panes' scrolling, selection and expanded folders in step, "
+            "and do file operations on the matching items in both."
         )
         if one_line:
             self.synchronize_views_cb.setParent(group)

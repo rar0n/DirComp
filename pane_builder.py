@@ -164,8 +164,6 @@ class PaneBuilderMixin:
             self._indent_mark_all_lines, self._indent_mark_last_pinned,
         )
         tree.empty_folder_provider = self._folder_lists_nothing
-        tree.hidden_gaps_provider = lambda folder: (
-            self._hidden_item_gaps(tree, folder) if self._indent_mark_hidden else None)
         tree.header().setSectionResizeMode(QHeaderView.Interactive)
         tree.header().setStretchLastSection(False)
         tree.setColumnWidth(1, 90)

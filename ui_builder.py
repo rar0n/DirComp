@@ -311,7 +311,6 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             # _collapsed_marker_for). Per theme (persisted widgets).
             self._indent_mark_sticky = True
             self._indent_mark_collapsed = False
-            self._indent_mark_hidden = False
             self._indent_marker_style = 0  # dnd_widgets.MARKER_GAP
             self._indent_mark_all_lines = False
             self._indent_mark_last_pinned = False

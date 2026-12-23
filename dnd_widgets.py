@@ -673,15 +673,9 @@ class DirDropTreeWidget(QTreeWidget):
         # folders, mark collapsed folders, marker shape, mark every line on
         # the row, mark the last pinned row's lines) -- see _collapsed_marker_for / drawBranches.
         self.collapsed_marker_provider = None
-        # Set by the owner to a callable(folder item) telling where in its
-        # contents hidden items are missing, or None ("Mark hidden items",
-        # see HideOpsMixin._hidden_item_gaps); its answers are kept until
-        # the rows change (doItemsLayout).
-        self.hidden_gaps_provider = None
         # Set by the owner to a callable(folder item): does the folder have
         # nothing to list? (see _would_list_rows)
         self.empty_folder_provider = None
-        self.hidden_gaps_cache = {}
         # While a pinned row is being painted: (its folder, the row shown
         # right below it) -- so drawBranches can tell whether that folder's
         # contents are hidden (see _collapsed_marker_for).
@@ -839,42 +833,6 @@ class DirDropTreeWidget(QTreeWidget):
             return False
         empty = self.empty_folder_provider
         return empty is None or not empty(item)
-
-    def doItemsLayout(self):
-        self.hidden_gaps_cache.clear()
-        super().doItemsLayout()
-
-    def _lines_with_hidden_items(self, item, chain, next_depth) -> list:
-        """The folders of `chain` (`item`'s ancestors) whose line gets a
-        marker on `item`'s row because hidden items are missing right there:
-        after this row, or before it when it is the folder's first one. An
-        expanded folder with nothing but hidden items has no line of its
-        own to show that on, so the line next to its row is marked instead.
-        TOP_LEVEL stands for the top level's line."""
-        provider = self.hidden_gaps_provider
-        if provider is None:
-            return []
-
-        def gaps(owner):
-            return provider(None if owner is TOP_LEVEL else owner)
-
-        found = []
-        owners = [TOP_LEVEL, *chain]  # each line's folder, outermost first
-        parent = owners[-1]
-        parent_gaps = gaps(parent)
-        first = self.topLevelItem(0) if parent is TOP_LEVEL else parent.child(0)
-        if parent_gaps and None in parent_gaps and first is item:
-            found.append(parent)
-        elif item.isExpanded() and item.childCount() == 0 and gaps(item):
-            found.append(parent)
-        for depth in range(len(chain), -1, -1):
-            if next_depth > depth:
-                break  # more rows of this folder's contents follow
-            child = item if depth == len(chain) else chain[depth]
-            missing = gaps(owners[depth])
-            if missing and child.data(0, PATH_ROLE) in missing:
-                found.append(owners[depth])
-        return found
 
     def _sticky_separator_px(self) -> int:
         return self._sticky_settings()[4]
@@ -1984,11 +1942,9 @@ class DirDropTreeWidget(QTreeWidget):
         marker_all = (marker is not None and self.collapsed_marker_provider is not None
                       and len(tuple(self.collapsed_marker_provider())) > 3
                       and bool(tuple(self.collapsed_marker_provider())[3]))
-        # "Mark all lines on the Sticky scroll separator line" and "Mark
-        # hidden items": each line for itself.
-        lines_marked = []
-        if enabled:
-            lines_marked = [*self._last_pinned_marked, *self._lines_with_hidden_items(item, chain, next_depth)]
+        # "Mark all lines on the Sticky scroll separator line": each line for
+        # itself.
+        lines_marked = self._last_pinned_marked if enabled else ()
         if marker is None and lines_marked:
             line_marker = int(tuple(self.collapsed_marker_provider())[2])
         else:

@@ -8,8 +8,8 @@ ContextMenuMixin: the Treeview's right-click menu.
     Clipboard special...  >  Copy flat, Copy --> (<-- Copy), Move --> (<-- Move),
                              Relative Paste, Paste Folders only, Copy Metadata >
     ------------------
-    File operations...  >  New Folder, Rename, Change dates..., Delete   (the File Op group's)
-                           | Hash / Fingerprint, Force rehash
+    File operations...  >  New Folder, Rename, Change dates...   (the File Op group's)
+                           | Hash / Fingerprint, Force rehash | Delete
     ------------------
     Select all / Clear selection
     Select...  >  the rest of the Select group (Invert, Hide, Missing, ...)
@@ -386,7 +386,7 @@ class ContextMenuMixin:
         special.addMenu(copy_metadata)
         menu.addSeparator()
 
-        # File operations: the File Op group's buttons, same order. New
+        # File operations: the File Op group's buttons, Delete last. New
         # Folder goes into the right-clicked spot's folder; Rename (the
         # batch rename dialog for several items) and Delete (to the trash,
         # with its usual confirmation) act on the selection.
@@ -401,7 +401,6 @@ class ContextMenuMixin:
             has_sel and not getattr(pane, "snapshot_file", None))
         add(file_ops, "Change dates...", lambda: self.change_dates(pane),
             has_sel and not getattr(pane, "snapshot_file", None))
-        add(file_ops, "Delete", lambda: self.delete_selected(pane), has_sel)
         file_ops.addSeparator()
         if clicked is not None and clicked.isSelected():
             hash_roots, hash_what = paths, "selected"
@@ -416,6 +415,8 @@ class ContextMenuMixin:
         add(file_ops, f"{hash_name} {hash_what}".strip(), lambda: self._hash_paths(pane, hash_roots), hash_ok)
         add(file_ops, f"Force rehash {hash_what}".strip(),
             lambda: self._hash_paths(pane, hash_roots, rehash=True), hash_ok)
+        file_ops.addSeparator()
+        add(file_ops, "Delete", lambda: self.delete_selected(pane), has_sel)
         menu.addSeparator()
 
         # Selection: Select all and Clear selection here, the rest of the

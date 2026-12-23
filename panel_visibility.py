@@ -43,7 +43,7 @@ class PanelVisibilityMixin:
                 self._mirror_checkbox(self.show_statistics_view_cb))
 
     def _fill_filter_options(self):
-        """Statistics View, Buttons and File Explorer mode in the Global File
+        """Statistics View, Buttons and 1-pane mode in the Global File
         Filter's second row, after Ignore case -- the same place in every
         mode, in a group that stays when the buttons are hidden
         (2026-12-23)."""
@@ -84,7 +84,7 @@ class PanelVisibilityMixin:
             # Quick Options / Extra copies keep.
             kept = {getattr(self, "undo_button", None), getattr(self, "cancel_button", None)}
             for button in getattr(self, "_both_panes_buttons", ()):
-                # (File Explorer mode's three always fit.)
+                # (1-pane mode's three always fit.)
                 if button not in kept and not self._explorer_mode:
                     button.setVisible(show)
             group = getattr(self, "both_panes_group", None)
@@ -93,7 +93,7 @@ class PanelVisibilityMixin:
                 group.updateGeometry()
             if not dual:
                 # The upper part of the Duplicate Finder block; "Extra copies
-                # keep" stays. File Explorer mode: Quick Options.
+                # keep" stays. 1-pane mode: Quick Options.
                 for name in ("comparison_copy_group", "global_options_group"):
                     group = getattr(self, name, None)
                     if group is not None:

@@ -101,7 +101,7 @@ _TOPOLOGIES = (
 )
 _ALL_STACKED = 6
 
-# File Explorer mode (one pane): the Select and Clipboard groups lack the
+# 1-pane mode (one pane): the Select and Clipboard groups lack the
 # buttons that need a second pane, and wrap row by row in these column counts
 # -- Select in at most 2, which leaves Quick Options room beside the groups.
 _EXPLORER_NATURAL_COLS = {"select": 2, "file_op": 1, "clipboard": 2}
@@ -311,7 +311,7 @@ class ResponsiveLayoutMixin:
             # in the semantic grid already is, for 4 and 3 columns).
             corner_index = buttons.index(pane.select_plain_buttons["clear"])
             empty = {i for i, b in enumerate(buttons) if b is None}
-        # File Explorer mode's Select group wraps row by row, like the others.
+        # 1-pane mode's Select group wraps row by row, like the others.
         cell_key = "clipboard" if getattr(pane, "explorer_layout", False) else key
         for i, row, col in self._cell_positions(cell_key, len(buttons), cols, mirrored, corner_index, empty, dup):
             if buttons[i] is not None:

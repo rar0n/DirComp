@@ -6,7 +6,7 @@ Python app for Windows and Linux (Tested Windows 10 (not everything yet) and Lin
 ## Three modes
 - Compare Folders
 - Duplicate Finder
-- File Explorer mode (one pane)
+- 1-pane mode (like a file explorer)
 
 
 ## **IMPORTANT NOTE !**
@@ -236,7 +236,7 @@ File listings depend on:
 
   In this mode, the right pane's button groups is swapped for most of the **Comparison Options** settings.
 
-- ### File Explorer mode
+- ### 1-pane mode
 
   Only the left pane, in a window half as wide, and nothing is compared. Turn it on with the option in Global File Filter or the Settings tab. Click Compare Folders (or untick the option) to leave it. Clicking the mode button that is already pressed in also switches to it.
 
@@ -323,7 +323,7 @@ Each pane (left and right) shows files or folders in 2 different views
     - Multiple entries are OR'ed together
     - Optionally invert the whole filter
     - Clear button clears it.
-    - Also here, in every mode: Statistics View and Buttons (show or hide those parts) and File Explorer mode.
+    - Also here, in every mode: Statistics View and Buttons (show or hide those parts) and 1-pane mode.
 
   - ### Quick Options (lower right)
     This is just an excerpt from the Settings tab

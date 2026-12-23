@@ -46,7 +46,7 @@ from name_filter_ops import _compile_term
 class DuplicateFinderMixin:
     def _duplicate_mode_active(self) -> bool:
         """The left pane is searched for duplicates (neither Compare Folders
-        nor File Explorer mode)."""
+        nor 1-pane mode)."""
         return not getattr(self, "_dual_pane_enabled", True) and not getattr(self, "_explorer_mode", False)
 
     # ------------------------------------------------------------- Scope

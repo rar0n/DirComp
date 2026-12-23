@@ -26,7 +26,7 @@ TIMELINE_SCROLLBAR_RANGE = 100_000
 # Shown in the window title: YYYY.MM.DD.N -- the date of the change, N
 # counting the versions made on the same day (1, 2, ...). Bump on every batch
 # (every branch/commit batch that changes the program), not just now and then.
-APP_VERSION = "2026.12.23.5"
+APP_VERSION = "2026.12.23.6"
 # The author tag shown in front of the version in the window title.
 APP_AUTHOR = "raron"
 # The app's name: in full in the title bar, short on the startup splash.
@@ -177,7 +177,7 @@ PANE_TIMELINE_HEIGHT = 220
 # down to this width; the other widgets' own minimum size hints can still
 # keep the window from actually getting this small.
 MINIMUM_WINDOW_WIDTH = 850
-# The same in File Explorer mode (one pane; half of a 1366 px screen is 683).
+# The same in 1-pane mode (one pane; half of a 1366 px screen is 683).
 MINIMUM_EXPLORER_WIDTH = 600
 
 # Explicit disabled-state color for the Global Options dependent

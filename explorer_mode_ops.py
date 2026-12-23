@@ -1,15 +1,15 @@
 """
-ExplorerModeMixin: File Explorer mode (2026-12-23) -- only the left pane, in a
+ExplorerModeMixin: 1-pane mode (2026-12-23) -- only the left pane, in a
 window half as wide, with nothing compared -- and the switch between the
 app's three modes:
 
   Compare Folders    _dual_pane_enabled
   Duplicate Finder   neither flag (_duplicate_mode_active)
-  File Explorer      _explorer_mode (_dual_pane_enabled is off)
+  1-pane mode        _explorer_mode (_dual_pane_enabled is off)
 
-File Explorer mode is a saved setting (Settings -> Options, with a copy on
+1-pane mode is a saved setting (Settings -> Options, with a copy on
 the Main tab); the other two are picked with the mode buttons only, which
-also leave File Explorer mode. Unticking the option goes back to the mode it
+also leave 1-pane mode. Unticking the option goes back to the mode it
 was switched on from.
 
 The right pane's widgets still exist (every other mixin relies on them) but
@@ -19,8 +19,8 @@ LinkOpsMixin). It is re-read when Compare Folders comes back.
 
 Main tab layout, below the pane (ExplorerBottomLayout): the button groups
 without what needs a second pane, Quick Options right-aligned beside them,
-under those the Global File Filter (with the Statistics View / Buttons / File
-Explorer mode options, see PanelVisibilityMixin._fill_filter_options) and the
+under those the Global File Filter (with the Statistics View / Buttons / 1-pane
+mode options, see PanelVisibilityMixin._fill_filter_options) and the
 status line, and at the lower right Both Panes: Undo, Show all, Cancel.
 
 Window width: switching halves / doubles it. Each mode keeps a width of its
@@ -40,7 +40,7 @@ class ExplorerModeMixin:
     # ------------------------------------------------------- Mode switch
 
     def _on_explorer_mode_toggled(self, checked):
-        """The File Explorer mode option (Settings -> Options)."""
+        """The 1-pane mode option (Settings -> Options)."""
         if checked == self._explorer_mode:
             return
         if checked:
@@ -49,7 +49,7 @@ class ExplorerModeMixin:
             self._switch_mode(dual=not self._explorer_from_duplicates, explorer=False)
 
     def _switch_mode(self, dual: bool, explorer: bool):
-        """Go to Compare Folders (`dual`), File Explorer mode (`explorer`) or
+        """Go to Compare Folders (`dual`), 1-pane mode (`explorer`) or
         the Duplicate Finder (neither): rebuilds the Main tab."""
         if (dual, explorer) == (self._dual_pane_enabled, self._explorer_mode):
             return
@@ -118,7 +118,7 @@ class ExplorerModeMixin:
         return MINIMUM_EXPLORER_WIDTH if self._explorer_mode else MINIMUM_WINDOW_WIDTH
 
     def _resize_for_mode(self, explorer: bool):
-        """Entering (`explorer`) or leaving File Explorer mode: the window
+        """Entering (`explorer`) or leaving 1-pane mode: the window
         gets that mode's width. One-pane starts as half of the two-pane width;
         a width is only remembered for the mode if the window was resized
         there, so plain switching back and forth always halves and doubles."""
@@ -169,7 +169,7 @@ class ExplorerModeMixin:
     # ------------------------------------------------------------ Layout
 
     def _build_explorer_bottom(self, filter_frame, quick_options) -> QWidget:
-        """Everything below the pane in File Explorer mode, status line
+        """Everything below the pane in 1-pane mode, status line
         included -- see the module docstring."""
         row = QWidget()
         layout = ExplorerBottomLayout(row, _PANE_GAP)
@@ -190,7 +190,7 @@ class ExplorerModeMixin:
         return row
 
     def _fill_explorer_options(self):
-        """File Explorer mode's Quick Options, once the Settings tab (with
+        """1-pane mode's Quick Options, once the Settings tab (with
         the real controls) exists: one column, like Duplicate Finder mode's."""
         outer = self._quick_options_outer
         outer.setSpacing(4)

@@ -306,7 +306,7 @@ class ListingMixin:
         left_dir = self.left.entry.text()
         right_dir = self.right.entry.text()
         left_valid = bool(left_dir) and self._isdir(left_dir)
-        # File Explorer mode: the hidden right pane keeps what it has.
+        # 1-pane mode: the hidden right pane keeps what it has.
         right_valid = not self._explorer_mode and bool(right_dir) and self._isdir(right_dir)
 
         progress = getattr(self, "active_transfer_progress", None)

@@ -468,12 +468,12 @@ class SettingsTabMixin:
         global_grid.addWidget(self.use_binary_sizes_cb, 1, 4)
         self._apply_binary_sizes(self._binary_sizes)
 
-        # Row 1, column 0 (top left): "File Explorer mode". The real setting;
+        # Row 1, column 0 (top left): "1-pane mode". The real setting;
         # the Main tab's Global File Filter has a copy (see ExplorerModeMixin).
-        self.explorer_mode_cb = QCheckBox("File Explorer mode")
+        self.explorer_mode_cb = QCheckBox("1-pane mode")
         self.explorer_mode_cb.setChecked(self._explorer_mode)
         self.explorer_mode_cb.setToolTip(
-            "File Explorer mode: show only the left pane, in a window half as wide, without comparing.")
+            "1-pane mode: show only the left pane, in a window half as wide, without comparing.")
         self.explorer_mode_cb.toggled.connect(self._on_explorer_mode_toggled)
         global_grid.addWidget(self.explorer_mode_cb, 0, 0)
 

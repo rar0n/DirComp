@@ -29,7 +29,7 @@ pane_builder.py        - 1490 - one pane's widgets, Statistics panel, splitter (
 name_filter_ops.py     -   190 - Global File Filter matching: terms with * / ? wildcards, any part of a file/folder name, Invert, ignore case, filtered folder counts (NameFilterMixin)
 panel_button_ops.py    -   150 - Settings "GUI Accessibility" -> Panel buttons: font size and Compact buttons for the Select/File Op/Clipboard/Both Panes buttons (PanelButtonsMixin)
 panel_visibility.py    -   110 - Settings "Options" -> Buttons / Statistics View: show or hide the button panel and the Statistics Views (PanelVisibilityMixin)
-explorer_mode_ops.py   -   225 - File Explorer mode (1 pane): switching between the three modes, window width per mode, bottom layout and Quick Options (ExplorerModeMixin)
+explorer_mode_ops.py   -   225 - 1-pane mode: switching between the three modes, window width per mode, bottom layout and Quick Options (ExplorerModeMixin)
 gui_access_ops.py      -   375 - Settings "GUI Accessibility": GUI font size, title sizes, other buttons font/Compact, window rebuild on change (GuiAccessMixin)
 panes.py               -   169 - a plain state holder for DirectoryPane
 progress.py            -   187 - cancellable progress-bar helper

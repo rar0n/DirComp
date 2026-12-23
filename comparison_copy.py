@@ -431,7 +431,7 @@ class ComparisonCopyMixin:
         Synchronize Views. Nice bins / Bin count and
         Symmetrical GUI were dropped here (2026-12-19) so the group is as
         short as the Comparison Options excerpt beside it; they stay in the
-        Settings tab. Statistics View / Buttons / File Explorer mode are in
+        Settings tab. Statistics View / Buttons / 1-pane mode are in
         the Global File Filter (2026-12-23)."""
         outer = getattr(self, "_quick_options_outer", None)
         if outer is None:
@@ -505,8 +505,8 @@ class ComparisonCopyMixin:
     def _fill_quick_nice_bins(self):
         """Compare folders mode: fills Quick Options' two slots with copies
         of the Settings tab's controls -- Binary sizes on row 1 (after
-        Recursive Folder Selections; Statistics View, Buttons and File
-        Explorer mode moved to the Global File Filter, 2026-12-23) and, at
+        Recursive Folder Selections; Statistics View, Buttons and 1-pane
+        mode moved to the Global File Filter, 2026-12-23) and, at
         the right end of row 2 (where Refresh was
         before it moved to the Both Panes group, 2026-12-19), Nice bins,
         "Bin count:" and its spin box. With Symmetrical GUI off the

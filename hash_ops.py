@@ -826,7 +826,7 @@ class HashOpsMixin:
         if getattr(pane, "snapshot_file", None) or not pane.entry.text():
             return False
         dup_mode = self._duplicate_mode_active() and pane is self.left
-        # File Explorer mode has no other Refresh, so this one only re-reads
+        # 1-pane mode has no other Refresh, so this one only re-reads
         # (the right-click menu's Force rehash does the rest).
         rehash = self._hash_type_selected() and not self._explorer_mode
         if rehash:

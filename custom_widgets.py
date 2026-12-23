@@ -2748,7 +2748,7 @@ class PaneTitleRowLayout(QLayout):
 
     def __init__(self, parent, pane_gap: int, spacing: int = 6, mirrored: bool = True):
         super().__init__(parent)
-        # File Explorer mode: the left pane's row alone -- title, entry, and
+        # 1-pane mode: the left pane's row alone -- title, entry, and
         # the mode switch (`center`) at the right edge.
         self.single = False
         self._gap = pane_gap
@@ -2957,7 +2957,7 @@ class StatusLineLayout(QLayout):
     the Both Panes group (UiBuilderMixin._build_both_panes_group)."""
 
     NAMES = ("left_label", "bar", "right_label")
-    #: File Explorer mode: one pane, so its label and then the bar.
+    #: 1-pane mode: one pane, so its label and then the bar.
     single = False
 
     def __init__(self, parent, spacing: int = 6):
@@ -3405,7 +3405,7 @@ class CenterSplitLayout(QLayout):
 
 
 class ExplorerBottomLayout(QLayout):
-    """File Explorer mode's part of the Main tab below the pane, in two
+    """1-pane mode's part of the Main tab below the pane, in two
     columns that are stacked independently of each other:
 
       [cluster                 ]      [quick]

@@ -225,11 +225,11 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             self._symmetrical_buttons = True
         if not hasattr(self, "_dual_pane_enabled"):
             self._dual_pane_enabled = True
-            # File Explorer mode (ExplorerModeMixin): saved, off by default.
+            # 1-pane mode (ExplorerModeMixin): saved, off by default.
             self._explorer_mode = False
             self._explorer_from_duplicates = False
             # Window widths with two panes / one pane (None: not known yet),
-            # and the one File Explorer mode was entered with.
+            # and the one 1-pane mode was entered with.
             self._two_pane_width = None
             self._one_pane_width = None
             self._one_pane_start = None
@@ -731,8 +731,8 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         panes_layout.addWidget(left_widget)
         panes_layout.addWidget(right_widget)
         # Duplicate Finder mode shows it too: it lists the duplicates found
-        # in the left pane (DuplicateFinderMixin._dup_sync_right). File
-        # Explorer mode doesn't.
+        # in the left pane (DuplicateFinderMixin._dup_sync_right). 1-pane
+        # mode doesn't.
         right_widget.setVisible(not self._explorer_mode)
         if self._duplicate_mode_active():
             # Duplicate Finder mode: the right pane looks right from the
@@ -817,19 +817,19 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
                      metrics.horizontalAdvance("Compare Folders")) + (12 if compact else 2 * (8 + 2) + 16)
 
         mode_group = QButtonGroup(cluster)
-        # File Explorer mode: neither is pressed (an exclusive group would
+        # 1-pane mode: neither is pressed (an exclusive group would
         # keep the first one clicked in; the switch rebuilds them anyway).
         mode_group.setExclusive(not self._explorer_mode)
 
         self.mode_duplicate_button = QPushButton("Duplicate Finder", cluster)
         self.mode_duplicate_button.setToolTip(
             "Duplicate Finder mode: the left pane is searched for duplicate files, "
-            "listed in the right pane (click again for File Explorer mode)."
+            "listed in the right pane (click again for 1-pane mode)."
         )
         self.mode_compare_button = QPushButton("Compare Folders", cluster)
         self.mode_compare_button.setToolTip(
             "Compare Folders mode: the two panes' folders are compared with each other "
-            "(click again for File Explorer mode)."
+            "(click again for 1-pane mode)."
         )
         for button in (self.mode_duplicate_button, self.mode_compare_button):
             button.setCheckable(True)
@@ -838,13 +838,13 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         self.mode_compare_button.setChecked(self._dual_pane_enabled)
         self.mode_duplicate_button.setChecked(self._duplicate_mode_active())
         # clicked, not toggled: only a real click changes mode -- on the
-        # pressed-in button to File Explorer mode (see _request_mode).
+        # pressed-in button to 1-pane mode (see _request_mode).
         self.mode_duplicate_button.clicked.connect(lambda checked=False: self._request_mode(False))
         self.mode_compare_button.clicked.connect(lambda checked=False: self._request_mode(True))
 
         cluster_layout.addWidget(self.mode_compare_button)
         cluster_layout.addWidget(self.mode_duplicate_button)
-        # File Explorer mode: only Compare Folders, more room for the folder
+        # 1-pane mode: only Compare Folders, more room for the folder
         # entry (2026-12-23). The Duplicate Finder is one more click away.
         self.mode_duplicate_button.setVisible(not self._explorer_mode)
 
@@ -1077,7 +1077,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
 
     def _request_mode(self, compare_folders: bool):
         """A mode button was clicked: switch to that mode, or, if it is the
-        current one (its button is pressed in), to File Explorer mode."""
+        current one (its button is pressed in), to 1-pane mode."""
         current = self._dual_pane_enabled if compare_folders else self._duplicate_mode_active()
         self._switch_mode(dual=compare_folders and not current, explorer=current)
 
@@ -2163,8 +2163,8 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             return
         enabled = self._any_folder_set()
         try:
-            # This group also holds the Statistics View / Buttons / File
-            # Explorer mode options, which work without a folder.
+            # This group also holds the Statistics View / Buttons / 1-pane
+            # mode options, which work without a folder.
             toggles = getattr(self, "_filter_visibility_copies", ())
             for child in frame.findChildren(QWidget, options=Qt.FindDirectChildrenOnly):
                 if child not in toggles:
@@ -2277,7 +2277,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         )
         self.main_comparison_type_combo.activated.connect(self._on_main_comparison_type_activated)
 
-        # Duplicate Finder and File Explorer mode: Quick Options is laid
+        # Duplicate Finder and 1-pane mode: Quick Options is laid
         # out differently (_quick_options_outer below). Synchronize Views
         # and the comparison type drop-down stay as live widgets, just not
         # shown there (each has a copy in that layout).

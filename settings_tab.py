@@ -469,7 +469,7 @@ class SettingsTabMixin:
         self._apply_binary_sizes(self._binary_sizes)
 
         # Row 1, column 0 (top left): "File Explorer mode". The real setting;
-        # the Main tab's Quick Options have copies (see ExplorerModeMixin).
+        # the Main tab's Global File Filter has a copy (see ExplorerModeMixin).
         self.explorer_mode_cb = QCheckBox("File Explorer mode")
         self.explorer_mode_cb.setChecked(self._explorer_mode)
         self.explorer_mode_cb.setToolTip(
@@ -559,8 +559,8 @@ class SettingsTabMixin:
         # one's tooltip).
         # Row 3 (2026-12-20): "Statistics View" under Symmetrical (ish) GUI
         # and "Buttons" beside it, under Scan expanded folders (not
-        # indented) -- Statistics View first, as in Quick Options. The real settings: the Main tab's copies (Quick
-        # Options or the Global File Filter, by mode) mirror these -- see PanelVisibilityMixin.
+        # indented) -- Statistics View first, as on the Main tab. The real settings: the Main tab's copies
+        # (Global File Filter) mirror these -- see PanelVisibilityMixin.
         self.show_buttons_cb = QCheckBox("Buttons")
         self.show_buttons_cb.setChecked(self._show_buttons)
         self.show_buttons_cb.setToolTip(

@@ -1,8 +1,7 @@
 """
 PanelVisibilityMixin: Settings tab -> Options -> "Buttons" and "Statistics
-View" (2026-12-20), with copies on the Main tab in a group that stays when the
-buttons are hidden: Quick Options (Compare Folders), "Extra copies keep"
-(Duplicate Finder) or the Global File Filter (File Explorer mode).
+View" (2026-12-20), with copies on the Main tab in the Global File Filter,
+which stays when the buttons are hidden.
 
 Buttons off: the button groups under the panes (each pane's Select / File
 Op / Clipboard) are hidden, and the central Both Panes group is cut down to
@@ -44,13 +43,11 @@ class PanelVisibilityMixin:
                 self._mirror_checkbox(self.show_statistics_view_cb))
 
     def _fill_filter_options(self):
-        """Duplicate Finder and File Explorer mode: Stat. View, Buttons and
-        File Explorer mode in the Global File Filter's second row, after
-        Ignore case -- the same place in both, in a group that stays when the
-        buttons are hidden (2026-12-23). (Compare Folders mode has them in
-        Quick Options, see ComparisonCopyMixin._fill_quick_nice_bins.)"""
+        """Statistics View, Buttons and File Explorer mode in the Global File
+        Filter's second row, after Ignore case -- the same place in every
+        mode, in a group that stays when the buttons are hidden
+        (2026-12-23)."""
         buttons_cb, stats_cb = self._visibility_copies()
-        stats_cb.setText("Stat. View")
         copies = (stats_cb, buttons_cb, self._mirror_checkbox(self.explorer_mode_cb))
         row = self._filter_options_row
         index = row.indexOf(self.ignore_case_filter_cb) + 1

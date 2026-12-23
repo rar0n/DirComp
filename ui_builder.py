@@ -642,8 +642,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             self._fill_comparison_copy_holder()
         else:
             self._fill_quick_nice_bins()
-        if not self._dual_pane_enabled:
-            self._fill_filter_options()
+        self._fill_filter_options()
 
         self._apply_right_pane_drops()
         self._dup_update_expand_buttons()
@@ -2077,8 +2076,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         self.clear_filter_button.setFixedSize(*self._refresh_button_size())
         self.clear_filter_button.setStyleSheet(_bevel_button_stylesheet(*self._main_button_color_for("filter_clear")))
         self.clear_filter_button.clicked.connect(self.clear_filter)
-        # Lower left corner of the group, under the dropdown.
-        grid.addWidget(self.clear_filter_button, 1, 0, Qt.AlignLeft | Qt.AlignVCenter)
+        # Lower left corner of the group: first in the second row, below.
 
         self.file_type_dropdown = WidthMatchedComboBox()
         self._refresh_file_type_dropdown()
@@ -2128,15 +2126,11 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             cb.setSizePolicy(QSizePolicy.Preferred, cb.sizePolicy().verticalPolicy())
         if not self.invert_filter_cb.toolTip():
             self.invert_filter_cb.setToolTip("Invert: show only the names that do not match the filter.")
-        if not self._dual_pane_enabled:
-            # Clear starts the row instead of having the drop-down's column
-            # to itself: three more checkboxes to fit (_fill_filter_options).
-            grid.removeWidget(self.clear_filter_button)
-            invert_apply_row.insertWidget(0, self.clear_filter_button)
-            invert_apply_row.insertSpacing(1, 12)
-            grid.addLayout(invert_apply_row, 1, 0, 1, 2)
-        else:
-            grid.addLayout(invert_apply_row, 1, 1)
+        # Clear starts the row instead of having the drop-down's column to
+        # itself: three more checkboxes to fit (_fill_filter_options).
+        invert_apply_row.insertWidget(0, self.clear_filter_button)
+        invert_apply_row.insertSpacing(1, 12)
+        grid.addLayout(invert_apply_row, 1, 0, 1, 2)
 
         self._sync_global_filter_enabled()
         self._update_hide_controls()
@@ -2169,15 +2163,12 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             return
         enabled = self._any_folder_set()
         try:
-            if not self._dual_pane_enabled:
-                # This group also holds the Stat. View / Buttons / File
-                # Explorer mode options then, which work without a folder.
-                toggles = getattr(self, "_filter_visibility_copies", ())
-                for child in frame.findChildren(QWidget, options=Qt.FindDirectChildrenOnly):
-                    if child not in toggles:
-                        child.setEnabled(enabled)
-            elif frame.isEnabled() != enabled:
-                frame.setEnabled(enabled)
+            # This group also holds the Statistics View / Buttons / File
+            # Explorer mode options, which work without a folder.
+            toggles = getattr(self, "_filter_visibility_copies", ())
+            for child in frame.findChildren(QWidget, options=Qt.FindDirectChildrenOnly):
+                if child not in toggles:
+                    child.setEnabled(enabled)
             frame.setToolTip("" if enabled else "Available once a folder is loaded.")
         except RuntimeError:
             pass  # the frame from before a UI rebuild, already deleted
@@ -2333,10 +2324,9 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         self.symmetrical_buttons_cb.setStyleSheet(_DISABLED_CHECKBOX_STYLE)
         self.symmetrical_buttons_cb.stateChanged.connect(self._on_symmetrical_buttons_changed)
         if not one_line:
-            # Slots for copies of Settings tab controls: File Explorer mode
-            # in row 1 (after Recursive Folder Selections); Binary sizes
-            # after Expand To Selection and, at the right end, Nice bins +
-            # Bin count in row 2. Empty here: filled once the Settings
+            # Slots for copies of Settings tab controls: Binary sizes in row
+            # 1 (after Recursive Folder Selections); Nice bins + Bin count
+            # at the right end of row 2. Empty here: filled once the Settings
             # tab (the real controls) exists -- see
             # ComparisonCopyMixin._fill_quick_nice_bins.
             nice_bins_row1_slot = QHBoxLayout()
@@ -2344,17 +2334,8 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             nice_bins_row2_slot = QHBoxLayout()
             nice_bins_row2_slot.setContentsMargins(0, 0, 0, 0)
             self._quick_nice_bins_slots = (nice_bins_row1_slot, nice_bins_row2_slot)
-            # A column of its own before those (2026-12-20): Statistics View
-            # (row 1) and Buttons (row 2), copies of the Settings tab's --
-            # filled with the rest (_fill_quick_nice_bins).
-            visibility_row1_slot = QHBoxLayout()
-            visibility_row1_slot.setContentsMargins(0, 0, 0, 0)
-            visibility_row2_slot = QHBoxLayout()
-            visibility_row2_slot.setContentsMargins(0, 0, 0, 0)
-            self._quick_visibility_slots = (visibility_row1_slot, visibility_row2_slot)
         else:
             self._quick_nice_bins_slots = None
-            self._quick_visibility_slots = None
 
         self.expand_matching_cb = QCheckBox("Expand To Selection")
         self.expand_matching_cb.setToolTip(
@@ -2373,8 +2354,8 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             self._quick_options_outer = outer
         else:
             # A grid, so the columns line up across both rows:
-            #   Synchronize Views     | Recursive Folder Selections | File Explorer mode ... Comparison type
-            #   Symmetrical (ish) GUI |    Expand To Selection      | Binary sizes ... Nice bins Bin count
+            #   Synchronize Views     | Recursive Folder Selections | Binary sizes ... Comparison type
+            #   Symmetrical (ish) GUI |    Expand To Selection      | ... Nice bins Bin count
             # Expand To Selection stays indented under Recursive Folder
             # Selections (its dependent), in a holder with a 20 px lead.
             # When Quick Options is short of room, each checkbox shrinks
@@ -2415,14 +2396,9 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             grid = QGridLayout()
             grid.setContentsMargins(0, 0, 0, 0)
             grid.setVerticalSpacing(outer.spacing() if outer.spacing() >= 0 else 6)
-            vis_row1, vis_row2 = self._quick_visibility_slots
-            if mirrored:
-                for layout in (vis_row1, vis_row2):
-                    layout.setDirection(QBoxLayout.RightToLeft)
             columns = [
                 (self.synchronize_views_cb, self.symmetrical_buttons_cb, 0),
                 (self.recursive_folder_contents_cb, expand_holder, 0),
-                (vis_row1, vis_row2, 0),
                 (row1_tail, row2_slot, 1),
             ]
             if mirrored:

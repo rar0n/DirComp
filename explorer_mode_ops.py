@@ -19,7 +19,7 @@ LinkOpsMixin). It is re-read when Compare Folders comes back.
 
 Main tab layout, below the pane (ExplorerBottomLayout): the button groups
 without what needs a second pane, Quick Options right-aligned beside them,
-under those the Global File Filter (with the Stat. View / Buttons / File
+under those the Global File Filter (with the Statistics View / Buttons / File
 Explorer mode options, see PanelVisibilityMixin._fill_filter_options) and the
 status line, and at the lower right Both Panes: Undo, Show all, Cancel.
 

@@ -504,9 +504,10 @@ class ComparisonCopyMixin:
 
     def _fill_quick_nice_bins(self):
         """Compare folders mode: fills Quick Options' two slots with copies
-        of the Settings tab's controls -- File Explorer mode on row 1 (after
-        Recursive Folder Selections); Binary sizes on row 2 (after Expand
-        To Selection) and, at the right end of row 2 (where Refresh was
+        of the Settings tab's controls -- Binary sizes on row 1 (after
+        Recursive Folder Selections; Statistics View, Buttons and File
+        Explorer mode moved to the Global File Filter, 2026-12-23) and, at
+        the right end of row 2 (where Refresh was
         before it moved to the Both Panes group, 2026-12-19), Nice bins,
         "Bin count:" and its spin box. With Symmetrical GUI off the
         slots run right to left (Quick Options mirrored). No slider beside the spin box
@@ -516,29 +517,16 @@ class ComparisonCopyMixin:
         if not slots:
             return
         row1_slot, row2_slot = slots
-        vis_slots = getattr(self, "_quick_visibility_slots", None)
-        if vis_slots:
-            # Statistics View above Buttons (the longer name on row 1), in
-            # their own column before File Explorer mode / Binary sizes.
-            buttons_cb, stats_cb = self._visibility_copies()
-            for widget in (buttons_cb, stats_cb):
-                widget.setMinimumWidth(24)
-            vis_slots[0].addSpacing(16)
-            vis_slots[0].addWidget(stats_cb)
-            vis_slots[1].addSpacing(16)
-            vis_slots[1].addWidget(buttons_cb)
         nice_cb, label, spin = self._nice_bins_copy_widgets()
-        explorer_cb = self._mirror_checkbox(self.explorer_mode_cb)
         binary_cb = self._mirror_checkbox(self.use_binary_sizes_cb, "Binary sizes")
         # These give way (clipped) when Quick Options is short of room, so
         # the two fixed checkbox columns before them keep their place.
-        for widget in (explorer_cb, binary_cb, nice_cb, label):
+        for widget in (binary_cb, nice_cb, label):
             widget.setMinimumWidth(24)
         row1_slot.addSpacing(16)
-        row1_slot.addWidget(explorer_cb)
+        row1_slot.addWidget(binary_cb)
         row1_slot.addStretch(1)
         row2_slot.addSpacing(16)
-        row2_slot.addWidget(binary_cb)
         row2_slot.addStretch(1)
         row2_slot.addWidget(nice_cb)
         row2_slot.addSpacing(12)

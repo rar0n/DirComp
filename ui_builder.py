@@ -67,7 +67,7 @@ from custom_widgets import (
 # re-imported here so `from ui_builder import X` keeps working elsewhere. The two
 # date-column ones moved into responsive_layout.py, their only user.
 from constants import (  # noqa: F401
-    PANE_TIMELINE_HEIGHT, MINIMUM_WINDOW_WIDTH, _PANE_GAP, _PANE_SIDE_MARGIN, _CLUSTER_V_GAP,
+    PANE_TIMELINE_HEIGHT, _PANE_GAP, _PANE_SIDE_MARGIN, _CLUSTER_V_GAP,
     _DISABLED_CHECKBOX_STYLE, _CLUSTER_GROUP_GAP, _CLUSTER_GROUP_PAD, _TABLE_HEADER_STYLE, _SECTION_HEADER_PT,
     _SECTION_HEADER_STYLE, _SUBTITLE_PT, _SUBTITLE_STYLE, _SUBSUBTITLE_PT, _SUBSUBTITLE_STYLE,
     _SUBSECTION_GAP, _DISABLED_SPINBOX_STYLE, _DEFAULT_TREE_INDENTATION, _MIN_TREE_INDENTATION,
@@ -225,6 +225,14 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             self._symmetrical_buttons = True
         if not hasattr(self, "_dual_pane_enabled"):
             self._dual_pane_enabled = True
+            # 1-pane mode (ExplorerModeMixin): saved, off by default.
+            self._explorer_mode = False
+            self._explorer_from_duplicates = False
+            # Window widths with two panes / one pane (None: not known yet),
+            # and the one 1-pane mode was entered with.
+            self._two_pane_width = None
+            self._one_pane_width = None
+            self._one_pane_start = None
         if not hasattr(self, "_force_single_date_column"):
             self._force_single_date_column = False
         if not hasattr(self, "_selection_tint_color"):
@@ -232,7 +240,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         if not hasattr(self, "_selection_tint_opacity"):
             self._selection_tint_opacity = 50
         if not hasattr(self, "_flv_bg_color"):
-            # Settings tab -> File List View -> File List View Colors ->
+            # Settings tab -> Treeview -> Treeview Colors ->
             # "Default Background": the file lists' own background. None
             # = follow the theme's list background (_default_base_color,
             # i.e. what it has always been); a hex string once it's been
@@ -251,20 +259,20 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         if not hasattr(self, "_indent_hover_opacity"):
             self._indent_hover_opacity = 50
         if not hasattr(self, "_indent_lines_enabled"):
-            # Settings tab -> File List View -> Indentation Line ->
+            # Settings tab -> Treeview -> Indentation Line ->
             # Enable / Line thickness (see DirDropTreeWidget.drawBranches).
             self._indent_lines_enabled = True
         if not hasattr(self, "_indent_line_thickness"):
             self._indent_line_thickness = 1
         if not hasattr(self, "_indent_line_style"):
-            # Settings tab -> File List View -> Indentation Line -> Line
+            # Settings tab -> Treeview -> Indentation Line -> Line
             # style: 0 straight, 1 diagonally indented, 2 curved
             # indented, 3 S-curve indented (dnd_widgets.LINE_STYLE_*).
             # Per theme.
             self._indent_line_style = 0
 
         if not hasattr(self, "_dup_steps"):
-            # Settings tab -> File List View Colors -> Default / Misc colors -> Duplicate File Colors (Duplicate
+            # Settings tab -> Treeview Colors -> Default / Misc colors -> Duplicate File Colors (Duplicate
             # Finder mode: one background color per set of identical files,
             # from a color-wheel range like the indentation lines'; see
             # ThemeMixin._duplicate_group_colors). Per theme. _dup_fg_mode:
@@ -278,7 +286,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             self._dup_fg_color = "#000000"
 
         if not hasattr(self, "_indent_tick_enabled"):
-            # Settings tab -> File List View -> Indentation Line -> Line
+            # Settings tab -> Treeview -> Indentation Line -> Line
             # style -> Enable file tick marks / Tick mark length. Per theme.
             self._indent_tick_enabled = False
             self._indent_tick_length = 6
@@ -286,7 +294,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         if not hasattr(self, "_tree_indentation"):
             self._tree_indentation = _DEFAULT_TREE_INDENTATION
         if not hasattr(self, "_sticky_scroll_enabled"):
-            # Settings tab -> File List View -> Sticky scroll (see
+            # Settings tab -> Treeview -> Sticky scroll (see
             # DirDropTreeWidget._sticky_rows). Per theme: the widget values
             # through the color set's "widgets", the separator color as a
             # color-set entry of its own (theme_ops).
@@ -296,7 +304,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             self._sticky_separator_thickness = 2  # px
         if not hasattr(self, "_sticky_bg_color"):
             # Sticky scroll -> Background color. None: the list's own
-            # background (Settings -> File List View Colors). Per theme.
+            # background (Settings -> Treeview Colors). Per theme.
             self._sticky_bg_color = None
         if not hasattr(self, "_indent_mark_sticky"):
             # Indentation Line -> Collapsed markers (see DirDropTreeWidget.
@@ -305,6 +313,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             self._indent_mark_collapsed = False
             self._indent_marker_style = 0  # dnd_widgets.MARKER_GAP
             self._indent_mark_all_lines = False
+            self._indent_mark_last_pinned = False
         if not hasattr(self, "_indent_hover_bold"):
             # Indentation Line -> "Hovered indentation line folder bold
             # highlight". Per theme (a persisted widget, see settings_ops).
@@ -313,11 +322,11 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             self._sticky_separator_color = "#606060" if getattr(self, "_theme", "dark") == "light" else "#A0A0A0"
         if not hasattr(self, "_file_list_history_limit"):
             # Settings tab -> Global Options -> "Nr. of history entries in
-            # File List View" (see panes.DirectoryPane.folder_history /
+            # Treeview" (see panes.DirectoryPane.folder_history /
             # SettingsMixin._record_folder_history).
             self._file_list_history_limit = 10
         if not hasattr(self, "_ctx_sep_spaces"):
-            # Settings tab -> Context Menu -> "Copy File List formatting"
+            # Settings tab -> Context Menu -> "Copy Treeview formatting"
             # (see ContextMenuMixin._copy_flv_data). Plain attributes so
             # they survive a UI rebuild.
             self._ctx_sep_spaces = True    # False: tab-separated; True: spaces
@@ -327,10 +336,6 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             # Settings tab -> Options -> "Use Binary sizes" (see
             # constants.format_bytes): off = decimal kB/MB, on = KiB/MiB.
             self._binary_sizes = False
-            # Settings tab -> Options -> "Pane drag'n'drop" (see
-            # DirDropTreeWidget._internal_drop_plan): off = items dropped
-            # on the file lists are ignored.
-            self._pane_dnd = False
             # Settings tab -> Global Options -> "Tooltips" (see
             # custom_widgets.set_tooltips_enabled).
             self._tooltips_enabled = True
@@ -359,7 +364,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             self._sync_min_files = 10
             # Settings tab -> Mouse -> "Mouse drag tolerance" (px): moving
             # less than this between press and release is a click, never a
-            # drag -- File List View (drag-select, drag'n'drop) and
+            # drag -- Treeview (drag-select, drag'n'drop) and
             # Statistics View (selections, panning) alike.
             self._drag_tolerance = 10
             # Settings tab -> Date format (dateformat.py): the chosen
@@ -425,7 +430,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             # "Log base" of every logarithmic axis ("2", "e" or "10")
             self._log_base = "10"
         if not hasattr(self, "_file_list_ratio"):
-            # Fraction of each pane's vertical space the File List view
+            # Fraction of each pane's vertical space the Treeview
             # gets, the rest going to the Statistics view below it --
             # see _apply_file_list_ratio_to_splitter/_set_file_list_ratio
             # and the draggable QSplitter built in
@@ -470,7 +475,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             self._stats_button_colors = {key: None for key in _STATS_BUTTON_KEYS}
         if not hasattr(self, "_main_button_colors"):
             self._main_button_colors = {k: list(v) for k, v in _DEFAULT_MAIN_BUTTON_COLORS.items()}
-            # Rename, Copy -->/Move -->, Refresh and the File List View's
+            # Rename, Copy -->/Move -->, Refresh and the Treeview's
             # own buttons have no fixed design color of their own -- None
             # here means "use _default_button_colors()" until customized,
             # same convention self._stats_button_colors uses.
@@ -498,7 +503,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             self._title_text_bold = True
         if not hasattr(self, "_title_label_color"):
             # Title and overview counts -> Title Colors -> "Titles": the
-            # "File List View" / "Statistics View" titles (and the Duplicate
+            # "Treeview" / "Statistics View" titles (and the Duplicate
             # Finder heading). None = the GUI text color. Per theme.
             self._title_label_color = None
             self._title_label_bold = True
@@ -532,7 +537,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             # that cannot be compared by hash.
             self._status_warning_color = "#FF5050"
         if not hasattr(self, "_history_live_color"):
-            # File List View -> Folder history drop-down colors -> "Live folder entries" / "Snapshot
+            # Treeview -> Folder history drop-down colors -> "Live folder entries" / "Snapshot
             # file" (Fg only): drop-down text colors of the entry combos.
             self._history_live_color = "#FFFFFF"
             self._history_snapshot_color = "#C8C8C8"
@@ -571,7 +576,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
                 "light": self._builtin_color_set("light"),
             }
 
-        self.setMinimumWidth(MINIMUM_WINDOW_WIDTH)
+        self.setMinimumWidth(self._minimum_width_for_mode())
 
         # A rebuild keeps the tab that was showing, and the new tab widget
         # starts on it: any event pumping while the rest of the UI is built
@@ -631,10 +636,13 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
     def _finish_main_tab(self):
         """What a freshly built Main tab needs once the Settings tab exists
         (both a full _build_ui and a Main-tab-only _rebuild_main_tab)."""
-        if not self._dual_pane_enabled:
+        if self._explorer_mode:
+            self._fill_explorer_options()
+        elif not self._dual_pane_enabled:
             self._fill_comparison_copy_holder()
         else:
             self._fill_quick_nice_bins()
+        self._fill_filter_options()
 
         self._apply_right_pane_drops()
         self._dup_update_expand_buttons()
@@ -723,14 +731,20 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         panes_layout.addWidget(left_widget)
         panes_layout.addWidget(right_widget)
         # Duplicate Finder mode shows it too: it lists the duplicates found
-        # in the left pane (DuplicateFinderMixin._dup_sync_right).
-        right_widget.setVisible(True)
-        if not self._dual_pane_enabled:
+        # in the left pane (DuplicateFinderMixin._dup_sync_right). 1-pane
+        # mode doesn't.
+        right_widget.setVisible(not self._explorer_mode)
+        if self._duplicate_mode_active():
             # Duplicate Finder mode: the right pane looks right from the
             # start, with or without a folder loaded.
             self._dup_style_right_pane()
         self._panes_row = panes_row
         main_layout.addWidget(panes_row, stretch=1)
+        if self._explorer_mode:
+            main_layout.addWidget(self._build_explorer_bottom(
+                self._build_filter_frame(), self._build_global_options_group()))
+            self.file_type_dropdown.set_width_source(self.main_comparison_type_combo)
+            return central
         # Under the panes: each pane's Select/File Op/Clipboard cluster
         # either side of the central Both Panes group.
         filter_frame = self._build_filter_frame()
@@ -768,7 +782,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
 
     def _dup_list_button_sheet(self) -> str:
         """Stylesheet of the Duplicate Finder's list-mode switch (In
-        folders / In file sets): Settings tab -> File List View ->
+        folders / In file sets): Settings tab -> Treeview ->
         In folders / In file sets."""
         bg, fg = self._main_button_color_for("dup_list_unpressed")
         pressed_bg, pressed_fg = self._main_button_color_for("dup_list_pressed")
@@ -776,7 +790,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
 
     def _build_main_tab_top_row(self) -> QWidget:
         """The row above both panes (where each pane's Hash button used to
-        sit): each pane's "File List View" title with that pane's folder
+        sit): each pane's "Treeview" title with that pane's folder
         entry combo beside it (placement follows Symmetrical GUI on the right --
         see PaneTitleRowLayout), and centered in the row the mode switch --
         [Compare Folders] [Duplicate Finder] -- which is not
@@ -803,31 +817,36 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
                      metrics.horizontalAdvance("Compare Folders")) + (12 if compact else 2 * (8 + 2) + 16)
 
         mode_group = QButtonGroup(cluster)
-        mode_group.setExclusive(True)
+        # 1-pane mode: neither is pressed (an exclusive group would
+        # keep the first one clicked in; the switch rebuilds them anyway).
+        mode_group.setExclusive(not self._explorer_mode)
 
         self.mode_duplicate_button = QPushButton("Duplicate Finder", cluster)
         self.mode_duplicate_button.setToolTip(
             "Duplicate Finder mode: the left pane is searched for duplicate files, "
-            "listed in the right pane."
+            "listed in the right pane (click again for 1-pane mode)."
         )
         self.mode_compare_button = QPushButton("Compare Folders", cluster)
         self.mode_compare_button.setToolTip(
-            "Compare Folders mode: the two panes' folders are compared with each other."
+            "Compare Folders mode: the two panes' folders are compared with each other "
+            "(click again for 1-pane mode)."
         )
         for button in (self.mode_duplicate_button, self.mode_compare_button):
             button.setCheckable(True)
             button.setFixedSize(mode_w, uniform_h)
             mode_group.addButton(button)
         self.mode_compare_button.setChecked(self._dual_pane_enabled)
-        self.mode_duplicate_button.setChecked(not self._dual_pane_enabled)
-        # clicked, not toggled: only a real click on the *other* button
-        # changes mode (the exclusive group already keeps the current
-        # one pressed in); the checkbox's own handler does the rebuild.
+        self.mode_duplicate_button.setChecked(self._duplicate_mode_active())
+        # clicked, not toggled: only a real click changes mode -- on the
+        # pressed-in button to 1-pane mode (see _request_mode).
         self.mode_duplicate_button.clicked.connect(lambda checked=False: self._request_mode(False))
         self.mode_compare_button.clicked.connect(lambda checked=False: self._request_mode(True))
 
         cluster_layout.addWidget(self.mode_compare_button)
         cluster_layout.addWidget(self.mode_duplicate_button)
+        # 1-pane mode: only Compare Folders, more room for the folder
+        # entry (2026-12-23). The Duplicate Finder is one more click away.
+        self.mode_duplicate_button.setVisible(not self._explorer_mode)
 
         self._apply_mode_button_colors()
 
@@ -836,7 +855,8 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         # Folders at the left pane's end and Duplicate Finder at the right
         # edge (2026-12-19; Duplicate Finder mode too since 2026-12-20, its
         # big title taking the entry's place). See PaneTitleRowLayout.
-        split_switch = not self._symmetrical_buttons
+        split_switch = not self._symmetrical_buttons and not self._explorer_mode
+        row_layout.single = self._explorer_mode
         if split_switch:
             for button in (self.mode_compare_button, self.mode_duplicate_button):
                 cluster_layout.removeWidget(button)
@@ -846,7 +866,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             cluster.setParent(row)
             cluster.hide()
 
-        # Each pane's "File List View" title: the left one at the left edge,
+        # Each pane's "Treeview" title: the left one at the left edge,
         # the right one at the right edge with Symmetrical GUI on, else just
         # right of the mode switch; each pane's folder entry combo (history
         # drop-down) takes the room beside its title, up to the mode switch
@@ -854,8 +874,15 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         # the top of each pane, 2026-12-18.) Duplicate Finder mode: the
         # right pane's "Duplicate Finder" title takes its entry's place.
         for side, pane in (("left", self.left), ("right", self.right)):
-            title = QLabel("File List View", row)
-            title.setToolTip("The File List View (tree view) of this pane, below.")
+            title = QLabel("Treeview", row)
+            if self._explorer_mode and pane is self.right:
+                # Not shown, but other code expects both to exist.
+                pane.flv_title_label = title
+                title.hide()
+                pane.entry.setParent(row)
+                pane.entry.hide()
+                continue
+            title.setToolTip("The Treeview of this pane, below.")
             pane.flv_title_label = title
             entry = pane.entry
             entry.setParent(row)
@@ -1011,6 +1038,14 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         self.sync_button._short_texts = ("Sync",)
         self._both_panes_buttons = [self.undo_button, self.sync_button, self.swap_pane_button, self.link_button,
                                     self.show_all_button, self.refresh_button, self.cancel_button]
+        if self._explorer_mode:
+            # One pane: just these three (the pane has a Refresh of its own).
+            shown = [self.undo_button, self.show_all_button, self.cancel_button]
+            for button in self._both_panes_buttons:
+                if button not in shown:
+                    button.setParent(group)
+                    button.hide()
+            self._both_panes_buttons = shown
         for row, button in enumerate(self._both_panes_buttons):
             grid.addWidget(button, row, 0, alignment=Qt.AlignHCenter)
         self.both_panes_group = group
@@ -1041,11 +1076,10 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
                 pass  # replaced by a UI rebuild
 
     def _request_mode(self, compare_folders: bool):
-        """A mode button was clicked: switch to that mode if it isn't the
-        current one (through the Compare folders setting, so the Settings
-        tab's checkbox follows)."""
-        if compare_folders != self._dual_pane_enabled:
-            self.dual_pane_cb.setChecked(compare_folders)
+        """A mode button was clicked: switch to that mode, or, if it is the
+        current one (its button is pressed in), to 1-pane mode."""
+        current = self._dual_pane_enabled if compare_folders else self._duplicate_mode_active()
+        self._switch_mode(dual=compare_folders and not current, explorer=current)
 
     # ------------------------------------------------------- Rebuild/state
 
@@ -1447,51 +1481,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         enabled = bool(checked_state)
         if enabled == self._dual_pane_enabled:
             return
-        self._dual_pane_enabled = enabled
-        # Both panes stay on screen in both modes (the right one lists the
-        # duplicates in Duplicate Finder mode), so the window keeps its size.
-        # The right pane's real snapshot is put away while it shows the
-        # duplicates, and back when Compare folders returns.
-        if not enabled:
-            self._dup_stashed_right = (self.right.snapshot_root, self.right.snapshot_index)
-        else:
-            stashed = getattr(self, "_dup_stashed_right", None)
-            if stashed is not None:
-                self.right.snapshot_root, self.right.snapshot_index = stashed
-            self._dup_stashed_right = None
-            self._set_secondary_status(self.right, "")
-
-        state = self._capture_ui_state()
-        # The left pane keeps its expanded folders and its selection across
-        # the switch (e.g. to pick things in Duplicate Finder mode and then
-        # copy them elsewhere in Compare folders mode).
-        left_tree = self.left.tree if getattr(self.left, "tree", None) is not None else None
-        kept_expanded = self._collect_expanded_paths(left_tree) if left_tree is not None else set()
-        kept_selected = self._collect_selected_paths(left_tree) if left_tree is not None else set()
-        # Only the Main tab depends on the mode: the Settings tab stays as
-        # it is (rebuilding it too is what made the switch slow).
-        self._rebuild_main_tab()
-        self._restore_ui_state(state)
-        if kept_expanded or kept_selected:
-            # Left pane only: with Synchronize Views the selection must not
-            # be mirrored onto the right pane (whose own selection is gone).
-            guard_was_set = self._sync_guard
-            self._sync_guard = True
-            try:
-                self._restore_expanded_paths(self.left.tree, kept_expanded)
-                if kept_selected:
-                    self._select_paths_in_tree(self.left.tree, kept_selected, additive=False,
-                                                auto_expand=False, select_subtree=False)
-            finally:
-                self._sync_guard = guard_was_set
-            self.update_selection_count(self.left.tree, self.left)
-        # Re-apply the "no dual pane -> no comparison coloring" fallback
-        # (see _recolor_all_items) now that the just-rebuilt tree is
-        # freshly repopulated -- _restore_ui_state's own navigate call
-        # doesn't know about this override on its own.
-        self._recolor_all_items()
-        # Settings -> Panel buttons, for whatever the switch rebuilt since.
-        self._apply_panel_buttons(relayout=True)
+        self._switch_mode(dual=enabled, explorer=False)
 
     def _on_force_single_date_column_changed(self, checked):
         self._force_single_date_column = bool(checked)
@@ -1520,10 +1510,10 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         return f'<span style="color:{self._title_numeric_color};{weight}">{value}</span>'
 
     # The overview count labels: "Total: N items (size)" and "Free: size"
-    # above each File List View, "Files: X - Folders: Y" in each Statistics
+    # above each Treeview, "Files: X - Folders: Y" in each Statistics
     # View's title line.
     _OVERVIEW_LABELS = ("total_items_label", "free_space_label", "tl_totals_label")
-    # The titles: "File List View" (row above the panes), "Statistics View".
+    # The titles: "Treeview" (row above the panes), "Statistics View".
     _TITLE_LABELS = ("flv_title_label", "tl_title_label")
 
     def _overview_text_stylesheet(self) -> str:
@@ -1572,7 +1562,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
                         self._set_label_point_size(label, size)
                     except RuntimeError:
                         pass  # from before a UI rebuild
-            # GUI Accessibility -> File List View -> Diff totals font size.
+            # GUI Accessibility -> Treeview -> Diff totals font size.
             label = getattr(pane, "count_label", None)
             if label is not None:
                 try:
@@ -1751,7 +1741,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
     def _main_button_color_for(self, key: str) -> tuple[str, str]:
         """(bg, fg) for one of Clipboard's Copy/Cut/Paste/Paste Folders/
         Copy -->/Move -->, File Op's Rename/New Folder/Delete, Refresh, or
-        the File List View's Up one folder/Select Directory/Clear view/
+        the Treeview's Up one folder/Select Directory/Clear view/
         Expand/Collapse. An explicit self._main_button_colors[key] (list,
         not None) always wins; failing that, _DEFAULT_MAIN_BUTTON_COLORS
         [key]'s fixed design color for the ones that have one, or
@@ -1859,7 +1849,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         return self._uniform_button_dims
 
     def _view_button_width(self) -> int:
-        """Shared width of the File List View's "Clear view" and the
+        """Shared width of the Treeview's "Clear view" and the
         Statistics View's "Reset view" buttons, which sit one above the
         other at the pane's outer edge: the wider of the two labels plus
         the usual bevel and one-average-character padding. Cached --
@@ -2027,7 +2017,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         # every time a pane's operation emptied its own label or flipped it
         # between plain and rich text, the row shrank or grew, and the main
         # layout handed those pixels to and from the splitter above: the
-        # File List View and Statistics View visibly stuttered. Once the
+        # Treeview and Statistics View visibly stuttered. Once the
         # *other* label had shown the tallest variant it held the row
         # open, which is why the stutter stopped after the first action
         # on the other pane (and, with Dual Pane off, never would have,
@@ -2050,9 +2040,14 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         layout = StatusLineLayout(container)
         layout.setContentsMargins(_PANE_SIDE_MARGIN, 0, _PANE_SIDE_MARGIN, 0)
         self._status_line_layout = layout
+        layout.single = self._explorer_mode
         layout.set_widget("left_label", self.left_selection_label)
         layout.set_widget("bar", self.progress_bar)
-        layout.set_widget("right_label", self.right_selection_label)
+        if self._explorer_mode:
+            self.right_selection_label.setParent(container)
+            self.right_selection_label.hide()
+        else:
+            layout.set_widget("right_label", self.right_selection_label)
         settings_bar = getattr(self, "settings_progress_bar", None)
         if settings_bar is not None and MirroredProgressBar._alive(settings_bar):
             self.progress_bar.add_mirror(settings_bar)
@@ -2081,8 +2076,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         self.clear_filter_button.setFixedSize(*self._refresh_button_size())
         self.clear_filter_button.setStyleSheet(_bevel_button_stylesheet(*self._main_button_color_for("filter_clear")))
         self.clear_filter_button.clicked.connect(self.clear_filter)
-        # Lower left corner of the group, under the dropdown.
-        grid.addWidget(self.clear_filter_button, 1, 0, Qt.AlignLeft | Qt.AlignVCenter)
+        # Lower left corner of the group: first in the second row, below.
 
         self.file_type_dropdown = WidthMatchedComboBox()
         self._refresh_file_type_dropdown()
@@ -2110,6 +2104,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         self.invert_filter_cb = QCheckBox("Invert")
         self.invert_filter_cb.stateChanged.connect(self.apply_filter)
         invert_apply_row = QHBoxLayout()
+        self._filter_options_row = invert_apply_row
         invert_apply_row.setContentsMargins(0, 0, 0, 0)
         invert_apply_row.addWidget(self.invert_filter_cb)
         # On by default, and a plain per-session choice like Invert: not
@@ -2131,7 +2126,11 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             cb.setSizePolicy(QSizePolicy.Preferred, cb.sizePolicy().verticalPolicy())
         if not self.invert_filter_cb.toolTip():
             self.invert_filter_cb.setToolTip("Invert: show only the names that do not match the filter.")
-        grid.addLayout(invert_apply_row, 1, 1)
+        # Clear starts the row instead of having the drop-down's column to
+        # itself: three more checkboxes to fit (_fill_filter_options).
+        invert_apply_row.insertWidget(0, self.clear_filter_button)
+        invert_apply_row.insertSpacing(1, 12)
+        grid.addLayout(invert_apply_row, 1, 0, 1, 2)
 
         self._sync_global_filter_enabled()
         self._update_hide_controls()
@@ -2164,8 +2163,12 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             return
         enabled = self._any_folder_set()
         try:
-            if frame.isEnabled() != enabled:
-                frame.setEnabled(enabled)
+            # This group also holds the Statistics View / Buttons / 1-pane
+            # mode options, which work without a folder.
+            toggles = getattr(self, "_filter_visibility_copies", ())
+            for child in frame.findChildren(QWidget, options=Qt.FindDirectChildrenOnly):
+                if child not in toggles:
+                    child.setEnabled(enabled)
             frame.setToolTip("" if enabled else "Available once a folder is loaded.")
         except RuntimeError:
             pass  # the frame from before a UI rebuild, already deleted
@@ -2274,7 +2277,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         )
         self.main_comparison_type_combo.activated.connect(self._on_main_comparison_type_activated)
 
-        # Duplicate Finder mode (Compare folders off): Quick Options is laid
+        # Duplicate Finder and 1-pane mode: Quick Options is laid
         # out differently (_quick_options_outer below). Synchronize Views
         # and the comparison type drop-down stay as live widgets, just not
         # shown there (each has a copy in that layout).
@@ -2282,7 +2285,9 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
 
         self.synchronize_views_cb = QCheckBox("Synchronize Views")
         self.synchronize_views_cb.setToolTip(
-            "Synchronize Views: keep the two panes' scrolling, selection and expanded folders in step."
+            "Synchronize Views: keep the two panes' scrolling, selection and expanded folders in step, "
+            "and do file operations on the matching items in both; in the Duplicate Finder, the right pane "
+            "follows the left one's selection."
         )
         if one_line:
             self.synchronize_views_cb.setParent(group)
@@ -2319,10 +2324,9 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         self.symmetrical_buttons_cb.setStyleSheet(_DISABLED_CHECKBOX_STYLE)
         self.symmetrical_buttons_cb.stateChanged.connect(self._on_symmetrical_buttons_changed)
         if not one_line:
-            # Slots for copies of Settings tab controls: Pane drag'n'drop
-            # in row 1 (after Recursive Folder Selections); Binary sizes
-            # after Expand To Selection and, at the right end, Nice bins +
-            # Bin count in row 2. Empty here: filled once the Settings
+            # Slots for copies of Settings tab controls: Binary sizes in row
+            # 1 (after Recursive Folder Selections); Nice bins + Bin count
+            # at the right end of row 2. Empty here: filled once the Settings
             # tab (the real controls) exists -- see
             # ComparisonCopyMixin._fill_quick_nice_bins.
             nice_bins_row1_slot = QHBoxLayout()
@@ -2330,17 +2334,8 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             nice_bins_row2_slot = QHBoxLayout()
             nice_bins_row2_slot.setContentsMargins(0, 0, 0, 0)
             self._quick_nice_bins_slots = (nice_bins_row1_slot, nice_bins_row2_slot)
-            # A column of its own before those (2026-12-20): Statistics View
-            # (row 1) and Buttons (row 2), copies of the Settings tab's --
-            # filled with the rest (_fill_quick_nice_bins).
-            visibility_row1_slot = QHBoxLayout()
-            visibility_row1_slot.setContentsMargins(0, 0, 0, 0)
-            visibility_row2_slot = QHBoxLayout()
-            visibility_row2_slot.setContentsMargins(0, 0, 0, 0)
-            self._quick_visibility_slots = (visibility_row1_slot, visibility_row2_slot)
         else:
             self._quick_nice_bins_slots = None
-            self._quick_visibility_slots = None
 
         self.expand_matching_cb = QCheckBox("Expand To Selection")
         self.expand_matching_cb.setToolTip(
@@ -2359,8 +2354,8 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             self._quick_options_outer = outer
         else:
             # A grid, so the columns line up across both rows:
-            #   Synchronize Views     | Recursive Folder Selections | Pane drag'n'drop ...   Comparison type
-            #   Symmetrical (ish) GUI |    Expand To Selection      | Binary sizes ... Nice bins Bin count
+            #   Synchronize Views     | Recursive Folder Selections | Binary sizes ... Comparison type
+            #   Symmetrical (ish) GUI |    Expand To Selection      | ... Nice bins Bin count
             # Expand To Selection stays indented under Recursive Folder
             # Selections (its dependent), in a holder with a 20 px lead.
             # When Quick Options is short of room, each checkbox shrinks
@@ -2401,14 +2396,9 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             grid = QGridLayout()
             grid.setContentsMargins(0, 0, 0, 0)
             grid.setVerticalSpacing(outer.spacing() if outer.spacing() >= 0 else 6)
-            vis_row1, vis_row2 = self._quick_visibility_slots
-            if mirrored:
-                for layout in (vis_row1, vis_row2):
-                    layout.setDirection(QBoxLayout.RightToLeft)
             columns = [
                 (self.synchronize_views_cb, self.symmetrical_buttons_cb, 0),
                 (self.recursive_folder_contents_cb, expand_holder, 0),
-                (vis_row1, vis_row2, 0),
                 (row1_tail, row2_slot, 1),
             ]
             if mirrored:

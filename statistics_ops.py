@@ -377,7 +377,7 @@ class TimelineOpsMixin:
         _sync_timeline_selection below). A stashed *paths* snapshot,
         by contrast, only reflects what the timeline itself last
         applied to the tree -- it goes stale the moment something gets
-        selected directly in the File List View (or via the Select
+        selected directly in the Treeview (or via the Select
         group) while a *different* mode's chart happens to be the one
         on screen, since nothing else ever touches that stash. Trusting
         it here used to mean: select a file while Folder mode's chart
@@ -549,7 +549,7 @@ class TimelineOpsMixin:
         _on_statistics_metric_changed for that pane and calls back into
         this method -- with the guard set, that second call just no-ops
         instead of trying to mirror the change straight back."""
-        if not self._synchronize_views_enabled() or self._sync_guard:
+        if not self._synchronize_views_checked() or self._sync_guard:
             return
         other_pane = self.right if pane is self.left else self.left
         combo = getattr(pane, "tl_metric_combo", None)
@@ -574,10 +574,10 @@ class TimelineOpsMixin:
         always wins at this moment -- arbitrary, but consistent, and
         matches this method only ever needing to run in one direction.
         No-ops on toggling Synchronize Views off, and on any signal
-        arguments -- state is re-read via _synchronize_views_enabled()
+        arguments -- state is re-read via _synchronize_views_checked()
         rather than trusted from whatever stateChanged happened to pass,
         the same as this checkbox's own other handler already does."""
-        if not self._synchronize_views_enabled():
+        if not self._synchronize_views_checked():
             return
         left_combo = getattr(self.left, "tl_metric_combo", None)
         right_combo = getattr(self.right, "tl_metric_combo", None)
@@ -651,8 +651,8 @@ class TimelineOpsMixin:
         """Selection markers on the Statistics View's scrollbar -- one
         tick per stretch of the track holding selected files, in the
         view's own selection color, drawn and magnified under the handle
-        by the same rules (and Settings-tab options) as the File List
-        View's markers (see _SelectionMarkerScrollBar). Fractions come
+        by the same rules (and Settings-tab options) as the Treeview
+        's markers (see _SelectionMarkerScrollBar). Fractions come
         from TimelineWidget.selection_marker_fractions: a coarse pass
         over the whole track plus a fine one over the part the handle
         magnifies."""
@@ -687,7 +687,7 @@ class TimelineOpsMixin:
         whatever's *already selected in the tree* that belongs to the
         other, currently-hidden mode -- so a fresh click in the active
         mode never wipes out a selection of the other type sitting in
-        the File List View, regardless of whether that selection came
+        the Treeview, regardless of whether that selection came
         from the hidden mode's own timeline earlier, or straight from
         the tree/Select group while the active mode's chart was the one
         on screen. Read live off pane.tree itself rather than

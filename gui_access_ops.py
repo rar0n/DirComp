@@ -5,7 +5,7 @@
   tab's too, and everything not set separately below), the Level 1 and
   Level 2 title sizes (Level 2 also sizes the Main tab's titles; Level 3
   titles are the normal font, bold), and the overview count font size.
-- File List View: its font size and the diff totals' (Missing, Matching,
+- Treeview: its font size and the diff totals' (Missing, Matching,
   Smaller, ... under each list).
 - Statistics View: its font size.
 - Panel buttons: font size and Compact buttons (PanelButtonsMixin).
@@ -248,7 +248,7 @@ class GuiAccessMixin:
 
     def _build_gui_accessibility_group(self) -> QGroupBox:
         """Global Settings -> "GUI Accessibility" (Level 2): Level 3 blocks
-        General, File List View, Statistics View, Panel buttons and Other
+        General, Treeview, Statistics View, Panel buttons and Other
         buttons. The spin boxes keep the names (and saved keys) they had
         in their old places."""
         group = QGroupBox("")
@@ -303,21 +303,21 @@ class GuiAccessMixin:
             ("Level 2 title font size:", size_spin(
                 "title_font_size_spin", self._title_font_pt, 6, 32, self._on_title_font_size_changed,
                 "Level 2 title font size: the size of this tab's block titles and of the Main tab's "
-                "File List View and Statistics View titles.")),
+                "Treeview and Statistics View titles.")),
             ("Overview count font size:", size_spin(
                 "overview_font_size_spin", self._overview_font_pt, 6, 32, self._on_overview_font_size_changed,
-                "Overview count font size: the size of the overview counts above each File List View "
+                "Overview count font size: the size of the overview counts above each Treeview "
                 "and in the Statistics View titles.")),
         ])
-        flv = block("File List View", [
+        flv = block("Treeview", [
             ("Font size:", size_spin(
                 "flv_font_size_spin", self._default_flv_font_pt(), 6, 32, self._on_flv_font_size_changed,
-                "File List View font size: the text size of both file lists.")),
+                "Treeview font size: the text size of both panes' Treeviews.")),
             ("Diff totals font size:", size_spin(
                 "diff_counts_font_size_spin", self._diff_counts_font_pt, 6, 32,
                 self._on_diff_counts_font_size_changed,
                 "Diff totals font size: the size of the Missing, Matching, Smaller, ... totals under "
-                "each File List View.")),
+                "each Treeview.")),
         ])
         # The trees were built before this spin box existed, at the
         # application's own size -- bring them to whatever it holds now.
@@ -350,7 +350,7 @@ class GuiAccessMixin:
                        self._on_compact_other_buttons_changed,
                        "Compact other buttons: no padding above or below the text of the buttons "
                        "outside the button panel, and narrower buttons that still fit their labels."))
-        # Two columns: General and File List View at the left (6 rows), the
+        # Two columns: General and Treeview at the left (6 rows), the
         # Statistics View and the buttons at the right. A column's labels
         # share one width, so its spin boxes and sliders line up.
         for column_labels in (labels[:6], labels[6:]):

@@ -32,7 +32,7 @@ class DateOpsMixin:
         if not entries:
             QMessageBox.information(self, "Change dates", "Select the items whose dates to change first.")
             return
-        # File List View order, top to bottom.
+        # Treeview order, top to bottom.
         order = {}
         for path, _d in self._rename_candidates(pane):
             order.setdefault(path, len(order))

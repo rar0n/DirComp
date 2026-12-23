@@ -43,9 +43,11 @@ from settings_ops import SettingsMixin, read_startup_colors, read_startup_widget
 from file_filter_tab import FileFilterTabMixin
 from name_filter_ops import NameFilterMixin
 from hide_ops import HideOpsMixin
+from mirror_ops import MirrorOpsMixin
 from link_ops import LinkOpsMixin
 from panel_button_ops import PanelButtonsMixin
 from panel_visibility import PanelVisibilityMixin
+from explorer_mode_ops import ExplorerModeMixin
 from gui_access_ops import GuiAccessMixin, apply_startup_font
 from context_menu_ops import ContextMenuMixin
 from undo_ops import UndoOpsMixin
@@ -79,9 +81,11 @@ class DirectoryComparisonApp(
     FileFilterTabMixin,
     NameFilterMixin,
     HideOpsMixin,
+    MirrorOpsMixin,
     LinkOpsMixin,
     PanelButtonsMixin,
     PanelVisibilityMixin,
+    ExplorerModeMixin,
     GuiAccessMixin,
     ContextMenuMixin,
     DateOpsMixin,

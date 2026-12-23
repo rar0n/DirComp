@@ -1,7 +1,7 @@
 """
 PanelVisibilityMixin: Settings tab -> Options -> "Buttons" and "Statistics
-View" (2026-12-20), with copies in Quick Options (both modes) and, in
-Duplicate Finder mode while the buttons are hidden, in "Extra copies keep".
+View" (2026-12-20), with copies on the Main tab in the Global File Filter,
+which stays when the buttons are hidden.
 
 Buttons off: the button groups under the panes (each pane's Select / File
 Op / Clipboard) are hidden, and the central Both Panes group is cut down to
@@ -10,10 +10,10 @@ Finder mode the Comparison Options excerpt and Quick Options too. What is
 left of that row -- the Global File Filter, the short Both Panes group and
 Quick Options (Duplicate Finder: "Extra copies keep") -- gets the row's
 whole width (CenterSplitLayout), so
-the File List and Statistics Views above get the room.
+the Treeview and Statistics Views above get the room.
 
 Statistics View off: each pane's Statistics View (the lower half of the
-pane's splitter) is hidden, so its File List View gets the whole height.
+pane's splitter) is hidden, so its Treeview gets the whole height.
 
 Only visibility changes: nothing is rebuilt, so the panes keep their
 contents, selection and expanded folders.
@@ -42,6 +42,24 @@ class PanelVisibilityMixin:
         return (self._mirror_checkbox(self.show_buttons_cb),
                 self._mirror_checkbox(self.show_statistics_view_cb))
 
+    def _fill_filter_options(self):
+        """Statistics View, Buttons and 1-pane mode in the Global File
+        Filter's second row, after Ignore case -- the same place in every
+        mode, in a group that stays when the buttons are hidden
+        (2026-12-23)."""
+        buttons_cb, stats_cb = self._visibility_copies()
+        copies = (stats_cb, buttons_cb, self._mirror_checkbox(self.explorer_mode_cb))
+        row = self._filter_options_row
+        index = row.indexOf(self.ignore_case_filter_cb) + 1
+        for cb in copies:
+            cb.setMinimumWidth(self.ignore_case_filter_cb.minimumWidth())
+            cb.setSizePolicy(self.ignore_case_filter_cb.sizePolicy())
+            row.insertSpacing(index, 12)
+            row.insertWidget(index + 1, cb)
+            index += 2
+        self._filter_visibility_copies = copies
+        self._sync_global_filter_enabled()
+
     # -------------------------------------------------------------- Apply
 
     def _apply_panel_visibility(self):
@@ -66,7 +84,8 @@ class PanelVisibilityMixin:
             # Quick Options / Extra copies keep.
             kept = {getattr(self, "undo_button", None), getattr(self, "cancel_button", None)}
             for button in getattr(self, "_both_panes_buttons", ()):
-                if button not in kept:
+                # (1-pane mode's three always fit.)
+                if button not in kept and not self._explorer_mode:
                     button.setVisible(show)
             group = getattr(self, "both_panes_group", None)
             if group is not None and group.layout() is not None:
@@ -74,13 +93,11 @@ class PanelVisibilityMixin:
                 group.updateGeometry()
             if not dual:
                 # The upper part of the Duplicate Finder block; "Extra copies
-                # keep" stays, and takes over Buttons / Statistics View.
+                # keep" stays. 1-pane mode: Quick Options.
                 for name in ("comparison_copy_group", "global_options_group"):
                     group = getattr(self, name, None)
                     if group is not None:
                         group.setVisible(show)
-                for cb in getattr(self, "_keep_visibility_copies", ()):
-                    cb.setVisible(not show)
         except RuntimeError:
             return  # replaced by a UI rebuild
         row_layout = getattr(self, "_cluster_row_layout", None)
@@ -104,7 +121,7 @@ class PanelVisibilityMixin:
                 if stats.isHidden() == show:
                     stats.setVisible(show)
                     if show and splitter is not None:
-                        # Back at the File List / Statistics View ratio.
+                        # Back at the Treeview / Statistics View ratio.
                         self._apply_file_list_ratio_to_splitter(splitter)
             except RuntimeError:
                 pass  # replaced by a UI rebuild

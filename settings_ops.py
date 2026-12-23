@@ -63,7 +63,7 @@ _SHARED_WIDGET_KEYS = frozenset({
     "ignore_file_extensions", "first_name_only",
     "cache_hashed_folders",
     "folder_counts_include_subfolders", "compact_settings_layout",
-    "binary_sizes", "pane_drag_and_drop", "tooltips", "show_buttons", "show_statistics_view", "undo_levels", "undo_mode", "undo_folder_name", "undo_max_gb", "undo_max_days", "undo_external_mode", "undo_always_folders", "context_menu_separator", "context_menu_column_spaces", "context_menu_indent_spaces",
+    "binary_sizes", "file_explorer_mode", "tooltips", "show_buttons", "show_statistics_view", "undo_levels", "undo_mode", "undo_folder_name", "undo_max_gb", "undo_max_days", "undo_external_mode", "undo_always_folders", "context_menu_separator", "context_menu_column_spaces", "context_menu_indent_spaces",
     "context_menu_nice_format",
     "sync_warn_enabled", "sync_warn_percent", "sync_min_enabled", "sync_min_files", "sync_overwrite",
     "mouse_drag_tolerance", "date_format", "date_format_custom",
@@ -211,6 +211,7 @@ class SettingsMixin:
             "indent_mark_collapsed": getattr(self, "indent_mark_collapsed_cb", None),
             "indent_marker_style": getattr(self, "indent_marker_style_group", None),
             "indent_mark_all_lines": getattr(self, "indent_mark_all_lines_cb", None),
+            "indent_mark_last_pinned": getattr(self, "indent_mark_last_pinned_cb", None),
             # A QButtonGroup, not a widget: see _widget_value below.
             "scrollbar_handle_style": getattr(self, "scrollbar_handle_style_group", None),
             "comparison_type": getattr(self, "comparison_type_combo", None),
@@ -228,7 +229,7 @@ class SettingsMixin:
             "folder_counts_include_subfolders": getattr(self, "folder_counts_include_subfolders_cb", None),
             "compact_settings_layout": getattr(self, "compact_settings_layout_cb", None),
             "binary_sizes": getattr(self, "use_binary_sizes_cb", None),
-            "pane_drag_and_drop": getattr(self, "pane_dnd_cb", None),
+            "file_explorer_mode": getattr(self, "explorer_mode_cb", None),
             "tooltips": getattr(self, "tooltips_cb", None),
             "show_buttons": getattr(self, "show_buttons_cb", None),
             "show_statistics_view": getattr(self, "show_statistics_view_cb", None),
@@ -371,6 +372,7 @@ class SettingsMixin:
             # arrangement matches the restored size immediately.
             "window_width": self.width(),
             "window_height": self.height(),
+            **self._mode_widths(),
         }
 
     def _legacy_option_values(self, top: dict | None) -> dict:
@@ -386,7 +388,7 @@ class SettingsMixin:
         if stats:
             values["stats_selection_opacity"] = stats
         # Widget settings that are per theme now but used to be plain
-        # top-level values (Use Only 1 Date Column, File List share,
+        # top-level values (Use Only 1 Date Column, Treeview share,
         # Statistics View font size/bins/..., Bold, Indentation, ...).
         widgets = {n: top[n] for n in self._per_theme_widgets() if n in top}
         if widgets:
@@ -488,6 +490,7 @@ class SettingsMixin:
             # so this doesn't need to wait on (or repeat across) that
             # branch.
             self.resize(int(raw["window_width"]), int(raw["window_height"]))
+            self._restore_mode_widths(raw)
 
         apply_widgets = sets_loaded or theme_changed
         if needs_rebuild:
@@ -704,7 +707,7 @@ class SettingsMixin:
         surprising way for it to behave."""
         reply = QMessageBox.question(
             self, "Clear History",
-            "Remove every entry from both panes' File List View history?",
+            "Remove every entry from both panes' Treeview history?",
             QMessageBox.Yes | QMessageBox.No, QMessageBox.No,
         )
         if reply != QMessageBox.Yes:
@@ -718,7 +721,7 @@ class SettingsMixin:
 
     def _on_file_list_history_limit_changed(self, value):
         """Settings tab -> Global Options -> "Nr. of history entries in
-        File List View" spin box. Trims both panes' history down to the
+        Treeview" spin box. Trims both panes' history down to the
         new limit right away (same as any other live Settings-tab
         control), but -- unlike _record_folder_history/_on_clear_folder_
         history above -- doesn't force an immediate disk save on its own:

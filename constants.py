@@ -26,7 +26,7 @@ TIMELINE_SCROLLBAR_RANGE = 100_000
 # Shown in the window title: YYYY.MM.DD.N -- the date of the change, N
 # counting the versions made on the same day (1, 2, ...). Bump on every batch
 # (every branch/commit batch that changes the program), not just now and then.
-APP_VERSION = "2026.12.20.32"
+APP_VERSION = "2026.12.23.14"
 # The author tag shown in front of the version in the window title.
 APP_AUTHOR = "raron"
 # The app's name: in full in the title bar, short on the startup splash.
@@ -84,10 +84,10 @@ TAG_COLORS = {
     "directory": ("#E0E090", "blue"),
     "file": (None, None),
     # "Ignore hard links": a file with more than one hard link, left out of
-    # every comparison (Settings -> File List View Colors -> "Hard link").
+    # every comparison (Settings -> Treeview Colors -> "Hard link").
     "hardlink_file": ("#D8C0E8", "black"),
     # Duplicate Finder mode (Compare folders off): a folder with no files
-    # anywhere below it (Settings -> File List View Colors -> "Empty folder").
+    # anywhere below it (Settings -> Treeview Colors -> "Empty folder").
     "empty_dir": (None, "blue"),  # no Bg: the file list's own (Duplicate Finder mode only)
     # Compare folders mode: an uncompared folder with no files
     # anywhere below it (display only -- the stored tag, and so the Select
@@ -165,7 +165,7 @@ _DIFF_RANK = {
 # ------------------------------------------------------------------
 
 # No longer a fixed height for each pane's embedded TimelineWidget --
-# its height now tracks the draggable File List/Statistics splitter
+# its height now tracks the draggable Treeview/Statistics splitter
 # (see _build_directory_widgets; TimelineWidget sets its own 65px
 # minimum height itself, in statistics_widget.py). Kept only as the
 # mirrored/right-pane layout math elsewhere in this file still refers
@@ -177,6 +177,8 @@ PANE_TIMELINE_HEIGHT = 220
 # down to this width; the other widgets' own minimum size hints can still
 # keep the window from actually getting this small.
 MINIMUM_WINDOW_WIDTH = 850
+# The same in 1-pane mode (one pane; half of a 1366 px screen is 683).
+MINIMUM_EXPLORER_WIDTH = 600
 
 # Explicit disabled-state color for the Global Options dependent
 # checkboxes (Synchronize Views/Symmetrical GUI/Expand To Selection/
@@ -239,8 +241,8 @@ _SUBSECTION_GAP = 16
 # Same issue, for the Opacity spinbox (only meaningful -- and only
 # enabled -- while Transparent Selection Highlight is on).
 _DISABLED_SPINBOX_STYLE = "QSpinBox:disabled { color: #7A7A7A; }"
-# File List View tree indentation (px per nesting level) -- Settings tab ->
-# File List View -> "Indentation". 20 is what Qt's own QTreeView default
+# Treeview tree indentation (px per nesting level) -- Settings tab ->
+# Treeview -> "Indentation". 20 is what Qt's own QTreeView default
 # comes to (nothing in this app overrode it before this setting existed),
 # so the default leaves the tree looking exactly as it always has.
 _DEFAULT_TREE_INDENTATION = 20
@@ -292,7 +294,7 @@ DEFAULT_FILE_FILTER_TYPES = ["*." + ext for ext in sorted([
 
 
 # Settings tab -> Options -> "Use Binary sizes". One shared switch so every
-# size text (File List View, status lines, dialogs) follows it.
+# size text (Treeview, status lines, dialogs) follows it.
 SIZE_STYLE = {"binary": False}
 
 

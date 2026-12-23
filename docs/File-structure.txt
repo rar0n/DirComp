@@ -7,7 +7,7 @@ batch_rename_dialog.py -   280 - the batch rename dialog with live preview (Batc
 binning.py             -   573 - Pluggable "nice" binning strategies (time, size, file filter categories) for the Statistics View
 comparison_copy.py     -   234 - Main-tab copy of the Comparison Options group for Duplicate Finder mode (ComparisonCopyMixin)
 constants.py           -   313 - shared constants: item data roles, tag colors, ranks, MIME type, layout/style values
-context_menu_ops.py    -   639 - File List View right-click menu (ContextMenuMixin)
+context_menu_ops.py    -   639 - Treeview right-click menu (ContextMenuMixin)
 custom_widgets.py      - 2372 - custom-painted widgets: bevel buttons, themed scrollbars with selection markers, spin-box sliders
 date_change.py         -   313 - Change dates engine: set / shift / from other pane / from another date / from the name, Windows created date (no Qt)
 date_change_dialog.py  -   337 - the Change dates dialog with live preview (ChangeDatesDialog)
@@ -20,6 +20,7 @@ duplicate_ops.py       -   696 - Duplicate Finder mode: duplicate groups, colors
 file_filter_tab.py     -   249 - File Filter List (Settings tab) behind the Global File Filter drop-down (FileFilterTabMixin)
 link_ops.py            -   270 - Linked folders: Link folders (Both Panes), following links on folder open, Settings tab table (LinkOpsMixin)
 hide_ops.py            -   300 - "Hide selected" / "Unhide" toggle (Select group) / "Show all" (Both Panes): per-pane hidden paths (HideOpsMixin)
+mirror_ops.py          -   179 - Synchronize Views: file operations done to the matching items in the other pane too, Delete warning (MirrorOpsMixin)
 hash_cache_store.py    -   384 - persistent hash cache: one SQLite file (HashCacheStore), no Qt
 hash_ops.py            -   693 - per-pane Hash button: hashing, RAM + persistent cache, progress (HashOpsMixin)
 listing_ops.py         -  1968 - populating, refreshing and sorting each pane's file list (ListingMixin)
@@ -28,6 +29,7 @@ pane_builder.py        - 1490 - one pane's widgets, Statistics panel, splitter (
 name_filter_ops.py     -   190 - Global File Filter matching: terms with * / ? wildcards, any part of a file/folder name, Invert, ignore case, filtered folder counts (NameFilterMixin)
 panel_button_ops.py    -   150 - Settings "GUI Accessibility" -> Panel buttons: font size and Compact buttons for the Select/File Op/Clipboard/Both Panes buttons (PanelButtonsMixin)
 panel_visibility.py    -   110 - Settings "Options" -> Buttons / Statistics View: show or hide the button panel and the Statistics Views (PanelVisibilityMixin)
+explorer_mode_ops.py   -   225 - 1-pane mode: switching between the three modes, window width per mode, bottom layout and Quick Options (ExplorerModeMixin)
 gui_access_ops.py      -   375 - Settings "GUI Accessibility": GUI font size, title sizes, other buttons font/Compact, window rebuild on change (GuiAccessMixin)
 panes.py               -   169 - a plain state holder for DirectoryPane
 progress.py            -   187 - cancellable progress-bar helper
@@ -204,7 +206,7 @@ files are deleted or moved; new groups continue the numbering.
 dateformat.py
 ----------------------
 The date format for every date DirComp shows (Settings -> Global Settings ->
-Date format, shared by all themes): File List View date columns, Statistics
+Date format, shared by all themes): Treeview date columns, Statistics
 View labels and readouts, the Properties dialog. A Qt-style pattern (yyyy/yy,
 MMMM/MMM/MM/M, dd/d, any separators) from the OS locale, a preset or a typed
 Custom one. fields_text() writes only some of year/month/day in the format's
@@ -223,10 +225,11 @@ library needed), a name column that resizes to fill leftover space, and a
 GNOME/Nemo/Nautilus/Dolphin-compatible drag source (see
 "x-special/gnome-copied-files" in constants.py). The tree also does sticky
 scroll: the rows of the folders you are scrolling through stay pinned at the
-top of the list (Settings > File List View > Sticky scroll). A drag that
-starts in a row's indentation area (left of its expand arrow) selects rows
-(Ctrl adds), auto-scrolling past the top/bottom; a click there still jumps
-to the clicked guide line's folder or selects the row.
+top of the list (Settings > Treeview > Sticky scroll). A drag selects rows
+wherever it starts (Ctrl adds), auto-scrolling past the top/bottom -- except
+on a selected row, which drags the selected files (moves within a pane,
+copies elsewhere; Ctrl copies, Shift moves). A click in the indentation area still jumps to the clicked
+guide line's folder or selects the row.
 
 
 
@@ -252,7 +255,7 @@ everything inside it, selected or not); pressing it again hides more.
 "Unhide both" shows every hidden item in both panes again. "Show all"
 removes all filtering: unhides both panes, clears the File Filter, turns
 Recursive Folder Selections on (Expand To Selection is left as it is).
-Works as a second gate inside NameFilter, so the File List View, folder
+Works as a second gate inside NameFilter, so the Treeview, folder
 counts, Select searches, Statistics View and Duplicate Finder all follow
 it; the Sync button leaves hidden paths alone. Hidden paths are stored on
 the pane: kept through Refresh/filter changes, dropped when the root

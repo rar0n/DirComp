@@ -17,7 +17,7 @@ import os
 import shutil
 import dateformat
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QItemSelectionModel, Qt
 from PySide6.QtGui import QColor, QBrush
 from PySide6.QtWidgets import QTreeWidget, QTreeWidgetItem
 
@@ -306,7 +306,8 @@ class ListingMixin:
         left_dir = self.left.entry.text()
         right_dir = self.right.entry.text()
         left_valid = bool(left_dir) and self._isdir(left_dir)
-        right_valid = bool(right_dir) and self._isdir(right_dir)
+        # 1-pane mode: the hidden right pane keeps what it has.
+        right_valid = not self._explorer_mode and bool(right_dir) and self._isdir(right_dir)
 
         progress = getattr(self, "active_transfer_progress", None)
         owns_progress = progress is None
@@ -350,7 +351,7 @@ class ListingMixin:
                     self._refresh_pane_snapshot(self.left, left_dir if left_valid else None, progress)
                 # Duplicate Finder mode: the right pane is a view of the left
                 # pane's duplicates (_dup_sync_right below), never scanned.
-                if (not dup_mode and not progress.cancelled
+                if (not dup_mode and not self._explorer_mode and not progress.cancelled
                         and (rescan_panes is None or self.right in rescan_panes)):
                     if owns_progress:
                         progress.start_phase(None)
@@ -492,8 +493,9 @@ class ListingMixin:
                 if initiating_pane is not None:
                     total_items = self._snapshot_item_count(initiating_pane)
                 else:
-                    total_items = (self._snapshot_item_count(self.left)
-                                    + self._snapshot_item_count(self.right))
+                    total_items = self._snapshot_item_count(self.left)
+                    if not self._explorer_mode:
+                        total_items += self._snapshot_item_count(self.right)
                 self._finish_transfer_progress(result_count=total_items)
 
     def _relist_from_existing_snapshots(self):
@@ -534,7 +536,7 @@ class ListingMixin:
         left_dir = self.left.entry.text()
         right_dir = self.right.entry.text()
         left_valid = bool(left_dir) and self._isdir(left_dir)
-        right_valid = bool(right_dir) and self._isdir(right_dir)
+        right_valid = not self._explorer_mode and bool(right_dir) and self._isdir(right_dir)
         if left_valid:
             self.update_listing(left_dir, self.left, right_dir if right_valid else None,
                                  refresh_snapshot=False, retag_only=False)
@@ -1511,12 +1513,13 @@ class ListingMixin:
         -- for the same reason."""
         if not self._recursive_folder_contents_enabled():
             self._recount_pane_items(self.left)
-            self._recount_pane_items(self.right)
+            if not self._explorer_mode:
+                self._recount_pane_items(self.right)
             return
         progress = self._start_transfer_progress(total=None, label="Recounting...", silent=True)
         try:
             self._recount_pane_items(self.left, progress)
-            if not progress.cancelled:
+            if not progress.cancelled and not self._explorer_mode:
                 self._recount_pane_items(self.right, progress)
         finally:
             self._finish_transfer_progress()
@@ -1843,7 +1846,7 @@ class ListingMixin:
             return tag
         if tag in self._DIR_DIFF_TAGS and self._recursive_folder_contents_enabled():
             return "diff_content_dir"
-        if (self._dual_pane_enabled and tag == "directory"
+        if (not self._duplicate_mode_active() and tag == "directory"
                 and self._folder_has_no_files(self._snapshot_lookup(item.data(0, PATH_ROLE)))):
             return "empty_dir_cmp"
         return tag
@@ -1861,6 +1864,12 @@ class ListingMixin:
             item.setBackground(col, QBrush(QColor(bg)) if bg else QBrush())
             item.setForeground(col, QBrush(QColor(fg)) if fg else QBrush())
 
+    @staticmethod
+    def _folder_lists_nothing(item) -> bool:
+        """Is this folder row's "N items" count zero: an empty folder, or
+        one whose contents are all filtered away or hidden."""
+        return bool(item.data(0, IS_DIR_ROLE)) and item.text(COL_SIZE) == "0 items"
+
     # ------------------------------------------------------------ Sorting
 
     def sort_tree_by_column(self, tree, column):
@@ -1877,7 +1886,7 @@ class ListingMixin:
         # silently drift apart while "synchronized" in every other
         # respect (scroll/selection/expansion already mirror; sorting now
         # does too). See SyncMixin._sync_tree_sort_to.
-        if self._synchronize_views_enabled():
+        if self._synchronize_views_checked():
             pane = self._pane_for_tree(tree)
             other_pane = self.right if pane is self.left else self.left
             self._sync_tree_sort_to(tree, other_pane.tree)
@@ -1901,7 +1910,50 @@ class ListingMixin:
         self._sort_item_list(tree, parent_item, column, ascending)
 
     def _apply_sort(self, tree, column, ascending):
-        self._sort_item_list(tree, None, column, ascending)
+        """Sort the whole tree. Expanded folders stay expanded and selected
+        items selected: sorting takes every row out and puts it back, and
+        Qt forgets both for a row that is taken out."""
+        pane = self._pane_for_tree(tree)
+        if getattr(pane, "_tree_rebuild_pending", False):
+            # Freshly listed rows: nothing to keep yet (update_listing
+            # restores both itself).
+            self._sort_item_list(tree, None, column, ascending)
+            return
+        expanded, selected = [], []
+        for item in self._iter_items(tree):
+            if item.isExpanded():
+                expanded.append(item)
+            if item.isSelected():
+                selected.append(item)
+        current, current_column = tree.currentItem(), tree.currentColumn()
+        anchor = tree.range_anchor_item()
+        model = tree.selectionModel()
+        scrollbar = tree.verticalScrollBar()
+        scroll_value = scrollbar.value()
+        # Nothing has changed in the end, so nobody needs to hear about the
+        # steps in between.
+        tree.setUpdatesEnabled(False)
+        tree.blockSignals(True)
+        scrollbar.blockSignals(True)
+        try:
+            model.clearSelection()
+            model.clearCurrentIndex()
+            self._sort_item_list(tree, None, column, ascending)
+            for item in expanded:
+                item.setExpanded(True)
+            if current is not None:
+                model.setCurrentIndex(tree.indexFromItem(current, max(0, current_column)),
+                                      QItemSelectionModel.NoUpdate)
+            tree.select_items(selected)
+            tree.set_range_anchor_item(anchor)
+        finally:
+            scrollbar.blockSignals(False)
+            tree.blockSignals(False)
+            tree.setUpdatesEnabled(True)
+        tree.executeDelayedItemsLayout()
+        scrollbar.setValue(scroll_value)
+        if pane is not None:
+            self._schedule_selection_markers_update(pane)
 
     def _sort_item_list(self, tree, parent_item, column, ascending):
         if parent_item is None:

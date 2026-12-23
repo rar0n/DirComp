@@ -1,7 +1,7 @@
 """
 PaneBuilderMixin: builds one pane's widgets -- the toolbar/tree/item-count
 row/Select+Clipboard groups (_build_directory_widgets), its Statistics
-view panel (_build_statistics_panel) and the File List/Statistics
+view panel (_build_statistics_panel) and the Treeview/Statistics
 splitter handling (_apply_file_list_ratio_to_splitter, _set_file_list_ratio,
 ...).
 
@@ -75,7 +75,7 @@ class PaneBuilderMixin:
         # height (22 px off the Main tab's minimum height).
         layout.setContentsMargins(_PANE_SIDE_MARGIN, 0, _PANE_SIDE_MARGIN, 0)
 
-        # File List view (entry field, toolbar, tree, count row) and
+        # Treeview (entry field, toolbar, tree, count row) and
         # Statistics view (title row + _build_statistics_panel) each get
         # their own sub-layout/widget now, rather than being stacked
         # directly into `layout` -- see the QSplitter built near the end
@@ -100,9 +100,9 @@ class PaneBuilderMixin:
         # go to its side of the bottom status line (see
         # SnapshotOpsMixin._update_secondary_status).
         # The entry combo is not part of this pane's layout either (2026-12-18): it sits in the Main tab's
-        # top row, between this pane's "File List View" title and the mode
+        # top row, between this pane's "Treeview" title and the mode
         # switch (see UiBuilderMixin._build_main_tab_top_row) -- one row
-        # less above the File List View.
+        # less above the Treeview.
         pane.entry = entry
         # Repopulate the freshly built combo's dropdown from this pane's
         # already-persisted history -- pane.folder_history itself is
@@ -140,13 +140,13 @@ class PaneBuilderMixin:
             self._indent_line_reverse, self._indent_hover_color, self._indent_hover_opacity,
             self._indent_line_style, *self._indent_tick_settings(),
         )
-        # Settings tab -> File List View -> Indentation. Re-applied here on
+        # Settings tab -> Treeview -> Indentation. Re-applied here on
         # every build (not just when the spin box changes) since a full
         # _rebuild_ui creates brand new trees. DirDropTreeWidget reads
         # self.indentation() for its guide lines/hit-testing on every
         # paint/click, so they follow this without any extra wiring.
         tree.setIndentation(self._tree_indentation)
-        # Settings tab -> File List View -> Sticky scroll: re-read on every
+        # Settings tab -> Treeview -> Sticky scroll: re-read on every
         # paint, like indent_color_provider above.
         tree.stickyRoomChanged.connect(
             lambda: self._update_sticky_room_label() if hasattr(self, "_update_sticky_room_label") else None)
@@ -161,8 +161,9 @@ class PaneBuilderMixin:
         # Indentation Line -> Collapsed markers.
         tree.collapsed_marker_provider = lambda: (
             self._indent_mark_sticky, self._indent_mark_collapsed, self._indent_marker_style,
-            self._indent_mark_all_lines,
+            self._indent_mark_all_lines, self._indent_mark_last_pinned,
         )
+        tree.empty_folder_provider = self._folder_lists_nothing
         tree.header().setSectionResizeMode(QHeaderView.Interactive)
         tree.header().setStretchLastSection(False)
         tree.setColumnWidth(1, 90)
@@ -186,8 +187,8 @@ class PaneBuilderMixin:
         selection_color = QColor(self._selection_tint_color)
         tree_palette.setColor(QPalette.Active, QPalette.Highlight, selection_color)
         tree_palette.setColor(QPalette.Inactive, QPalette.Highlight, selection_color)
-        # The list's own background (Settings tab -> File List View ->
-        # File List View Colors -> Default Background); the text fields
+        # The list's own background (Settings tab -> Treeview ->
+        # Treeview Colors -> Default Background); the text fields
         # etc. keep following the app palette's Base.
         tree_palette.setColor(QPalette.Base, QColor(self._effective_flv_bg()))
         tree.setPalette(tree_palette)
@@ -296,10 +297,8 @@ class PaneBuilderMixin:
             0, lambda: self.update_listings()
             if getattr(self, "active_transfer_progress", None) is None else None
         ) if action == Qt.MoveAction else None
-        # "Pane drag'n'drop" (Settings > Global Options): read live.
-        tree.pane_dnd_enabled = lambda: getattr(self, "_pane_dnd", False)
-        # Settings -> Mouse -> "Mouse drag tolerance" (drag-select in the
-        # indentation area, see DirDropTreeWidget.mousePressEvent).
+        # Settings -> Mouse -> "Mouse drag tolerance" (drag-select and
+        # drag'n'drop, see DirDropTreeWidget.mousePressEvent).
         tree.drag_tolerance_provider = lambda: getattr(self, "_drag_tolerance", 10)
         tree.root_folder_getter = lambda p=pane: p.entry.text()
         pane.tree = tree
@@ -346,7 +345,7 @@ class PaneBuilderMixin:
         # as the left pane instead.)
         # A plain "^" rather than the style's standard "parent folder"
         # icon: the icon is a fixed image, so the button's Fg color
-        # (File List View Colors -> Button Colors) had no effect on it.
+        # (Treeview Colors -> Button Colors) had no effect on it.
         # Bold and 2pt larger, same as the Expand/Collapse +/- glyphs.
         up_button = QPushButton("^")
         up_font = QFont(self.font())
@@ -423,7 +422,7 @@ class PaneBuilderMixin:
         # status line and toolbar buttons are hidden (see
         # DuplicateFinderMixin._dup_sync_right).
         pane.dup_title_label = None
-        if pane is self.right and not self._dual_pane_enabled:
+        if pane is self.right and self._duplicate_mode_active():
             title = QLabel("Duplicate Finder")
             title_font = title.font()
             title_font.setPointSizeF(title_font.pointSizeF() * 1.6)
@@ -495,7 +494,7 @@ class PaneBuilderMixin:
             toolbar_layout.addWidget(select_button)
             toolbar_layout.addWidget(up_button)
 
-        if pane is self.right and not self._dual_pane_enabled:
+        if pane is self.right and self._duplicate_mode_active():
             # Duplicate Finder: the list's two modes, at the toolbar's inner
             # end (the other end has Save Snapshot).
             list_group = QButtonGroup(tree)
@@ -631,7 +630,7 @@ class PaneBuilderMixin:
         default_bg, default_fg = self._default_button_colors()
         _, uniform_h = self._uniform_button_size()
         reset_button = QPushButton("Reset view")
-        # Same size as the File List View's Clear view button above it.
+        # Same size as the Treeview's Clear view button above it.
         reset_button.setFixedSize(self._view_button_width(), uniform_h)
         reset_button.setStyleSheet(_bevel_button_stylesheet(*self._stats_button_color_for("reset")))
         pane.tl_reset_button = reset_button
@@ -697,7 +696,7 @@ class PaneBuilderMixin:
         # below rather than a fixed PANE_TIMELINE_HEIGHT.
         stats_layout.addWidget(self._build_statistics_panel(pane))
 
-        # File List view / Statistics view split: a vertical QSplitter
+        # Treeview / Statistics view split: a vertical QSplitter
         # holding the two sub-layouts built above, so the user can drag
         # the handle between them to resize both at once (bottom of File
         # List view == top of Statistics view move together, being the
@@ -888,7 +887,8 @@ class PaneBuilderMixin:
 
         # Duplicate Finder mode (Compare folders off): these two take the
         # place of the six compare buttons above (see _group_buttons).
-        pane.dup_layout = not self._dual_pane_enabled
+        pane.dup_layout = self._duplicate_mode_active()
+        pane.explorer_layout = self._explorer_mode
         for text, type_key, tip in (
             ("Duplicates", "dup_all",
              "Select every file that has an identical copy (the whole set of each group)."),
@@ -1204,7 +1204,7 @@ class PaneBuilderMixin:
         Timeline Explorer's own MainWindow builds around one (see
         main_window.py) -- reused essentially as-is, just at pane width
         and (like Timeline Explorer's own copy) inside a splitter pane
-        rather than a fixed height -- see the File List/Statistics
+        rather than a fixed height -- see the Treeview/Statistics
         QSplitter in _build_directory_widgets -- and without a FileTable
         of its own since the tree above it already is one.
 
@@ -1242,7 +1242,7 @@ class PaneBuilderMixin:
         # (see TimelineWidget.__init__) -- it was only ever given a
         # *fixed* height here, via PANE_TIMELINE_HEIGHT below. Now that
         # the Statistics view's actual on-screen height comes from the
-        # draggable File List/Statistics splitter instead (see
+        # draggable Treeview/Statistics splitter instead (see
         # _build_directory_widgets), drop the setFixedHeight entirely
         # and just add it with stretch=1 so it grows/shrinks with the
         # splitter rather than leaving blank space above/below a
@@ -1274,7 +1274,7 @@ class PaneBuilderMixin:
             if getattr(self, "active_transfer_progress", None) is None else None
         )
 
-        # Same marker scrollbar as the File List View's (horizontal):
+        # Same marker scrollbar as the Treeview's (horizontal):
         # selected files show as ticks on the track/handle -- see
         # TimelineOpsMixin._update_statistics_scrollbar_markers.
         scrollbar = _SelectionMarkerScrollBar(orientation=Qt.Horizontal)
@@ -1491,7 +1491,7 @@ class PaneBuilderMixin:
         splitter.setSizes([top, bottom])
 
     def _on_pane_splitter_moved(self, pane: DirectoryPane):
-        """A user just dragged one pane's File List/Statistics handle.
+        """A user just dragged one pane's Treeview/Statistics handle.
         Recompute the ratio from that splitter's own sizes and propagate
         it everywhere else that mirrors it -- see _set_file_list_ratio."""
         splitter = getattr(pane, "file_stats_splitter", None)
@@ -1503,7 +1503,7 @@ class PaneBuilderMixin:
         self._set_file_list_ratio(sizes[0] / sum(sizes), source_pane=pane)
 
     def _set_file_list_ratio(self, ratio: float, source_pane: DirectoryPane = None):
-        """Single source of truth for the File List/Statistics split,
+        """Single source of truth for the Treeview/Statistics split,
         shared by both panes and the Settings tab's file_list_ratio_spin
         -- same "one shared setting, several reachable controls" pattern
         as common_font_size_spin/common_nice_bins_cb/common_bin_count_

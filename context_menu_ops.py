@@ -1,5 +1,5 @@
 """
-ContextMenuMixin: the File List View's right-click menu.
+ContextMenuMixin: the Treeview's right-click menu.
 
     Open
     Open with...            (Linux: sub-menu of installed apps; Windows: the shell's dialog)
@@ -8,7 +8,8 @@ ContextMenuMixin: the File List View's right-click menu.
     Clipboard special...  >  Copy flat, Copy --> (<-- Copy), Move --> (<-- Move),
                              Relative Paste, Paste Folders only, Copy Metadata >
     ------------------
-    File operations...  >  New Folder, Rename, Change dates..., Delete   (the File Op group's)
+    File operations...  >  New Folder, Rename, Change dates...   (the File Op group's)
+                           | Hash / Fingerprint, Force rehash | Delete
     ------------------
     Select all / Clear selection
     Select...  >  the rest of the Select group (Invert, Hide, Missing, ...)
@@ -38,6 +39,10 @@ the pane's folder on empty space), however many items are selected.
 Right-clicking never changes the selection (2026-12-20): the menu acts on
 the current selection, and the right-clicked spot only decides where Paste
 and New Folder go (and whose hash / fingerprint Copy Metadata copies).
+
+Hash / Fingerprint (2026-12-23; named after the comparison type, greyed out
+for the others) follows Paste's rule: a selected row = the whole selection,
+anywhere else = the folder clicked in (see HashOpsMixin._menu_hash_nodes).
 """
 
 import configparser
@@ -338,9 +343,9 @@ class ContextMenuMixin:
             add(copy_metadata, label, lambda k=kind, i=info: self._copy_digest(pane, clicked_path, k, i),
                 info is not None)
         copy_metadata.addSeparator()
-        add(copy_metadata, "Copy File List View Data",
+        add(copy_metadata, "Copy Treeview Data",
             lambda: self._copy_flv_data(pane, False), bool(selected))
-        add(copy_metadata, "Copy File List View Data + Hash / Fingerprint",
+        add(copy_metadata, "Copy Treeview Data + Hash / Fingerprint",
             lambda: self._copy_flv_data(pane, True),
             bool(selected) and selected_kind in (CMP_HASH, CMP_FINGERPRINT))
         add(menu, "Open", lambda: self._open_paths(paths), has_sel)
@@ -367,10 +372,11 @@ class ContextMenuMixin:
         across_ok = (has_sel and self._dual_pane_enabled and bool(other_pane.entry.text())
                      and not getattr(other_pane, "snapshot_file", None))
         to_right = pane is self.left
-        add(special, "Copy -->" if to_right else "<-- Copy",
-            lambda: self.transfer_between_panes(pane, other_pane, move=False), across_ok)
-        add(special, "Move -->" if to_right else "<-- Move",
-            lambda: self.transfer_between_panes(pane, other_pane, move=True), across_ok)
+        if not self._explorer_mode:
+            add(special, "Copy -->" if to_right else "<-- Copy",
+                lambda: self.transfer_between_panes(pane, other_pane, move=False), across_ok)
+            add(special, "Move -->" if to_right else "<-- Move",
+                lambda: self.transfer_between_panes(pane, other_pane, move=True), across_ok)
         add(special, "Relative Paste",
             lambda: self.paste_from_clipboard(pane, list(targets), keep_path=True), paste_ok)
         add(special, "Paste Folders only",
@@ -380,7 +386,7 @@ class ContextMenuMixin:
         special.addMenu(copy_metadata)
         menu.addSeparator()
 
-        # File operations: the File Op group's buttons, same order. New
+        # File operations: the File Op group's buttons, Delete last. New
         # Folder goes into the right-clicked spot's folder; Rename (the
         # batch rename dialog for several items) and Delete (to the trash,
         # with its usual confirmation) act on the selection.
@@ -388,13 +394,28 @@ class ContextMenuMixin:
         new_folder_dir = None
         if clicked_path:
             new_folder_dir = clicked_path if clicked.data(0, IS_DIR_ROLE) else os.path.dirname(clicked_path)
-        new_folder_dir = new_folder_dir or pane.entry.text()
+        new_folder_dir = new_folder_dir or self._pane_root_dir(pane)
         add(file_ops, "New Folder", lambda: self.create_new_folder(pane, new_folder_dir),
             bool(new_folder_dir) and not getattr(pane, "snapshot_file", None))
         add(file_ops, "Rename", lambda: self.rename_selected(pane),
             has_sel and not getattr(pane, "snapshot_file", None))
         add(file_ops, "Change dates...", lambda: self.change_dates(pane),
             has_sel and not getattr(pane, "snapshot_file", None))
+        file_ops.addSeparator()
+        if clicked is not None and clicked.isSelected():
+            hash_roots, hash_what = paths, "selected"
+        else:
+            hash_folder = new_folder_dir
+            hash_roots = [hash_folder] if hash_folder else []
+            # (& would be a shortcut mark in a menu.)
+            hash_what = f"in \"{(os.path.basename(hash_folder) or hash_folder).replace('&', '&&')}\"" if hash_folder else ""
+        hash_name = "Fingerprint" if self._cmp_type == CMP_FINGERPRINT else "Hash"
+        hash_ok = (bool(hash_roots) and self._hash_type_selected()
+                   and not getattr(pane, "snapshot_file", None))
+        add(file_ops, f"{hash_name} {hash_what}".strip(), lambda: self._hash_paths(pane, hash_roots), hash_ok)
+        add(file_ops, f"Force rehash {hash_what}".strip(),
+            lambda: self._hash_paths(pane, hash_roots, rehash=True), hash_ok)
+        file_ops.addSeparator()
         add(file_ops, "Delete", lambda: self.delete_selected(pane), has_sel)
         menu.addSeparator()
 
@@ -445,7 +466,7 @@ class ContextMenuMixin:
         if self._dual_pane_enabled:
             for key in ("missing", "matching", "newer", "older", "smaller", "larger", "diff_folders"):
                 entry(toggles.get(key))
-        else:
+        elif not self._explorer_mode:
             for key in ("dup_all", "dup_extra", "dup_sel", "dup_sel_extra"):
                 entry(toggles.get(key))
         menu.addSeparator()
@@ -453,7 +474,7 @@ class ContextMenuMixin:
             entry(plain.get(key))
 
     # ------------------------------------------------------------------
-    # Copy File List View Data
+    # Copy Treeview Data
     # ------------------------------------------------------------------
     def _copy_flv_data(self, pane, with_digests: bool, names_only: bool = False):
         """(names_only: just the names, one per line, no indentation.)
@@ -586,7 +607,7 @@ class ContextMenuMixin:
 
     def _format_flv_records(self, records, right_cols=frozenset({1}), header=None) -> list:
         """Lay out (depth, columns) records as text lines per Settings ->
-        Context Menu -> Copy File List formatting: tab-separated with no
+        Context Menu -> Copy Treeview formatting: tab-separated with no
         indentation, or spaces (folder indentation per depth, column
         separation spaces, optionally padded so the columns line up, the Size column right-aligned)."""
         if not getattr(self, "_ctx_sep_spaces", False):

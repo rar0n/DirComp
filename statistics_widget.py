@@ -243,7 +243,7 @@ class TimelineWidget(QWidget):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        # Halved from an earlier 130px -- lets the File List/Statistics
+        # Halved from an earlier 130px -- lets the Treeview/Statistics
         # splitter (see ui_builder._build_directory_widgets) squeeze
         # this view down about as far as the file list already could,
         # rather than the file list alone hitting a floor while this

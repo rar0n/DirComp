@@ -14,12 +14,12 @@ from PySide6.QtCore import Qt, QEvent, QUrl, Signal, QMimeData, QRect, QPoint, Q
 from PySide6.QtGui import (
     QBrush, QColor, QCursor, QDrag, QFontMetricsF, QPainter, QPalette, QPolygonF, QRegion,
 )
-from PySide6.QtCore import QItemSelection, QItemSelectionModel, QTimer
+from PySide6.QtCore import QItemSelection, QItemSelectionModel, QPersistentModelIndex, QTimer
 from PySide6.QtWidgets import (
     QComboBox, QLineEdit, QTreeWidget, QTreeWidgetItem, QAbstractItemView, QStyle, QStyleOptionViewItem,
 )
 
-# Sticky scroll modes (Settings tab -> File List View -> Sticky scroll):
+# Sticky scroll modes (Settings tab -> Treeview -> Sticky scroll):
 # pin the outermost folder levels (from the root down), or only the innermost
 # ones -- the levels closest to where you are, "rolling" deeper as you go.
 STICKY_OUTERMOST = 0
@@ -35,6 +35,9 @@ MARKER_SLASH = 3    # the line runs on, ends in a short slash, then a gap
 MARKER_DOUBLE_TICK = 4  # two short parallel strokes across the line ("broken axis")
 MARKER_DOTTED = 5   # the line goes dotted
 MARKER_CAPACITOR = 6  # a capacitor symbol: two plates across the line, a gap between
+# Stands in for the folder owning the top level's indentation line (the
+# outermost one, at the left edge), which has no row of its own.
+TOP_LEVEL = object()
 # Part of the row height the marker takes, centered on the row.
 _MARKER_BAND = 0.6
 
@@ -46,7 +49,7 @@ def _paint_collapsed_marker(painter, color, line_w, style, xt, yt, xb, yb, ampli
     two ends, in the line's own color and thickness, so it joins the line
     without a step.
 
-    `unit` is the File List View font's line height (px): the capacitor's
+    `unit` is the Treeview font's line height (px): the capacitor's
     plate gap, the dot spacing and the double tick's spacing are sized from
     it, so every marker grows with the font size (the caller sizes
     `amplitude` from it too)."""
@@ -367,7 +370,7 @@ def _tick_rects(path, outer_path, has_outer, x0, indent, thickness, length,
     `path` is that line's path through this row (see _line_path; None =
     a plain vertical line at x0, the straight style) and `outer_path`
     the line one level further out (None = a plain one at x0 - indent;
-    `has_outer` False = there is none, depth 1). On the slanted or
+    `has_outer` False = there is none, a top-level row). On the slanted or
     curved pieces of line (first/last row of a folder in the diagonal/
     curved/S-curve styles) the line is a tilted band, so the tick's
     pixel rows meet it at different x. Each pixel row of the tick
@@ -601,13 +604,11 @@ class DirDropTreeWidget(QTreeWidget):
     """QTreeWidget that:
     - accepts a dropped directory from outside (a file manager) and
       navigates this view into it
-    - lets selected items be dragged out as real files/folders, e.g. onto a
-      file manager window
-    - with "Pane drag'n'drop" on (Settings > Global Options), takes items
-      dragged from this or the other pane as a file explorer does: into the
-      folder they are dropped on or in; a plain drop moves within one pane
-      and copies across panes, Ctrl copies, Shift moves (see
-      _internal_drop_plan). Off, items dropped from either pane are ignored.
+    - lets selected items be dragged: out as real files/folders, e.g. onto a
+      file manager window, or onto this or the other pane, into the folder
+      they are dropped on or in, moved or copied (see _internal_drop_plan).
+      The drag has to start on a selected row (2026-12-23): anywhere else,
+      dragging selects rows -- see mousePressEvent.
     """
     directoryDropped = Signal(str)
     # (paths, target folder or "" for this pane's own root, move?, source tree)
@@ -619,15 +620,13 @@ class DirDropTreeWidget(QTreeWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setAcceptDrops(True)
-        self.setDragEnabled(True)
-        self.setDragDropMode(QAbstractItemView.DragDrop)
+        # Qt itself never starts a drag: _file_drag_press / mouseMoveEvent do.
+        self.setDragDropMode(QAbstractItemView.DropOnly)
         self.setDefaultDropAction(Qt.CopyAction)
         self.setTextElideMode(Qt.ElideRight)
         self.header().sectionResized.connect(self._on_section_resized)
         # Set by the owner to get notified once an outgoing drag finishes.
         self.after_drag = None
-        # Set by the owner to a zero-arg callable: is "Pane drag'n'drop" on?
-        self.pane_dnd_enabled = None
         # Set by the owner (UiBuilderMixin._build_directory_widgets) to a
         # zero-arg callable returning the current indentation-line
         # settings as a tuple: (enabled, thickness_px, steps, color1_hex,
@@ -672,12 +671,18 @@ class DirDropTreeWidget(QTreeWidget):
         self.hover_bold_provider = None
         # Set by the owner to a zero-arg callable returning (mark pinned
         # folders, mark collapsed folders, marker shape, mark every line on
-        # the row) -- see _collapsed_marker_for / drawBranches.
+        # the row, mark the last pinned row's lines) -- see _collapsed_marker_for / drawBranches.
         self.collapsed_marker_provider = None
+        # Set by the owner to a callable(folder item): does the folder have
+        # nothing to list? (see _would_list_rows)
+        self.empty_folder_provider = None
         # While a pinned row is being painted: (its folder, the row shown
         # right below it) -- so drawBranches can tell whether that folder's
         # contents are hidden (see _collapsed_marker_for).
         self._sticky_painting = None
+        # While the last pinned row is being painted: which of its ancestors'
+        # lines get a marker (see _ancestors_hiding_rows).
+        self._last_pinned_marked = ()
         # Bottom edge (px) of the pinned rows + shadow as last painted, so a
         # scroll can repaint exactly the area they occupied (see
         # scrollContentsBy).
@@ -685,13 +690,22 @@ class DirDropTreeWidget(QTreeWidget):
         # A press on a pinned row that was handled here rather than by Qt
         # (see mousePressEvent): its release must not reach Qt either.
         self._sticky_swallow_release = False
-        # Drag-select in the indentation area (see mousePressEvent /
-        # _drag_select_update): None, or the state of a press made there --
-        # press position, the row pressed, the guide line under it (a
-        # click on that still jumps to its folder), the selection to keep
-        # (Ctrl), whether it has turned into a drag yet, the last pointer
-        # position and the row the selection currently reaches.
+        # Drag-select (see mousePressEvent / _drag_select_update): None, or
+        # the state of a left press -- press position, the row pressed (None
+        # below the last row), the guide line under it (a click on that
+        # still jumps to its folder), the selection to keep (Ctrl), whether
+        # it has turned into a drag yet, the last pointer position and the
+        # row the selection currently reaches. "row": the press was on a
+        # row's name/columns or below the rows, and Qt has handled it.
         self._dsel = None
+        # A press on a selected row, which starts dragging the
+        # selected files once moved (see _file_drag_press), or None.
+        self._file_press = None
+        # The folder whose pinned row was just clicked, for a double-click.
+        self._sticky_clicked = None
+        # Where a Shift range starts: the row last pressed without Shift
+        # (see _shift_anchor).
+        self._range_anchor = None
         # Scrolls the list while a drag-select is held above or below it.
         self._dsel_timer = QTimer(self)
         self._dsel_timer.setInterval(40)
@@ -806,9 +820,19 @@ class DirDropTreeWidget(QTreeWidget):
             if shown and shown[0] is not sticky[1]:
                 return int(shape)
             return None
-        if mark_collapsed and not item.isExpanded() and self.model().hasChildren(index):
+        if mark_collapsed and not item.isExpanded() and self._would_list_rows(item, index):
             return int(shape)
         return None
+
+    def _would_list_rows(self, item, index) -> bool:
+        """Would expanding this collapsed row show anything? hasChildren
+        alone can't tell: every folder says yes until it is first expanded."""
+        if item.childCount() > 0:
+            return True
+        if not self.model().hasChildren(index):
+            return False
+        empty = self.empty_folder_provider
+        return empty is None or not empty(item)
 
     def _sticky_separator_px(self) -> int:
         return self._sticky_settings()[4]
@@ -891,6 +915,24 @@ class DirDropTreeWidget(QTreeWidget):
         if last_rect.isValid():
             rows[-1] = (folder, min(y, last_rect.bottom() + 1 - height), height)
         return rows
+
+    def _ancestors_hiding_rows(self, item, rows, below) -> list:
+        """The ancestors of `item` (the last pinned row) that have rows
+        scrolled away between their own row and `below`, the first row shown
+        under the pinned ones -- at any depth inside them; the pinned rows
+        (`rows`) are not hidden. Settings: Collapsed markers -> "Mark all
+        lines on the Sticky scroll separator line". TOP_LEVEL
+        stands for the top level's line."""
+        pinned = [row[0] for row in rows]
+        hiding = []
+        for ancestor in [TOP_LEVEL, *self._ancestor_chain(item)]:
+            # At most the pinned rows in between, so this is a short walk.
+            row = self.topLevelItem(0) if ancestor is TOP_LEVEL else self.itemBelow(ancestor)
+            while row is not None and row is not below and any(row is p for p in pinned):
+                row = self.itemBelow(row)
+            if row is not None and row is not below:
+                hiding.append(ancestor)
+        return hiding
 
     def _sticky_rows_outermost(self) -> list:
         """The outermost folder levels, from the root down. Level L's slot is at y = L * row height; a folder is pinned there
@@ -1028,8 +1070,12 @@ class DirDropTreeWidget(QTreeWidget):
             # parent's pinned row rather than over it.
             bottom = max(top + height for _, top, height in rows)
             below = self.itemFromIndex(QTreeWidget.indexAt(self, QPoint(1, bottom)))
+            provider = self.collapsed_marker_provider
+            mark_last = provider is not None and len(tuple(provider())) > 4 and bool(tuple(provider())[4])
             for i in range(len(rows) - 1, -1, -1):
                 item, top, height = rows[i]
+                if mark_last and i == len(rows) - 1:
+                    self._last_pinned_marked = self._ancestors_hiding_rows(item, rows, below)
                 shown_next = rows[i + 1][0] if i + 1 < len(rows) else below
                 painter.fillRect(QRect(0, top, width, height), base)
                 self._sticky_painting = (item, shown_next)
@@ -1037,6 +1083,7 @@ class DirDropTreeWidget(QTreeWidget):
                     self._paint_sticky_row(painter, item, top, height)
                 finally:
                     self._sticky_painting = None
+                    self._last_pinned_marked = ()
             # Separator line under the pinned rows, the whole width of the
             # list (Settings: Separator line color/thickness).
             _e, _m, _p, sep_hex, sep_px = self._sticky_settings()
@@ -1127,27 +1174,12 @@ class DirDropTreeWidget(QTreeWidget):
             delegate = self.itemDelegateForIndex(index) or self.itemDelegate()
             delegate.paint(painter, opt, index)
 
-    def _sticky_press(self, event, item) -> bool:
-        """A left press on `item`'s pinned row: scroll back to the folder
-        (as clicking its guide line does) and select it. Once it's back in
-        view under the cursor, a press on its name/columns is handed to Qt
-        as a normal press on the real row -- so Ctrl/Shift, dragging and
-        double-click (opening the folder) all work as on any row. A press
-        on the indentation/arrow area is handled here instead, so it never
-        collapses the folder. Returns True when the event was handled."""
-        index = self.indexFromItem(item, 0)
-        self.scrollTo(index, QAbstractItemView.PositionAtTop)
-        pos = event.position().toPoint()
-        on_real_row = self._sticky_hit(pos) is None and self.itemAt(pos) is item
-        in_branch_area = pos.x() < self.visualItemRect(item).left()
-        if on_real_row and not in_branch_area:
-            return False  # let Qt press the real row
-        self._sticky_select(item, event.modifiers())
-        self._sticky_swallow_release = True
-        return True
-
     def _sticky_select(self, item, modifiers):
-        """Selects a pinned folder's row (Ctrl toggles it)."""
+        """Selects a pinned folder's row (Ctrl toggles it, Shift extends the
+        selection from the current row to it)."""
+        if modifiers & Qt.ShiftModifier and self._shift_anchor() is not None:
+            self._drag_select_click(item, modifiers & ~Qt.ControlModifier)
+            return
         index = self.indexFromItem(item, 0)
         selection = self.selectionModel()
         if modifiers & Qt.ControlModifier:
@@ -1157,26 +1189,49 @@ class DirDropTreeWidget(QTreeWidget):
         selection.select(index, flags)
         selection.setCurrentIndex(index, QItemSelectionModel.NoUpdate)
 
+    def _sticky_click(self, item, modifiers):
+        """A click on a pinned row: scroll back to that folder and select it
+        (never collapsing it). A double-click then lands on its real row."""
+        self.scrollTo(self.indexFromItem(item, 0), QAbstractItemView.PositionAtTop)
+        self._sticky_select(item, modifiers)
+        self._sticky_clicked = item
+
     def mouseReleaseEvent(self, event):
+        press = self._file_press
+        if press is not None and event.button() == Qt.LeftButton:
+            # On a selected row, but not dragged: a plain click.
+            self._file_press = None
+            if press["qt"]:
+                super().mouseReleaseEvent(event)
+                return
+            if press["sticky"]:
+                self._sticky_click(press["item"], press["modifiers"])
+            else:
+                self._drag_select_click(press["item"], press["modifiers"])
+            event.accept()
+            return
         state = self._dsel
         if state is not None and event.button() == Qt.LeftButton:
             self._dsel = None
             self._dsel_timer.stop()
+            if state.get("row") and not state["active"]:
+                super().mouseReleaseEvent(event)  # an ordinary click
+                return
             if not state["active"]:
                 if state.get("sticky"):
-                    # A click on a pinned row's indentation area: scroll
-                    # back to that folder and select it.
-                    item = state["anchor"]
-                    self.scrollTo(self.indexFromItem(item, 0), QAbstractItemView.PositionAtTop)
-                    self._sticky_select(item, state["modifiers"])
+                    self._sticky_click(state["anchor"], state["modifiers"])
                 elif state["on_arrow"]:
                     # The expand arrow: opens/closes on release (so a drag
                     # starting on it selects instead of expanding).
                     item = state["anchor"]
                     item.setExpanded(not item.isExpanded())
                 elif state["ancestor"] is not None:
-                    # Clicking a guide line jumps to its owning folder.
-                    self._reveal_ancestor(state["ancestor"])
+                    # Clicking a guide line jumps to its owning folder,
+                    # the top level's to the start of the list.
+                    if state["ancestor"] is TOP_LEVEL:
+                        self.scrollToTop()
+                    else:
+                        self._reveal_ancestor(state["ancestor"])
                 else:
                     self._drag_select_click(state["anchor"], state["modifiers"])
             event.accept()
@@ -1188,6 +1243,13 @@ class DirDropTreeWidget(QTreeWidget):
         super().mouseReleaseEvent(event)
 
     def mouseDoubleClickEvent(self, event):
+        clicked, self._sticky_clicked = self._sticky_clicked, None
+        if clicked is not None and event.button() == Qt.LeftButton:
+            # On a pinned row: opens its folder, whatever row the first
+            # click's scrolling has put here (Qt didn't see that click).
+            event.accept()
+            self.itemDoubleClicked.emit(clicked, 0)
+            return
         if self._sticky_hit(event.position().toPoint()) is not None:
             # Still on a pinned row (its folder couldn't be scrolled to
             # that spot): the first press already selected it.
@@ -1245,7 +1307,7 @@ class DirDropTreeWidget(QTreeWidget):
         line with the hover "Line thickness increase" on. Capped so the
         line never reaches the next indentation level. Tick marks and
         collapsed markers on the line follow this width."""
-        if sel_increase > 0 and ((sel_enabled and owner.isSelected())
+        if sel_increase > 0 and ((sel_enabled and owner is not TOP_LEVEL and owner.isSelected())
                                  or (hover_thick and owner is self._hover_ancestor)):
             return max(thickness, min(thickness + int(sel_increase), indent - 1))
         return thickness
@@ -1263,13 +1325,15 @@ class DirDropTreeWidget(QTreeWidget):
         collapsed folders are accounted for automatically, and it costs
         O(depth) per row instead of scanning siblings.
         first_child: the row directly above is this row's parent, i.e.
-        this is the first visible row of the parent's contents.
+        this is the first visible row of the parent's contents (at the top
+        level: the first row of all).
         next_depth: depth of the next visible row (-1 if none)."""
         chain = self._ancestor_chain(item)
-        first_child = False
+        above = self.indexAbove(index)
         if chain:
-            above = self.indexAbove(index)
             first_child = above.isValid() and self.itemFromIndex(above) is item.parent()
+        else:
+            first_child = not above.isValid()
         next_depth = -1
         below = self.indexBelow(index)
         if below.isValid():
@@ -1282,7 +1346,7 @@ class DirDropTreeWidget(QTreeWidget):
 
     def _line_at(self, pos):
         """Returns (owning_ancestor_item, level) for the indentation
-        guide line under `pos`, or (None, None) if `pos` isn't over any
+        guide line under `pos` -- (TOP_LEVEL, -1) for the top level's --, or (None, None) if `pos` isn't over any
         row's guide-line area -- that includes the row's own
         expand/collapse arrow column (level == depth) and everything to
         its right (the item's own icon/text), which must fall through
@@ -1303,8 +1367,7 @@ class DirDropTreeWidget(QTreeWidget):
         index = self.indexFromItem(item)
         chain, first_child, next_depth = self._row_line_context(item, index)
         depth = len(chain)
-        if depth == 0:
-            return None, None
+        owners = [TOP_LEVEL, *chain]  # level L's is owners[L + 1]
         indent = self.indentation()
         x = pos.x()
         shifted = style != LINE_STYLE_STRAIGHT
@@ -1322,8 +1385,14 @@ class DirDropTreeWidget(QTreeWidget):
         # drawBranches), so that's where the cut-off moves to.
         if shifted and settings is not None:
             thickness = self._effective_thickness(
-                chain[-1], thickness, indent, settings[16], settings[17], settings[18])
+                owners[-1], thickness, indent, settings[16], settings[17], settings[18])
         arrow_left = depth * indent + (half + thickness if shifted else 0)
+        if depth == 0 and not shifted:
+            # Nothing to the left of the top level's straight line, so it
+            # gets a bit of the column it borders instead: half of it, or a
+            # narrow strip beside an expand arrow.
+            expandable = self.model().hasChildren(index)
+            arrow_left = max(thickness, indent // 4) if expandable else max(thickness, indent // 2)
         if x >= arrow_left:
             return None, None
         if not shifted:
@@ -1335,9 +1404,11 @@ class DirDropTreeWidget(QTreeWidget):
             # is. Shifting by indent // 2 before dividing is what
             # centers it.
             level = (x + indent // 2) // indent - 1
-            if level < 0 or level >= depth:
+            if depth == 0:
+                level = -1
+            if level < -1 or level >= depth:
                 return None, None
-            return chain[level], level
+            return owners[level + 1], level
         # Shifted styles: each line's x now depends on where in its row
         # the cursor is, so take the line that's nearest at this y (its
         # band is the same indent-wide one, centered on its current x).
@@ -1345,7 +1416,7 @@ class DirDropTreeWidget(QTreeWidget):
         top, bottom = rect.top(), rect.bottom() + 1
         frac = 0.5 if bottom <= top else min(1.0, max(0.0, (pos.y() - top) / (bottom - top)))
         best = None
-        for level in range(depth):
+        for level in range(-1, depth):
             kind = _line_kind(level, depth, first_child, next_depth)
             line_x = (level + 1) * indent + half * _line_shift_fraction(kind, frac)
             low = line_x - indent // 2
@@ -1355,7 +1426,7 @@ class DirDropTreeWidget(QTreeWidget):
                     best = (dist, level)
         if best is None:
             return None, None
-        return chain[best[1]], best[1]
+        return owners[best[1] + 1], best[1]
 
     # ------------------------------------------- drag-select (indent area)
 
@@ -1451,6 +1522,12 @@ class DirDropTreeWidget(QTreeWidget):
         state = self._dsel
         if state is None:
             return
+        if state["anchor"] is None:
+            # Pressed below the last row: nothing until the pointer reaches
+            # the rows, then from the last row up.
+            if self.itemAt(QPoint(1, state["pos"].y())) is None:
+                return
+            state["anchor"] = self._drag_select_row_at(self.viewport().height())
         current = self._drag_select_row_at(state["pos"].y())
         if current is None or current is state["current"]:
             return
@@ -1489,6 +1566,45 @@ class DirDropTreeWidget(QTreeWidget):
         state["current"] = None  # same y, new row under it
         self._drag_select_update()
 
+    def range_anchor_item(self):
+        """The row last pressed without Shift, or None."""
+        index = self._range_anchor
+        if index is None or not index.isValid():
+            return None
+        return self.itemFromIndex(self.model().index(index.row(), index.column(), index.parent()))
+
+    def set_range_anchor_item(self, item):
+        self._range_anchor = None if item is None else QPersistentModelIndex(self.indexFromItem(item, 0))
+
+    def select_items(self, items):
+        """Add `items` to the selection in one go, neighbouring rows as one
+        range (much faster than one by one for thousands of rows)."""
+        rows = {}
+        for item in items:
+            index = self.indexFromItem(item, 0)
+            parent = index.parent()
+            rows.setdefault(parent.internalId() if parent.isValid() else None, (parent, []))[1].append(index.row())
+        model = self.model()
+        last_column = self.columnCount() - 1
+        selection = QItemSelection()
+        for parent, numbers in rows.values():
+            numbers.sort()
+            start = previous = numbers[0]
+            for row in numbers[1:] + [None]:
+                if row is None or row != previous + 1:
+                    selection.select(model.index(start, 0, parent), model.index(previous, last_column, parent))
+                    start = row
+                previous = row
+        self.selectionModel().select(selection, QItemSelectionModel.Select)
+
+    def _shift_anchor(self):
+        """The row a Shift range starts at: the one last pressed without
+        Shift while it is still selected, else the current row."""
+        item = self.range_anchor_item()
+        if item is not None and item.isSelected():
+            return item
+        return self.currentItem()
+
     def _drag_select_click(self, item, modifiers):
         """A press and release in the indentation area that didn't move
         far enough to be a drag (and wasn't on a guide line): selects the
@@ -1498,14 +1614,22 @@ class DirDropTreeWidget(QTreeWidget):
         index = self.indexFromItem(item, 0)
         if modifiers & Qt.ControlModifier:
             selection.select(index, QItemSelectionModel.Toggle | QItemSelectionModel.Rows)
-        elif modifiers & Qt.ShiftModifier and self.currentItem() is not None:
-            self._select_rows(self._rows_between(self.currentItem(), item))
+        elif modifiers & Qt.ShiftModifier and self._shift_anchor() is not None:
+            self._select_rows(self._rows_between(self._shift_anchor(), item))
             return
         else:
             selection.select(index, QItemSelectionModel.ClearAndSelect | QItemSelectionModel.Rows)
         selection.setCurrentIndex(index, QItemSelectionModel.NoUpdate)
 
     def mouseMoveEvent(self, event):
+        press = self._file_press
+        if press is not None:
+            delta = event.position().toPoint() - press["press"]
+            if math.hypot(delta.x(), delta.y()) >= self._drag_tolerance():
+                self._file_press = None
+                self.startDrag(Qt.CopyAction | Qt.MoveAction)
+            event.accept()
+            return
         state = self._dsel
         if state is not None:
             pos = event.position().toPoint()
@@ -1535,6 +1659,7 @@ class DirDropTreeWidget(QTreeWidget):
 
     def mousePressEvent(self, event):
         self._sticky_swallow_release = False
+        self._sticky_clicked = None
         hit = self._sticky_hit(event.position().toPoint())
         if event.button() == Qt.RightButton:
             # A right-click never changes the selection (2026-12-20): the
@@ -1567,12 +1692,18 @@ class DirDropTreeWidget(QTreeWidget):
             return
         if event.button() == Qt.LeftButton:
             pos = event.position().toPoint()
-            if hit is not None and pos.x() < self.visualItemRect(hit[0]).left():
-                # A press in a pinned row's indentation/arrow area: a drag
-                # from here selects rows, like anywhere left of a row's
-                # name; only a click (released within the drag tolerance)
-                # scrolls back to the folder and selects it -- on release
-                # (see mouseReleaseEvent).
+            if not event.modifiers() & Qt.ShiftModifier:
+                pressed = hit[0] if hit is not None else self.itemAt(QPoint(1, pos.y()))
+                self._range_anchor = (QPersistentModelIndex(self.indexFromItem(pressed, 0))
+                                      if pressed is not None else None)
+            if self._file_drag_press(event, hit[0] if hit is not None else None):
+                event.accept()
+                return
+            if hit is not None:
+                # A pinned row: a drag from here selects rows, like
+                # anywhere else in the list; only a click (released within
+                # the drag tolerance) scrolls back to the folder and selects
+                # it -- on release (see mouseReleaseEvent).
                 ctrl = bool(event.modifiers() & Qt.ControlModifier)
                 self._dsel = {
                     "press": pos, "pos": pos, "anchor": hit[0], "ancestor": None,
@@ -1582,13 +1713,6 @@ class DirDropTreeWidget(QTreeWidget):
                 }
                 event.accept()
                 return
-            if hit is not None:
-                if self._sticky_press(event, hit[0]):
-                    event.accept()
-                    return
-                super().mousePressEvent(event)
-                return
-            pos = event.position().toPoint()
             area_item, on_arrow = self._indent_area_item(pos)
             if area_item is not None:
                 # A press left of a row's icon and name (its indentation
@@ -1600,6 +1724,8 @@ class DirDropTreeWidget(QTreeWidget):
                 # Consumed here, so Qt's own select/drag handling never
                 # starts.
                 ancestor, _ = self._line_at(pos)
+                if ancestor is TOP_LEVEL:
+                    on_arrow = False
                 ctrl = bool(event.modifiers() & Qt.ControlModifier)
                 self._dsel = {
                     "press": pos, "pos": pos, "anchor": area_item,
@@ -1609,7 +1735,46 @@ class DirDropTreeWidget(QTreeWidget):
                 }
                 event.accept()
                 return
+            # A row's name/columns, or below the last row (2026-12-23): Qt
+            # selects as on any press, but moving on from here drag-selects.
+            # Ctrl adds to the selection as it was, Shift goes on from the
+            # row its range starts at.
+            modifiers = event.modifiers()
+            ctrl = bool(modifiers & Qt.ControlModifier)
+            base = QItemSelection(self.selectionModel().selection()) if ctrl else None
+            anchor = self.itemAt(QPoint(1, pos.y()))
+            if modifiers & Qt.ShiftModifier and not ctrl:
+                anchor = self._shift_anchor() or anchor
+            super().mousePressEvent(event)
+            self._dsel = {
+                "press": pos, "pos": pos, "anchor": anchor, "ancestor": None,
+                "on_arrow": False, "row": True, "base": base,
+                "modifiers": modifiers, "active": False, "current": None,
+            }
+            return
         super().mousePressEvent(event)
+
+    def _file_drag_press(self, event, pinned) -> bool:
+        """A left press on the name/columns of a selected row (`pinned`: the
+        pinned row under the pointer, if any) is the start of dragging the
+        selected files -- if the pointer then moves (see mouseMoveEvent);
+        released in place it is the click it always was. On a row that isn't
+        selected, or in the indentation area, a drag selects instead. True
+        when this press is one of those."""
+        pos = event.position().toPoint()
+        item = pinned or self.itemAt(pos)
+        if item is None or not item.isSelected() or getattr(self, "items_not_draggable", False):
+            return False
+        if pos.x() < self.visualItemRect(item).left():
+            return False
+        # Without Ctrl/Shift Qt gets the press and the release: it keeps the
+        # selection until the release, and a double-click needs its press.
+        to_qt = pinned is None and not event.modifiers() & (Qt.ControlModifier | Qt.ShiftModifier)
+        if to_qt:
+            super().mousePressEvent(event)
+        self._file_press = {"press": pos, "item": item, "sticky": pinned is not None,
+                            "modifiers": event.modifiers(), "qt": to_qt}
+        return True
 
     def _reveal_ancestor(self, ancestor):
         """Scrolls just enough to bring `ancestor`'s own row into view,
@@ -1648,7 +1813,7 @@ class DirDropTreeWidget(QTreeWidget):
         everything left of the name, where the guide lines and expand
         arrows go) the same treatment _SelectionColorDelegate gives the
         cells to its right: the tree's normal row color tinted toward the
-        selection color by Settings -> File List View -> Selection
+        selection color by Settings -> Treeview -> Selection
         opacity. Qt fills that area itself with the flat Highlight color
         -- at full strength, i.e. ignoring the opacity -- before calling
         drawBranches, so this paints over that fill; everything
@@ -1760,23 +1925,33 @@ class DirDropTreeWidget(QTreeWidget):
         thickness = max(1, min(int(thickness), indent - 1))
         half = _line_shift(indent)
         shifted = bool(enabled) and style in (LINE_STYLE_DIAGONAL,) + _CURVED_STYLES
+        # Each line's folder, outermost first: owners[0] is the top level's
+        # line, at the left edge.
+        owners = [TOP_LEVEL, *chain]
         # Per-level line widths: a line whose owning folder is selected
         # (and expanded, as it has visible rows below it) is thicker by
         # the highlight increase, never past the next indentation level.
         widths = [self._effective_thickness(owner, thickness, indent, sel_enabled, sel_increase,
                                             hover_thick)
-                  for owner in chain]
+                  for owner in owners]
         # Collapsed marker on the line next to this row's folder (its
         # parent's line, level depth - 1), if any -- see _collapsed_marker_for.
-        marker = self._collapsed_marker_for(item, index) if enabled and depth > 0 else None
+        marker = self._collapsed_marker_for(item, index) if enabled else None
         # "Mark all lines": every line on the row gets it, not only the one
         # right next to the folder.
         marker_all = (marker is not None and self.collapsed_marker_provider is not None
                       and len(tuple(self.collapsed_marker_provider())) > 3
                       and bool(tuple(self.collapsed_marker_provider())[3]))
+        # "Mark all lines on the Sticky scroll separator line": each line for
+        # itself.
+        lines_marked = self._last_pinned_marked if enabled else ()
+        if marker is None and lines_marked:
+            line_marker = int(tuple(self.collapsed_marker_provider())[2])
+        else:
+            line_marker = marker
         # The font's line height: what every marker is sized from.
-        marker_unit = QFontMetricsF(self.font()).height() if marker is not None else 16.0
-        if enabled and depth > 0:
+        marker_unit = QFontMetricsF(self.font()).height() if line_marker is not None else 16.0
+        if enabled:
             painter.save()
             if shifted:
                 # Only the slanted/curved pieces need it (vertical runs
@@ -1784,10 +1959,11 @@ class DirDropTreeWidget(QTreeWidget):
                 painter.setRenderHint(QPainter.Antialiasing, True)
             y1, y2 = rect.top(), rect.bottom() + 1
             parent_color = None
-            for level in range(depth):
-                base_color = _indent_wheel_color(color1, color2, steps, level, reverse)
-                line_w = widths[level]
-                if chain[level] is self._hover_ancestor:
+            for level in range(-1, depth):  # -1: the top level's
+                owner = owners[level + 1]
+                base_color = _indent_wheel_color(color1, color2, steps, level + 1, reverse)
+                line_w = widths[level + 1]
+                if owner is self._hover_ancestor:
                     base_color = _press_blend(
                         base_color.name(), hover_color, hover_opacity / 100.0,
                     )
@@ -1803,7 +1979,8 @@ class DirDropTreeWidget(QTreeWidget):
                 # purely from `indent`, so it follows the Settings
                 # tab's Indentation spin box at any value.
                 x = rect.left() + indent * (level + 1)
-                if marker is not None and (level == depth - 1 or marker_all):
+                if (marker is not None and (level == depth - 1 or marker_all)
+                        or any(owner is a for a in lines_marked)):
                     # The line is drawn as usual except for a band in the
                     # middle of the row, where the marker goes instead.
                     height = y2 - y1
@@ -1825,7 +2002,7 @@ class DirDropTreeWidget(QTreeWidget):
                     # Sized from the font (marker_unit), never so wide that
                     # it reaches the neighbouring indentation line.
                     _paint_collapsed_marker(
-                        painter, base_color, line_w, marker,
+                        painter, base_color, line_w, line_marker,
                         line_x(band_top) + line_w / 2.0, band_top,
                         line_x(band_bottom) + line_w / 2.0, band_bottom,
                         max(1.5, min(indent / 2.0 - line_w, marker_unit * 0.25)),
@@ -1858,21 +2035,22 @@ class DirDropTreeWidget(QTreeWidget):
                     # Level depth-1's line is the one at x0 = this row's
                     # own arrow column's left edge (see the loop above);
                     # a tick on the left of it must also know where the
-                    # line one level further out is (none at depth 1).
+                    # line one level further out is (none at the top level).
                     x0 = rect.left() + indent * depth
+                    has_outer = depth >= 1
                     path = outer_path = None
                     if shifted:
                         path = _line_path(
                             _line_kind(depth - 1, depth, first_child, next_depth),
                             style, half, height,
                         )
-                        if left_side and depth >= 2:
+                        if left_side and has_outer:
                             outer_path = _line_path(
                                 _line_kind(depth - 2, depth, first_child, next_depth),
                                 style, half, height,
                             )
                     for tick in _tick_rects(
-                        path, outer_path, depth >= 2, x0, indent, widths[-1], length,
+                        path, outer_path, has_outer, x0, indent, widths[-1], length,
                         left_side, y1, y2,
                         bar=widths[-1],
                     ):
@@ -1895,7 +2073,7 @@ class DirDropTreeWidget(QTreeWidget):
             # Diagonal/curved: the parent's line now runs through the
             # middle of this column, so the arrow gets the part of the
             # column to its right instead of the whole width.
-            arrow_shift = (half + (widths[-1] if widths else thickness)) if shifted else 0
+            arrow_shift = (half + widths[-1]) if shifted else 0
             opt = QStyleOptionViewItem()
             opt.rect = QRect(
                 rect.left() + indent * depth + arrow_shift, rect.top(),
@@ -1962,26 +2140,21 @@ class DirDropTreeWidget(QTreeWidget):
         pane, or this one): (paths, target folder or "" for this pane's own
         root, move) when dropping here would do something, else None.
 
-        Only with "Pane drag'n'drop" on (pane_dnd_enabled); off, nothing
-        happens. On, as in a file explorer: dropped on a folder row the
-        items go into that folder, on a file row into that file's folder,
-        anywhere else into the pane's own folder. A plain drop moves within
-        one pane and copies across panes (whatever drives they are on);
-        Ctrl copies, Shift moves (Shift wins if both are held)."""
-        enabled = self.pane_dnd_enabled
-        if not (enabled and enabled()):
-            return None
-        paths = [u.toLocalFile() for u in event.mimeData().urls() if u.isLocalFile()]
-        if not paths:
-            return None
-        same_pane = event.source() is self
+        A plain drop moves within one pane and copies across panes (whatever
+        drives they are on); Ctrl copies, Shift moves (Shift wins if both are
+        held). Dropped on a folder row the items go into that folder, on a
+        file row into that file's folder, anywhere else into the pane's own
+        folder."""
         modifiers = event.modifiers()
         if modifiers & Qt.ShiftModifier:
             move = True
         elif modifiers & Qt.ControlModifier:
             move = False
         else:
-            move = same_pane
+            move = event.source() is self
+        paths = [u.toLocalFile() for u in event.mimeData().urls() if u.isLocalFile()]
+        if not paths:
+            return None
         item = self.itemAt(event.position().toPoint())
         target = ""
         if item is not None:

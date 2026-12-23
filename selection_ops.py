@@ -530,8 +530,8 @@ class SelectionMixin:
             return counts, 0, 0
         other_pane = self.right if pane is self.left else self.left
         other_root = other_pane.entry.text()
-        if self._duplicate_mode_active() or not other_root or not self._isdir(other_root):
-            other_root = None  # Duplicate Finder mode: nothing to compare against
+        if not self._dual_pane_enabled or not other_root or not self._isdir(other_root):
+            other_root = None  # one-folder modes: nothing to compare against
 
         # This pane's own Statistics-view Metric decides which date
         # field (mtime/ctime/atime) "Newer"/"Older" means here too -- see
@@ -704,6 +704,8 @@ class SelectionMixin:
         """[(plain text, html)] for each per-type count of `pane`."""
         if self._duplicate_mode_active():
             return self._dup_summary_parts(pane)
+        if self._explorer_mode:
+            return []  # nothing is compared
         counts = getattr(pane, "_last_type_counts", None) or {}
         summary_colors = getattr(self, "_summary_colors", None) or {}
         parts = []
@@ -916,7 +918,10 @@ class SelectionMixin:
             root = root.parentWidget()
         if row is None or root is None or row.width() < 300:
             return widget.width()
-        half = (row.width() - _PANE_GAP) // 2  # two panes in both modes
+        if self._explorer_mode:
+            half = row.width()  # one pane
+        else:
+            half = (row.width() - _PANE_GAP) // 2
         return half - max(0, root.width() - widget.width())
 
     def _render_stats_totals(self):

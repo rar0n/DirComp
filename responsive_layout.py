@@ -101,6 +101,20 @@ _TOPOLOGIES = (
 )
 _ALL_STACKED = 6
 
+# 1-pane mode (one pane): the Select and Clipboard groups lack the
+# buttons that need a second pane, and wrap row by row in these column counts
+# -- Select in at most 2, which leaves Quick Options room beside the groups.
+_EXPLORER_NATURAL_COLS = {"select": 2, "file_op": 1, "clipboard": 2}
+_EXPLORER_VALID_COLS = {"select": (1, 2), "file_op": (1, 2, 4), "clipboard": (1, 2, 3, 6)}
+
+
+def _natural_cols(pane) -> dict:
+    return _EXPLORER_NATURAL_COLS if getattr(pane, "explorer_layout", False) else _NATURAL_COLS
+
+
+def _valid_cols(pane) -> dict:
+    return _EXPLORER_VALID_COLS if getattr(pane, "explorer_layout", False) else _VALID_COLS
+
 # Duplicate Finder mode's Select group at 3 or more columns: one fixed
 # 3 x 4 grid (button index in _group_buttons' Duplicate Finder list ->
 # (row, column), left pane), the parent/child buttons filling what would
@@ -171,6 +185,16 @@ class ResponsiveLayoutMixin:
         if key == "select":
             sp = pane.select_plain_buttons
             st = pane.select_toggle_buttons
+            if getattr(pane, "explorer_layout", False):
+                if cols == 1:
+                    return [sp["select_all"], pane.invert_button, pane.hide_unsel_button, sp["clear"],
+                            sp["all_parents"], sp["file_parent"], sp["all_childs"], sp["item_childs"]]
+                return [
+                    sp["select_all"], sp["all_parents"],
+                    pane.invert_button, sp["file_parent"],
+                    pane.hide_unsel_button, sp["all_childs"],
+                    sp["clear"], sp["item_childs"],
+                ]
             if getattr(pane, "dup_layout", False):
                 # Duplicate Finder mode: the compare buttons give way to
                 # the Duplicates / Extra copies pairs (None = empty cell).
@@ -189,6 +213,10 @@ class ResponsiveLayoutMixin:
         if key == "file_op":
             return [pane.new_folder_button, pane.rename_button, pane.dates_button, pane.delete_button]
         b = pane._clipboard_buttons
+        if getattr(pane, "explorer_layout", False):
+            if cols == 2:
+                return [b["cut"], b["paste"], b["copy"], b["relative_paste"], b["copy_flat"], b["paste_folders"]]
+            return [b["cut"], b["copy"], b["copy_flat"], b["paste"], b["relative_paste"], b["paste_folders"]]
         across = pane._across_buttons
         # Clipboard (8 buttons): the order depends on how many columns it
         # wraps into (read row by row):
@@ -283,7 +311,9 @@ class ResponsiveLayoutMixin:
             # in the semantic grid already is, for 4 and 3 columns).
             corner_index = buttons.index(pane.select_plain_buttons["clear"])
             empty = {i for i, b in enumerate(buttons) if b is None}
-        for i, row, col in self._cell_positions(key, len(buttons), cols, mirrored, corner_index, empty, dup):
+        # 1-pane mode's Select group wraps row by row, like the others.
+        cell_key = "clipboard" if getattr(pane, "explorer_layout", False) else key
+        for i, row, col in self._cell_positions(cell_key, len(buttons), cols, mirrored, corner_index, empty, dup):
             if buttons[i] is not None:
                 grid.addWidget(buttons[i], row, col, alignment=align)
         group.setAlignment(Qt.AlignRight if mirrored else Qt.AlignLeft)
@@ -299,7 +329,7 @@ class ResponsiveLayoutMixin:
             return False
         for key in _GROUP_KEYS:
             group = self._group_widget(pane, key)
-            for cols in _VALID_COLS[key]:
+            for cols in _valid_cols(pane)[key]:
                 self._fill_group(pane, key, cols, False)
                 group.layout().invalidate()
                 size = group.sizeHint().expandedTo(group.minimumSizeHint())
@@ -313,6 +343,7 @@ class ResponsiveLayoutMixin:
         """(topology index, {group key: columns}) -- the least tall
         arrangement that fits `avail` px, see the module docstring."""
         sizes = pane._cluster_size_cache
+        natural_cols, valid_cols = _natural_cols(pane), _valid_cols(pane)
         gap, vgap = _CLUSTER_GROUP_GAP, _CLUSTER_V_GAP
         # Heights within this of the lowest count as equal (the tie goes
         # to the earlier, i.e. more original, topology): a few px of
@@ -320,7 +351,7 @@ class ResponsiveLayoutMixin:
         tolerance = self._uniform_button_size()[1] // 2
 
         def widest_fit(key, limit):
-            for cols in reversed(_VALID_COLS[key]):
+            for cols in reversed(valid_cols[key]):
                 if sizes[(key, cols)][0] <= limit:
                     return cols
             return 1
@@ -338,7 +369,7 @@ class ResponsiveLayoutMixin:
             cols = {}
 
             def natural(key):
-                return select_cols if key == "select" else _NATURAL_COLS[key]
+                return select_cols if key == "select" else natural_cols[key]
 
             widths, heights = [], []
             if kind == "A":
@@ -374,7 +405,7 @@ class ResponsiveLayoutMixin:
                 top += heights[-1] + vgap
             return max(widths), sum(heights) + vgap * (len(heights) - 1), cols
 
-        for select_cols in reversed(_VALID_COLS["select"]):
+        for select_cols in reversed(valid_cols["select"]):
             fitting = []
             for index in range(len(_TOPOLOGIES)):
                 width, height, cols = evaluate(index, select_cols)

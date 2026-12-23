@@ -72,7 +72,7 @@ def _press_blend(color_hex: str, other_hex: str, amount: float = 0.15) -> QColor
 
 
 def _indent_wheel_color(color1_hex: str, color2_hex: str, steps: int, depth_index: int, reverse: bool = False) -> QColor:
-    """Depth-based color for the File List View's indentation guide
+    """Depth-based color for the Treeview's indentation guide
     lines (see DirDropTreeWidget.drawBranches in dnd_widgets.py).
     `steps` colors are laid out between color1_hex (position 0) and
     color2_hex (position steps-1); `depth_index` (0-based ancestor
@@ -122,7 +122,7 @@ def _indent_wheel_color(color1_hex: str, color2_hex: str, steps: int, depth_inde
 # constants.TAG_COLORS entries that make up each one's file-list row
 # coloring: (file tag, folder tag), or just (folder tag,) for Diff
 # Folders, which only exists for folders. Rows of the Settings tab's
-# "Comparison type colors (File List View)" table are built from this,
+# "Comparison type colors (Treeview)" table are built from this,
 # each entry editing its own TAG_COLORS entry independently -- and it's
 # also what "Reload Defaults" seeds those entries from, using the
 # matching button's default in _DEFAULT_SELECT_COLORS below. Select
@@ -234,7 +234,7 @@ _MAIN_BUTTON_ICON_KINDS = {"cut": "cut", "copy": "copy", "copy_flat": "copy", "p
 # i.e. the theme's default button colors (_default_button_colors()),
 # until one is picked in the Settings tab. Rename (File Op Buttons),
 # Copy -->/Move --> (Clipboard Buttons), Refresh (Misc Colors), and the
-# buttons around the File List View (File List View Colors -> Button
+# buttons around the Treeview (Treeview Colors -> Button
 # Colors).
 _THEME_DEFAULT_MAIN_BUTTON_KEYS = (
     "rename", "dates", "copy_across", "move_across", "refresh",
@@ -645,7 +645,7 @@ class _SelectionColorDelegate(QStyledItemDelegate):
     touches selected rows; unselected rows still go through the
     existing diff-tag coloring untouched.
 
-    Also (Settings tab -> File List View -> "Selection opacity", 100%
+    Also (Settings tab -> Treeview -> "Selection opacity", 100%
     being the plain flat fill) replaces that flat Highlight fill with a
     per-row one: each selected row's own diff-tag background (already sitting
     on it via Qt.BackgroundRole -- see ListingMixin._apply_tag, which
@@ -741,7 +741,7 @@ _SCROLLBAR_COLORS = {"groove": "#1A1A1A", "handle": "#E8E8E8"}
 # clearly visible-but-dimmed through the handle,
 # high enough that the handle itself still unambiguously reads as "the
 # handle" and not just a faint tint. The live value (a per-theme
-# setting -- Settings tab -> File List View / Statistics View -> "Scrollbar handle
+# setting -- Settings tab -> Treeview / Statistics View -> "Scrollbar handle
 # opacity", see ThemeOpsMixin's color sets) is _SCROLLBAR_STYLE below,
 # a dict updated in place like _SCROLLBAR_COLORS; the constants here are
 # the built-in default (77.5% before it became a setting).
@@ -755,11 +755,11 @@ _SCROLLBAR_HANDLE_OPACITY = _DEFAULT_SCROLLBAR_HANDLE_OPACITY_PCT / 100.0
 # leaves the markers fully solid, higher fades them out. Capped at 90
 # (not 100) so the track can never fully hide them the way the handle
 # can -- there'd be no point to a marker setting that can erase the
-# marker outright. Also a per-theme setting (Settings tab -> File List
-# View -> "Scrollbar track opacity"), alongside handle_opacity in
+# marker outright. Also a per-theme setting (Settings tab -> Treeview
+# -> "Scrollbar track opacity"), alongside handle_opacity in
 # _SCROLLBAR_STYLE.
 _DEFAULT_SCROLLBAR_TRACK_OPACITY_PCT = 0
-# Marker luminance difference threshold (Settings tab -> File List View ->
+# Marker luminance difference threshold (Settings tab -> Treeview ->
 # "Marker Δ luminance threshold"; per theme, like the two
 # opacities): a selection marker that, as it is actually seen (faded by the
 # track opacity, or by the handle's), differs in luminance (0..255) from
@@ -767,7 +767,7 @@ _DEFAULT_SCROLLBAR_TRACK_OPACITY_PCT = 0
 # on a dark track stays visible. 0 = off.
 _DEFAULT_SCROLLBAR_MARKER_LUMA_THRESHOLD = 0
 # How the FLV scrollbar handle shows the selection markers beneath it
-# (Settings tab -> File List View / Statistics View -> Scrollbar Tweaks -> "Scrollbar handle style"). Unlike
+# (Settings tab -> Treeview / Statistics View -> Scrollbar Tweaks -> "Scrollbar handle style"). Unlike
 # the two opacities above this is a per-theme widget value (saved inside each
 # theme's set under "widgets"; see settings_ops._per_theme_widgets). The index of a name here is also
 # its radio button's id in that Settings-tab QButtonGroup, and what gets
@@ -1039,8 +1039,8 @@ class _SelectionMarkerScrollBar(_ThemedScrollBar):
     are dimmed by two different, non-compounding settings -- each gets
     exactly one:
       - Ordinary track markers fade according to
-        _SCROLLBAR_STYLE["track_opacity"] (Settings tab -> File List
-        View -> "Scrollbar track opacity", see its own comment above
+        _SCROLLBAR_STYLE["track_opacity"] (Settings tab -> Treeview
+        -> "Scrollbar track opacity", see its own comment above
         _SCROLLBAR_STYLE for the 0=solid/90=faded direction). They
         never overlap the handle (see the clip region below), so a
         plain painter.setOpacity blend against the groove color already
@@ -1077,7 +1077,7 @@ class _SelectionMarkerScrollBar(_ThemedScrollBar):
         self._total_rows = 0
 
     # Orientation helpers: everything below measures positions *along*
-    # the track (top->bottom for the File List View's vertical
+    # the track (top->bottom for the Treeview's vertical
     # scrollbar, left->right for the Statistics View's horizontal one)
     # and draws marker ticks *across* it.
     def _lo(self, rect) -> int:
@@ -1860,7 +1860,7 @@ class _SpinBoxWheelGuard(QObject):
     So do lists and tables marked with set_wheel_needs_focus (the
     File Filter List and every Settings-tab table): views that sit
     inside a scrolling page. That one is opt-in, because the main views
-    (the File List View trees) must keep scrolling on hover."""
+    (the Treeview trees) must keep scrolling on hover."""
 
     @staticmethod
     def _owning_spin(obj):
@@ -2748,6 +2748,9 @@ class PaneTitleRowLayout(QLayout):
 
     def __init__(self, parent, pane_gap: int, spacing: int = 6, mirrored: bool = True):
         super().__init__(parent)
+        # 1-pane mode: the left pane's row alone -- title, entry, and
+        # the mode switch (`center`) at the right edge.
+        self.single = False
         self._gap = pane_gap
         self._mirrored = mirrored
         self._spacing = spacing
@@ -2822,6 +2825,12 @@ class PaneTitleRowLayout(QLayout):
         # usual spacing, so the entry never looks glued to a title.
         gap = 3 * sp
         left_edge, right_edge = inner.x(), inner.right() + 1
+        if self.single:
+            title_w, switch_w = self._hint("left_title").width(), self._hint("center").width()
+            place("left_title", left_edge, title_w)
+            place("center", right_edge - switch_w, switch_w)
+            place("left_entry", left_edge + title_w + gap, right_edge - switch_w - sp - left_edge - title_w - gap)
+            return
         if "left_button" in self._slots or "right_button" in self._slots:
             # Split mode switch: each pane's row is title, entry, button.
             mid = rect.x() + rect.width() // 2
@@ -2948,6 +2957,8 @@ class StatusLineLayout(QLayout):
     the Both Panes group (UiBuilderMixin._build_both_panes_group)."""
 
     NAMES = ("left_label", "bar", "right_label")
+    #: 1-pane mode: one pane, so its label and then the bar.
+    single = False
 
     def __init__(self, parent, spacing: int = 6):
         super().__init__(parent)
@@ -3016,6 +3027,12 @@ class StatusLineLayout(QLayout):
             y = inner.y() + (height - h) // 2
             item.setGeometry(QRect(int(x0), y, max(0, int(x1 - x0)), h))
 
+        if self.single:
+            # The label's texts need more room than the bar.
+            bx0 = inner.x() + inner.width() * 3 // 5
+            place("left_label", inner.x(), bx0 - sp)
+            place("bar", bx0, inner.right() + 1)
+            return
         bar_w = rect.width() // 4
         bx0 = rect.x() + (rect.width() - bar_w) // 2
         bx1 = bx0 + bar_w
@@ -3385,3 +3402,118 @@ class CenterSplitLayout(QLayout):
         # buttons stay clickable.
         if center.widget() is not None:
             center.widget().raise_()
+
+
+class ExplorerBottomLayout(QLayout):
+    """1-pane mode's part of the Main tab below the pane, in two
+    columns that are stacked independently of each other:
+
+      [cluster                 ]      [quick]
+      [filter                          ][both]
+      [status (label, progress bar)    ][both]
+
+    `quick` and `both` have their own width, at the right edge -- `quick` at
+    the top, `both` at the bottom; the rest takes the width left beside them.
+    A hidden slot takes no room. Offers what ResponsiveLayoutMixin asks of
+    CenterSplitLayout (side_width, extra_width, ...), whose place it takes."""
+
+    NAMES = ("cluster", "quick", "filter", "status", "both")
+    extend_left = extend_right = right_cell_extended = False
+
+    def __init__(self, parent=None, spacing: int = 6):
+        super().__init__(parent)
+        self._gap = spacing
+        self._slots = {}  # name -> QWidgetItem
+        self._order = []
+        self.total_width = 0
+
+    def set_widget(self, name: str, widget):
+        """name: one of NAMES."""
+        self.addChildWidget(widget)
+        item = QWidgetItem(widget)
+        self._slots[name] = item
+        self._order.append(item)
+        self.invalidate()
+
+    def addItem(self, item):
+        self._order.append(item)
+        self.invalidate()
+
+    def count(self):
+        return len(self._order)
+
+    def itemAt(self, index):
+        return self._order[index] if 0 <= index < len(self._order) else None
+
+    def takeAt(self, index):
+        if 0 <= index < len(self._order):
+            item = self._order.pop(index)
+            for name, slot in list(self._slots.items()):
+                if slot is item:
+                    del self._slots[name]
+            self.invalidate()
+            return item
+        return None
+
+    def expandingDirections(self):
+        return Qt.Horizontal
+
+    def _hint(self, name) -> QSize:
+        item = self._slots.get(name)
+        if item is None or item.isEmpty():
+            return QSize(0, 0)
+        return item.sizeHint().expandedTo(item.minimumSize())
+
+    def _beside(self, name, inner: int) -> int:
+        """What is left of the width `inner` beside `name`."""
+        width = self._hint(name).width()
+        return max(0, inner - width - self._gap) if width else inner
+
+    def side_width(self, total_width: int) -> int:
+        margins = self.contentsMargins()
+        return self._beside("quick", total_width - margins.left() - margins.right())
+
+    def extra_width(self) -> int:
+        return 0
+
+    def center_height(self) -> int:
+        return 0
+
+    def _stack_height(self, names) -> int:
+        heights = [h for h in (self._hint(n).height() for n in names) if h]
+        return sum(heights) + self._gap * max(0, len(heights) - 1)
+
+    def sizeHint(self):
+        margins = self.contentsMargins()
+        height = max(self._stack_height(("cluster", "filter", "status")), self._stack_height(("quick", "both")))
+        width = max(self._hint("quick").width(), self._hint("both").width())
+        return QSize(width + margins.left() + margins.right(), height + margins.top() + margins.bottom())
+
+    def minimumSize(self):
+        return self.sizeHint()
+
+    def setGeometry(self, rect):
+        super().setGeometry(rect)
+        self.total_width = rect.width()
+        margins = self.contentsMargins()
+        area = rect.adjusted(margins.left(), margins.top(), -margins.right(), -margins.bottom())
+        right, bottom = area.x() + area.width(), area.y() + area.height()
+
+        def place(name, x, y, width, height):
+            item = self._slots.get(name)
+            if item is not None and not item.isEmpty():
+                item.setGeometry(QRect(x, y, max(0, width), max(0, height)))
+
+        both, quick = self._hint("both"), self._hint("quick")
+        place("both", right - both.width(), bottom - both.height(), both.width(), both.height())
+        lower_w = self._beside("both", area.width())
+        status_h, filter_h = self._hint("status").height(), self._hint("filter").height()
+        # The filter's frame starts level with Both Panes' where there is
+        # room; the status line is at the very bottom.
+        place("status", area.x(), bottom - status_h, lower_w, status_h)
+        filter_y = bottom - status_h - self._gap - filter_h
+        place("filter", area.x(), filter_y, lower_w, filter_h)
+        cluster_h = filter_y - self._gap - area.y()
+        place("cluster", area.x(), area.y(), self._beside("quick", area.width()), cluster_h)
+        place("quick", right - quick.width(), area.y(), quick.width(),
+              min(quick.height(), bottom - both.height() - self._gap - area.y()))

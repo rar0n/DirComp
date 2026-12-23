@@ -34,7 +34,7 @@ class DirectoryPane:
         # set_history and UiBuilderMixin._record_folder_history). Plain
         # pane-level state like snapshot_root above, so it survives a
         # cosmetic _rebuild_ui (Settings tab -> Global Options -> "Nr. of
-        # history entries in File List View" only trims/persists it, it
+        # history entries in Treeview" only trims/persists it, it
         # doesn't own it); persisted to Settings explicitly, since it
         # isn't a single-value widget _settings_widgets() can handle
         # generically -- see settings_ops.save_settings/load_settings.
@@ -92,7 +92,7 @@ class DirectoryPane:
         self._clipboard_buttons: dict = {}
         self.free_space_label: QLabel | None = None
 
-        # File List view / Statistics view split -- the draggable
+        # Treeview / Statistics view split -- the draggable
         # QSplitter built in UiBuilderMixin._build_directory_widgets
         # (pane_builder.py), holding this pane's file-list widget
         # (entry/toolbar/tree/count row) above and its statistics widget

@@ -534,7 +534,7 @@ class DiffEngineMixin:
             dup_tag = self._dup_file_tag(full_path)
             if dup_tag:
                 return dup_tag
-        if is_dir and full_path and not getattr(self, "_dual_pane_enabled", True):
+        if is_dir and full_path and self._duplicate_mode_active():
             # Duplicate Finder mode: a folder with no files below it. A
             # folder that has not been scanned (see _folder_has_no_files)
             # keeps the plain folder color.

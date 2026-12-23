@@ -296,8 +296,8 @@ class SettingsTabMixin:
         - Panel Button Colors: Select-group, Clipboard and
           File Op button colors -- buttons only; the file-list row
           colors for each comparison type (Missing, Matching, ...) are
-          their own "Comparison Type Colors" table under File List
-          View, independent of the Select buttons.
+          their own "Comparison Type Colors" table under Treeview
+          , independent of the Select buttons.
 
         Save Settings / Load Settings / Reload Defaults live at the
         bottom of THIS tab now (moved off Global Options -- see there),
@@ -468,14 +468,14 @@ class SettingsTabMixin:
         global_grid.addWidget(self.use_binary_sizes_cb, 1, 4)
         self._apply_binary_sizes(self._binary_sizes)
 
-        # Row 1, column 0 (top left): "Pane drag'n'drop".
-        # Only on this tab; read live by both file lists.
-        self.pane_dnd_cb = QCheckBox("Pane drag'n'drop")
-        self.pane_dnd_cb.setChecked(self._pane_dnd)
-        self.pane_dnd_cb.setToolTip(
-            "Pane drag'n'drop: drag items within or between panes like a file explorer (Ctrl copies, Shift moves); off ignores drops.")
-        self.pane_dnd_cb.toggled.connect(lambda checked: setattr(self, "_pane_dnd", bool(checked)))
-        global_grid.addWidget(self.pane_dnd_cb, 0, 0)
+        # Row 1, column 0 (top left): "1-pane mode". The real setting;
+        # the Main tab's Global File Filter has a copy (see ExplorerModeMixin).
+        self.explorer_mode_cb = QCheckBox("1-pane mode")
+        self.explorer_mode_cb.setChecked(self._explorer_mode)
+        self.explorer_mode_cb.setToolTip(
+            "1-pane mode: show only the left pane, in a window half as wide, without comparing.")
+        self.explorer_mode_cb.toggled.connect(self._on_explorer_mode_toggled)
+        global_grid.addWidget(self.explorer_mode_cb, 0, 0)
 
         # Row 2: dependents, each indented below its decider.
         # Symmetrical GUI/Synchronize Views depend on Dual Pane; Expand
@@ -559,19 +559,18 @@ class SettingsTabMixin:
         # one's tooltip).
         # Row 3 (2026-12-20): "Statistics View" under Symmetrical (ish) GUI
         # and "Buttons" beside it, under Scan expanded folders (not
-        # indented) -- Statistics View first, as in Quick Options. The real settings: the Main tab's copies (Quick
-        # Options, and Extra copies keep in Duplicate Finder mode while the
-        # buttons are hidden) mirror these -- see PanelVisibilityMixin.
+        # indented) -- Statistics View first, as on the Main tab. The real settings: the Main tab's copies
+        # (Global File Filter) mirror these -- see PanelVisibilityMixin.
         self.show_buttons_cb = QCheckBox("Buttons")
         self.show_buttons_cb.setChecked(self._show_buttons)
         self.show_buttons_cb.setToolTip(
-            "Buttons: show the button groups under the panes; off gives the File List and Statistics Views the room.")
+            "Buttons: show the button groups under the panes; off gives the Treeview and Statistics Views the room.")
         self.show_buttons_cb.toggled.connect(self._on_show_buttons_toggled)
         global_grid.addWidget(self.show_buttons_cb, 3, 2)
         self.show_statistics_view_cb = QCheckBox("Statistics View")
         self.show_statistics_view_cb.setChecked(self._show_statistics_view)
         self.show_statistics_view_cb.setToolTip(
-            "Statistics View: show each pane's Statistics View; off gives the File List View the room.")
+            "Statistics View: show each pane's Statistics View; off gives the Treeview the room.")
         self.show_statistics_view_cb.toggled.connect(self._on_show_statistics_view_toggled)
         global_grid.addWidget(self.show_statistics_view_cb, 3, 0)
 
@@ -600,7 +599,7 @@ class SettingsTabMixin:
         global_grid.addWidget(self.tooltips_cb, 5, 4)
         set_tooltips_enabled(self._tooltips_enabled)
 
-        # Row 7: File List View folder-open history -- how many entries
+        # Row 7: Treeview folder-open history -- how many entries
         # each pane's entry combo box keeps (see panes.DirectoryPane.
         # folder_history / SettingsMixin._record_folder_history), plus a
         # button to wipe both panes' history outright. No Main-tab
@@ -608,7 +607,7 @@ class SettingsTabMixin:
         # tree_indentation_spin above, this control only exists on this
         # tab. Joins _aligned_option_rows so its slider lands at the same
         # x as the two threshold rows just above (its label's short
-        # enough now, after the "File List View History" rename, not to
+        # enough now, after the "Treeview History" rename, not to
         # blow that alignment out for every other row sharing it).
         history_row = QHBoxLayout()
         history_row.setContentsMargins(0, 0, 0, 0)
@@ -620,7 +619,7 @@ class SettingsTabMixin:
             "most recent first. 0 turns history off entirely."
         )
         self.file_list_history_limit_spin.valueChanged.connect(self._on_file_list_history_limit_changed)
-        history_label = QLabel("File List View History:")
+        history_label = QLabel("Treeview History:")
         history_row.addWidget(spin_slider_inline(
             history_label, self.file_list_history_limit_spin,
             SpinSlider(self.file_list_history_limit_spin, live=False),
@@ -872,7 +871,7 @@ class SettingsTabMixin:
              lambda: self._status_warning_color, None,
              self._on_status_warning_color_changed, None),
             # (The folder-history drop-downs' entry text colors moved to
-            # File List View -> Folder history drop-down colors.)
+            # Treeview -> Folder history drop-down colors.)
             # Edge of the Main tab's button groups (Fg only).
             ("Group border",
              lambda: self._group_border_color, None,
@@ -911,9 +910,9 @@ class SettingsTabMixin:
             if tip:
                 default_colors_table.item(i, 0).setToolTip(tip)
         # (Default Folder/Default File and Scrollbar used to be rows here --
-        # they moved to File List View -> File List View Colors below,
+        # they moved to Treeview -> Treeview Colors below,
         # since they only color the file lists. Title Numeric started in
-        # File List View Colors and is back here.)
+        # Treeview Colors and is back here.)
 
         self._size_table_to_contents(default_colors_table)
         # Wrapped in a QGroupBox like every other table's subsection
@@ -1006,8 +1005,8 @@ class SettingsTabMixin:
             self._dropdown_color_table("settings", "Every drop-down list on this Settings tab"),
             "third"))
 
-        self._startup_step("Settings tab: File List View")
-        # ---- File List View (Settings-tab only -- no Main-tab copy,
+        self._startup_step("Settings tab: Treeview")
+        # ---- Treeview (Settings-tab only -- no Main-tab copy,
         # unlike everything else in this section) ----
         date_col_group = QGroupBox("")
         date_col_outer = QVBoxLayout(date_col_group)
@@ -1041,11 +1040,11 @@ class SettingsTabMixin:
         hash_bar_row.addStretch(1)
         flv_general_outer.addLayout(hash_bar_row)
 
-        # The section's Level 2 blocks (Indentation Line, File List View
+        # The section's Level 2 blocks (Indentation Line, Treeview
         # Colors, Comparison Type Colors, in that order), side by side
         # while they fit and wrapping below each other when they don't
-        # -- added to this flow where they're built below (File List
-        # View Colors' block only once Indentation Line's is in, since
+        # -- added to this flow where they're built below (Treeview
+        # Colors' block only once Indentation Line's is in, since
         # that one is built further down).
         flv_flow = self._settings_subsection_flow()
         date_col_outer.addLayout(flv_flow)
@@ -1062,7 +1061,7 @@ class SettingsTabMixin:
         sticky_enable_row = QHBoxLayout()
         self.sticky_scroll_cb = QCheckBox("Enable")
         self.sticky_scroll_cb.setToolTip(
-            "Enable sticky scroll: keep the open folders' rows pinned at the top of the File List View while scrolling."
+            "Enable sticky scroll: keep the open folders' rows pinned at the top of the Treeview while scrolling."
         )
         self.sticky_scroll_cb.setChecked(self._sticky_scroll_enabled)
         self.sticky_scroll_cb.toggled.connect(self._on_sticky_scroll_changed)
@@ -1109,7 +1108,7 @@ class SettingsTabMixin:
         self.sticky_scroll_max_height_spin.setSuffix("%")
         self.sticky_scroll_max_height_spin.setValue(self._sticky_scroll_max_height)
         self.sticky_scroll_max_height_spin.setToolTip(
-            "Max height: the largest share of the File List View the pinned rows may take up."
+            "Max height: the largest share of the Treeview the pinned rows may take up."
         )
         self.sticky_scroll_max_height_spin.valueChanged.connect(self._on_sticky_scroll_changed)
         sticky_height_row.addWidget(spin_slider_inline(
@@ -1172,14 +1171,14 @@ class SettingsTabMixin:
         self._sync_sticky_scroll_states()
         flv_flow.addWidget(self._l2_block("Sticky scroll", sticky_group, "two_thirds"))
 
-        # ---- Row 3: File List View Colors -- same Item | Fg | Bg
+        # ---- Row 3: Treeview Colors -- same Item | Fg | Bg
         # table shape as Misc Colors (see there); a row with only one
         # real color leaves its other cell empty. Rows: Default
         # Background (the lists' own background),
         # Default Selection (the selected-row highlight; a selected row's
         # text color is its Default File/Folder Fg, so there's no Fg
         # here), Default File, Default Folder, ... (The scrollbar colors
-        # moved to "File List View / Statistics View" -> Misc colors.)
+        # moved to "Treeview / Statistics View" -> Misc colors.)
         _FLV_COLOR_ROWS = [
             ("Background (Default)",
              None, lambda: self._effective_flv_bg(),
@@ -1249,7 +1248,7 @@ class SettingsTabMixin:
         flv_colors_group_outer = QVBoxLayout(flv_colors_group)
         flv_colors_group_outer.addWidget(flv_colors_table)
 
-        # ---- Duplicate File Colors (Level 3, at the bottom of File List View -> Default / Misc colors):
+        # ---- Duplicate File Colors (Level 3, at the bottom of Treeview -> Default / Misc colors):
         # Duplicate Finder mode gives each set of identical files its own
         # background, from a color-wheel range like the indentation lines'
         # (Nr. of steps, Color 1/2, Swap, Reverse) -- without the hover
@@ -1341,12 +1340,12 @@ class SettingsTabMixin:
         self._sync_dup_dependents()
         self._refresh_dup_preview()
         # This is now a Level 3 block ("Default / Misc colors"), nested
-        # with Comparison Type Colors inside one merged "File List View
+        # with Comparison Type Colors inside one merged "Treeview
         # Colors" Level 2 block -- see flv_colors_super_block below,
         # built once Comparison Type Colors' own block exists too.
         flv_default_misc_block = self._l2_block("Default / Misc colors", flv_colors_group, "third")
 
-        # ---- (Inside the File List View Colors block, below its table.)
+        # ---- (Inside the Treeview Colors block, below its table.)
         # Selection opacity: how strongly the selection color
         # (Default Selection above) covers a selected row -- each row's
         # own diff-tag color, and the list background in the indentation
@@ -1376,7 +1375,7 @@ class SettingsTabMixin:
         flv_general_outer.insertLayout(0, tint_row)  # the first row (Font size moved to GUI Accessibility)
         self._aligned_option_rows.append((self.selection_tint_opacity_label, self.selection_tint_opacity_spin))
 
-        # ---- Scrollbar handle style: how the File List View scrollbar handle shows the
+        # ---- Scrollbar handle style: how the Treeview scrollbar handle shows the
         # selection markers beneath it -- custom_widgets._SCROLLBAR_STYLE
         # ["handle_style"], not an attribute of self, so it survives a UI
         # rebuild by itself (the radios are just re-checked from it
@@ -1413,8 +1412,8 @@ class SettingsTabMixin:
         # ---- Scrollbar handle opacity: how much of the handle's own
         # color covers whatever sits under it in the scrollbar track
         # (the selection markers, on the file lists) -- 100% hides them
-        # completely. Applies to every themed scrollbar (both File List
-        # Views and the Statistics View's), and is saved per theme with
+        # completely. Applies to every themed scrollbar (both Treeviews
+        # and the Statistics View's), and is saved per theme with
         # the rest of the color set. ----
         handle_opacity_row = QHBoxLayout()
         self.scrollbar_handle_opacity_label = QLabel("Scrollbar handle opacity:")
@@ -1586,7 +1585,7 @@ class SettingsTabMixin:
         indent_enable_row = QHBoxLayout()
         self.indent_lines_enabled_cb = QCheckBox("Enable")
         self.indent_lines_enabled_cb.setToolTip(
-            "Enable indentation lines: draw the guide lines in the File List View."
+            "Enable indentation lines: draw the guide lines in the Treeview."
         )
         self.indent_lines_enabled_cb.setChecked(self._indent_lines_enabled)
         self.indent_lines_enabled_cb.toggled.connect(self._on_indent_lines_enabled_changed)
@@ -1794,6 +1793,23 @@ class SettingsTabMixin:
         self.indent_mark_collapsed_cb.setChecked(self._indent_mark_collapsed)
         self.indent_mark_collapsed_cb.toggled.connect(self._on_indent_marker_changed)
         marker_outer.addWidget(self.indent_mark_collapsed_cb)
+        marker_lines_row = QHBoxLayout()
+        self.indent_mark_all_lines_cb = QCheckBox("Mark all lines on the row")
+        self.indent_mark_all_lines_cb.setToolTip(
+            "Mark all lines on the row: put the marker on every indentation line of a marked folder's row."
+        )
+        self.indent_mark_all_lines_cb.setChecked(self._indent_mark_all_lines)
+        self.indent_mark_all_lines_cb.toggled.connect(self._on_indent_marker_changed)
+        marker_lines_row.addWidget(self.indent_mark_all_lines_cb)
+        self.indent_mark_last_pinned_cb = QCheckBox("Mark all lines on the Sticky scroll separator line")
+        self.indent_mark_last_pinned_cb.setToolTip(
+            "Mark all lines on the Sticky scroll separator line: mark each indentation line whose own folder has rows scrolled away under the pinned rows."
+        )
+        self.indent_mark_last_pinned_cb.setChecked(self._indent_mark_last_pinned)
+        self.indent_mark_last_pinned_cb.toggled.connect(self._on_indent_marker_changed)
+        marker_lines_row.addWidget(self.indent_mark_last_pinned_cb)
+        marker_lines_row.addStretch(1)
+        marker_outer.addLayout(marker_lines_row)
         marker_style_row = QHBoxLayout()
         self.indent_marker_style_label = QLabel("Marker:")
         marker_style_row.addWidget(self.indent_marker_style_label)
@@ -1818,13 +1834,6 @@ class SettingsTabMixin:
         marker_style_row.addStretch(1)
         self.indent_marker_style_group.idToggled.connect(self._on_indent_marker_changed)
         marker_outer.addLayout(marker_style_row)
-        self.indent_mark_all_lines_cb = QCheckBox("Mark all lines on the row")
-        self.indent_mark_all_lines_cb.setToolTip(
-            "Mark all lines on the row: put the marker on every indentation line of a marked folder's row."
-        )
-        self.indent_mark_all_lines_cb.setChecked(self._indent_mark_all_lines)
-        self.indent_mark_all_lines_cb.toggled.connect(self._on_indent_marker_changed)
-        marker_outer.addWidget(self.indent_mark_all_lines_cb)
         self._sync_indent_marker_states()
         self.indent_marker_block = self._settings_subsubsection("Collapsed markers", marker_group)
         indent_line_outer.addWidget(self.indent_marker_block)
@@ -2020,7 +2029,7 @@ class SettingsTabMixin:
         dash2.setTextAlignment(Qt.AlignCenter)
         comparison_colors_table.setItem(hashed_row, 5, dash2)
         comparison_colors_table.horizontalHeaderItem(5).setToolTip(
-            "Text color of this type's count in the summary line below each File List View."        )
+            "Text color of this type's count in the summary line below each Treeview."        )
         self._size_table_to_contents(comparison_colors_table)
         comparison_colors_outer.addWidget(comparison_colors_table)
         comparison_colors_block = self._l2_block("Comparison Type Colors", comparison_colors_group, "full")
@@ -2057,7 +2066,7 @@ class SettingsTabMixin:
         self._l2_blocks.append((dup_buttons_block, dup_buttons_group, "third"))
 
         # ---- Button Colors (Level 3, after Comparison Type Colors): the
-        # buttons around each pane's File List View. They start at the
+        # buttons around each pane's Treeview. They start at the
         # theme's default button colors -- see _main_button_color_for. ----
         flv_buttons_group = self._main_button_color_table([
             ("up", "Up one folder"), ("select_dir", "Select Directory"),
@@ -2111,17 +2120,17 @@ class SettingsTabMixin:
         ))
         dup_misc_block = self._l2_block("Duplicate Finder Misc Colors", dup_misc_group, "third")
 
-        # The former "File List View Colors" Level 2 block is gone: its
+        # The former "Treeview Colors" Level 2 block is gone: its
         # parts are Level 2 blocks of their own, packed by the flow.
         for block in (flv_default_misc_block, flv_dup_colors_block,
                       comparison_colors_block, flv_buttons_block, flv_dropdown_block, dup_misc_block):
             flv_flow.addWidget(block)
 
-        outer.addWidget(self._settings_section("File List View", date_col_group))
-        self._startup_step("Settings tab: File List View / Statistics View (both views)")
+        outer.addWidget(self._settings_section("Treeview", date_col_group))
+        self._startup_step("Settings tab: Treeview / Statistics View (both views)")
 
-        # ---- File List View / Statistics View (both views): what the two
-        # views share. "General": the File List share -- the same ratio
+        # ---- Treeview / Statistics View (both views): what the two
+        # views share. "General": the Treeview share -- the same ratio
         # the draggable handle between the two views (Main tab) controls;
         # dragging that handle updates this spin box and vice versa (see
         # _set_file_list_ratio). "Scrollbar Tweaks" (built with the File
@@ -2131,14 +2140,14 @@ class SettingsTabMixin:
         split_section_outer = QVBoxLayout(split_section_group)
         split_group = QGroupBox("")
         split_row = QHBoxLayout(split_group)
-        self.file_list_ratio_label = QLabel("File List share:")
+        self.file_list_ratio_label = QLabel("Treeview share:")
         self.file_list_ratio_spin = SliderDoubleSpinBox()
         self.file_list_ratio_spin.setRange(0.05, 0.95)
         self.file_list_ratio_spin.setSingleStep(0.05)
         self.file_list_ratio_spin.setDecimals(2)
         self.file_list_ratio_spin.setValue(self._file_list_ratio)
         self.file_list_ratio_spin.setToolTip(
-            "File List share: the share of each pane's height the File List View gets."
+            "Treeview share: the share of each pane's height the Treeview gets."
         )
         self.file_list_ratio_spin.valueChanged.connect(self._on_file_list_ratio_spin_changed)
         split_row.addWidget(spin_slider_inline(
@@ -2149,7 +2158,7 @@ class SettingsTabMixin:
         # Lines up with Scrollbar Tweaks (and every other aligned row).
         self._aligned_option_rows.append((self.file_list_ratio_label, self.file_list_ratio_spin))
 
-        # Misc colors: same Item | Fg | Bg table as File List View ->
+        # Misc colors: same Item | Fg | Bg table as Treeview ->
         # Default / Misc colors, where its one row (for now) used to be.
         _VIEWS_MISC_COLOR_ROWS = [
             ("Scrollbar (Handle/Track)",
@@ -2177,7 +2186,7 @@ class SettingsTabMixin:
         views_colors_group = QGroupBox("")
         QVBoxLayout(views_colors_group).addWidget(views_colors_table)
 
-        # Level 2 blocks: Title and overview counts, General (the File List
+        # Level 2 blocks: Title and overview counts, General (the Treeview
         # share, 2/3 wide so its label + spin box + slider fit with room), then
         # the scrollbar ones.
         # "Title and overview counts" always comes first (a flow keeps its
@@ -2188,7 +2197,7 @@ class SettingsTabMixin:
             flv_scrollbar_block,
             self._l2_block("Misc colors", views_colors_group, "third"),
         ))
-        outer.addWidget(self._settings_section("File List View / Statistics View (both views)", split_section_group))
+        outer.addWidget(self._settings_section("Treeview / Statistics View (both views)", split_section_group))
         self._startup_step("Settings tab: Statistics View")
 
         # ---- Statistics View (common to both panes) ----
@@ -2632,7 +2641,7 @@ class SettingsTabMixin:
         # just the Select-group button
         # colors -- the buttons themselves only; the matching file-list
         # row colors are their own table (Comparison Type Colors, under
-        # File List View above). The Invert button gets its own row at
+        # Treeview above). The Invert button gets its own row at
         # the end -- its
         # two diagonal fill colors (dark side/light side) stand in for
         # Fg/Bg here, same as every other row, even though it's not a
@@ -2795,9 +2804,9 @@ class SettingsTabMixin:
         return bar
 
     def _build_title_settings_group(self) -> QGroupBox:
-        """File List View / Statistics View (both views) -> "Title and
+        """Treeview / Statistics View (both views) -> "Title and
         overview counts" (the section's first block): font sizes of the
-        titles ("File List View" above each pane, "Statistics View") and of
+        titles ("Treeview" above each pane, "Statistics View") and of
         the overview counts ("Total: N items (size)", "Free:", "Files: X -
         Folders: Y"), and the Title Colors table. All per theme."""
         group = QGroupBox("")
@@ -2821,7 +2830,7 @@ class SettingsTabMixin:
         gui_fg = lambda: self._effective_gui_colors(self._theme)[0]
         rows = [
             ("Titles",
-             "Titles: color of the \"File List View\", \"Statistics View\" and Duplicate Finder titles.",
+             "Titles: color of the \"Treeview\", \"Statistics View\" and Duplicate Finder titles.",
              lambda: self._title_label_color or gui_fg(), self._on_title_label_color_changed,
              bold_box("title_label_bold_cb", self._title_label_bold, self._on_title_label_bold_changed,
                       "Show the titles in bold.")),
@@ -2855,8 +2864,8 @@ class SettingsTabMixin:
         return group
 
     def _build_context_menu_group(self) -> QGroupBox:
-        """Global Settings -> Context Menu: "Copy File List formatting",
-        how the File List View's "Copy File List View Data" entries lay
+        """Global Settings -> Context Menu: "Copy Treeview formatting",
+        how the Treeview's "Copy Treeview Data" entries lay
         out their text -- tab-separated (for spreadsheets), or padded with
         spaces (and optionally lined up in columns)."""
         group = QGroupBox("")
@@ -2919,7 +2928,7 @@ class SettingsTabMixin:
         for w in space_widgets:
             w.setEnabled(self._ctx_sep_spaces)
 
-        outer.addWidget(self._settings_subsubsection("Copy File List formatting", box, space_above=False))
+        outer.addWidget(self._settings_subsubsection("Copy Treeview formatting", box, space_above=False))
         return group
 
     @staticmethod
@@ -3193,7 +3202,7 @@ class SettingsTabMixin:
                 pane.tree.viewport().update()
 
     def _on_sticky_scroll_changed(self, *_):
-        """Settings tab -> File List View -> Sticky scroll: Enable / Pin /
+        """Settings tab -> Treeview -> Sticky scroll: Enable / Pin /
         Max height / Separator thickness. Both trees read these on every
         paint (their sticky_scroll_provider), so a repaint is all it takes."""
         self._sticky_scroll_enabled = self.sticky_scroll_cb.isChecked()
@@ -3207,7 +3216,7 @@ class SettingsTabMixin:
 
     def _update_sticky_room_label(self):
         """Sticky scroll's "Up to N rows pinned" note next to Enable: the
-        rows Max height has room for in each pane's File List View now."""
+        rows Max height has room for in each pane's Treeview now."""
         label = getattr(self, "sticky_room_label", None)
         if label is None:
             return
@@ -3236,10 +3245,13 @@ class SettingsTabMixin:
         self._repaint_trees()
 
     def _sync_indent_marker_states(self):
-        """The marker shape is greyed out while neither mark option is on."""
+        """The marker shape is greyed out while no mark option is on;
+        "Mark all lines" needs one of the first two (the last pinned row's
+        option works on its own)."""
         on = self.indent_mark_sticky_cb.isChecked() or self.indent_mark_collapsed_cb.isChecked()
-        self.indent_marker_style_label.setEnabled(on)
         self.indent_mark_all_lines_cb.setEnabled(on)
+        on = on or self.indent_mark_last_pinned_cb.isChecked()
+        self.indent_marker_style_label.setEnabled(on)
         for radio in self._indent_marker_radios:
             radio.setEnabled(on)
 
@@ -3251,6 +3263,7 @@ class SettingsTabMixin:
         marker = self.indent_marker_style_group.checkedId()
         self._indent_marker_style = marker if marker >= 0 else 0
         self._indent_mark_all_lines = self.indent_mark_all_lines_cb.isChecked()
+        self._indent_mark_last_pinned = self.indent_mark_last_pinned_cb.isChecked()
         self._sync_indent_marker_states()
         self._repaint_trees()
 
@@ -3456,7 +3469,7 @@ class SettingsTabMixin:
             "Custom: yyyy / yy = year, MM / M = month (MMM / MMMM = its name), dd / d = day."
         ))
 
-        # Typing in the pattern re-lists the File List Views only once the
+        # Typing in the pattern re-lists the Treeviews only once the
         # typing pauses.
         self._date_format_timer = QTimer(group)
         self._date_format_timer.setSingleShot(True)
@@ -3484,7 +3497,7 @@ class SettingsTabMixin:
             self._date_format_timer.start()
 
     def _apply_date_format(self):
-        """Rewrites the date columns of every row both File List Views
+        """Rewrites the date columns of every row both Treeviews
         have built (from each row's raw time -- rows built later get the
         format when they are made) and redraws the Statistics Views."""
         from listing_ops import COL_ACCESSED, COL_CHANGED, COL_MODIFIED
@@ -3523,8 +3536,8 @@ class SettingsTabMixin:
     def _build_mouse_group(self) -> QGroupBox:
         """Global Settings -> Mouse: "Mouse drag tolerance" (px). Moving
         the mouse less than this between press and release counts as a
-        click, not a drag -- in the File List View (drag-select in the
-        indentation area, drag'n'drop) and the Statistics View
+        click, not a drag -- in the Treeview (drag-select,
+        drag'n'drop) and the Statistics View
         (selections, panning). Shared by all themes."""
         group = QGroupBox("")
         outer = QVBoxLayout(group)
@@ -3544,8 +3557,8 @@ class SettingsTabMixin:
         return group
 
     def _on_drag_tolerance_changed(self, value):
-        """Mouse drag tolerance: kept here for the custom drags (File List
-        View drag-select, Statistics View) to read, and handed to Qt as the
+        """Mouse drag tolerance: kept here for the custom drags (Treeview
+        drag-select, Statistics View) to read, and handed to Qt as the
         app-wide start-drag distance, which decides when drag'n'drop starts."""
         self._drag_tolerance = max(0, int(value))
         QApplication.setStartDragDistance(self._drag_tolerance)
@@ -3866,7 +3879,7 @@ class SettingsTabMixin:
         """A framed "Item | Fg | Bg" swatch table for buttons whose colors
         live in self._main_button_colors -- `rows` is (key, label) pairs.
         Shared by Panel Button Colors' Clipboard/File Op Buttons tables and
-        File List View Colors' Button Colors table. A button without a
+        Treeview Colors' Button Colors table. A button without a
         color of its own shows (and starts from) the theme's default
         button colors -- see _main_button_color_for. `custom` maps a row's
         key to (get_pair, set_color) for a row whose colors live somewhere

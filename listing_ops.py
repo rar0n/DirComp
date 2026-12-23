@@ -1864,6 +1864,12 @@ class ListingMixin:
             item.setBackground(col, QBrush(QColor(bg)) if bg else QBrush())
             item.setForeground(col, QBrush(QColor(fg)) if fg else QBrush())
 
+    @staticmethod
+    def _folder_lists_nothing(item) -> bool:
+        """Is this folder row's "N items" count zero: an empty folder, or
+        one whose contents are all filtered away or hidden."""
+        return bool(item.data(0, IS_DIR_ROLE)) and item.text(COL_SIZE) == "0 items"
+
     # ------------------------------------------------------------ Sorting
 
     def sort_tree_by_column(self, tree, column):

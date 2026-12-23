@@ -678,6 +678,9 @@ class DirDropTreeWidget(QTreeWidget):
         # see HideOpsMixin._hidden_item_gaps); its answers are kept until
         # the rows change (doItemsLayout).
         self.hidden_gaps_provider = None
+        # Set by the owner to a callable(folder item): does the folder have
+        # nothing to list? (see _would_list_rows)
+        self.empty_folder_provider = None
         self.hidden_gaps_cache = {}
         # While a pinned row is being painted: (its folder, the row shown
         # right below it) -- so drawBranches can tell whether that folder's
@@ -823,9 +826,19 @@ class DirDropTreeWidget(QTreeWidget):
             if shown and shown[0] is not sticky[1]:
                 return int(shape)
             return None
-        if mark_collapsed and not item.isExpanded() and self.model().hasChildren(index):
+        if mark_collapsed and not item.isExpanded() and self._would_list_rows(item, index):
             return int(shape)
         return None
+
+    def _would_list_rows(self, item, index) -> bool:
+        """Would expanding this collapsed row show anything? hasChildren
+        alone can't tell: every folder says yes until it is first expanded."""
+        if item.childCount() > 0:
+            return True
+        if not self.model().hasChildren(index):
+            return False
+        empty = self.empty_folder_provider
+        return empty is None or not empty(item)
 
     def doItemsLayout(self):
         self.hidden_gaps_cache.clear()

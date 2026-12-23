@@ -1823,14 +1823,17 @@ class SettingsTabMixin:
         )
         self.indent_mark_all_lines_cb.setChecked(self._indent_mark_all_lines)
         self.indent_mark_all_lines_cb.toggled.connect(self._on_indent_marker_changed)
-        marker_outer.addWidget(self.indent_mark_all_lines_cb)
-        self.indent_mark_last_pinned_cb = QCheckBox("Mark lines on the last pinned row")
+        marker_lines_row = QHBoxLayout()
+        marker_lines_row.addWidget(self.indent_mark_all_lines_cb)
+        self.indent_mark_last_pinned_cb = QCheckBox("Mark all lines on the Sticky scroll separator line")
         self.indent_mark_last_pinned_cb.setToolTip(
-            "Mark lines on the last pinned row: mark each indentation line whose own folder has rows scrolled away under the pinned rows."
+            "Mark all lines on the Sticky scroll separator line: mark each indentation line whose own folder has rows scrolled away under the pinned rows."
         )
         self.indent_mark_last_pinned_cb.setChecked(self._indent_mark_last_pinned)
         self.indent_mark_last_pinned_cb.toggled.connect(self._on_indent_marker_changed)
-        marker_outer.addWidget(self.indent_mark_last_pinned_cb)
+        marker_lines_row.addWidget(self.indent_mark_last_pinned_cb)
+        marker_lines_row.addStretch(1)
+        marker_outer.addLayout(marker_lines_row)
         self._sync_indent_marker_states()
         self.indent_marker_block = self._settings_subsubsection("Collapsed markers", marker_group)
         indent_line_outer.addWidget(self.indent_marker_block)

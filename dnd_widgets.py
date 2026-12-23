@@ -904,8 +904,8 @@ class DirDropTreeWidget(QTreeWidget):
         """The ancestors of `item` (the last pinned row) that have rows
         scrolled away between their own row and `below`, the first row shown
         under the pinned ones -- at any depth inside them; the pinned rows
-        (`rows`) are not hidden. Settings: Collapsed markers -> "Mark lines
-        on the last pinned row"."""
+        (`rows`) are not hidden. Settings: Collapsed markers -> "Mark all
+        lines on the Sticky scroll separator line"."""
         pinned = [row[0] for row in rows]
         hiding = []
         for ancestor in self._ancestor_chain(item):
@@ -1879,7 +1879,7 @@ class DirDropTreeWidget(QTreeWidget):
                       and len(tuple(self.collapsed_marker_provider())) > 3
                       and bool(tuple(self.collapsed_marker_provider())[3]))
         # The font's line height: what every marker is sized from.
-        # "Mark lines on the last pinned row": each line for itself.
+        # "Mark all lines on the Sticky scroll separator line": each line for itself.
         last_marked = self._last_pinned_marked if enabled else ()
         if marker is None and last_marked:
             line_marker = int(tuple(self.collapsed_marker_provider())[2])

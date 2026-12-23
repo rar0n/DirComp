@@ -1,12 +1,12 @@
 # DirComp - Directory Compare and Duplicate Finder
-(And file explorer)
+(And file explorer ish)
 
 Python app for Windows and Linux (Tested Windows 10 (not everything yet) and Linux Mint 21.3)
 
 ## Three modes
 - Compare Folders
 - Duplicate Finder
-- 1-pane mode (like a file explorer)
+- 1-pane mode (File explorer-like)
 
 
 ## **IMPORTANT NOTE !**
@@ -17,25 +17,25 @@ Back up your files! (And also your folders!)
 
 ### Compare Folders (My Dark based colorful theme)
 
-<img width="1780" height="1218" alt="image" src="https://github.com/user-attachments/assets/65fb382b-3fe3-49ec-a92f-48f6a335f8f9" />
+<img width="1777" height="1130" alt="image" src="https://github.com/user-attachments/assets/3a47b54f-0b46-46f6-9d24-147ff17c65cf" />
 
 
 ### Duplicate Finder  (Gloaming Grey theme)
 
-<img width="1780" height="1218" alt="image" src="https://github.com/user-attachments/assets/d285814c-0fc6-4c1e-88e3-b10778b88488" />
+<img width="1777" height="1130" alt="image" src="https://github.com/user-attachments/assets/501ed0df-9f47-47fa-b920-3a8fe683fcc6" />
 
 
-### Compare Folders again, button panel hidden (Light theme)
+### 1-pane mode (File Explorer-like) (Light theme)
+(Panel buttons hidden)
 
-<img width="1602" height="1134" alt="image" src="https://github.com/user-attachments/assets/27a4dda9-2365-46e2-b5d8-922fda48cf1f" />
-
+<img width="965" height="948" alt="image" src="https://github.com/user-attachments/assets/7ab84885-2fab-4a30-b01c-d4778082a152" />
 
 
 
 ## Features (WIP)
 
 ### Mainly
-- **Compare folders** (side-by-side)
+- **Compare Folders** (side-by-side)
 - **Duplicate Finder** (within a folder)
 - Color coded for at-a-glance visual comparison
 - Both modes base comparisons on either
@@ -51,12 +51,14 @@ Back up your files! (And also your folders!)
   - Filename filter (filename extensions etc.)
 
 ### Nice-to-have
-- Undo! (It may take space and some use trash, so if you empty it = only partial undo)
+- **1-pane mode** (File Explorer ish, basically half of "Compare Folders")
+- **Undo** (It may take space and some use trash, so if you empty it = only partial undo)
 - Lots of customization
   - Hide Statistics View
   - Hide Buttons panel
+  - Hide the entire right pane!
   - GUI accessibility
-    - Font size and GUI element (buttons etc) sizes mostly
+    - Font size and GUI element sizes (buttons mostly)
   - Colors. Lots of colors!
 - Batch rename
 - Batch re-date
@@ -74,7 +76,7 @@ Back up your files! (And also your folders!)
 
 ### Road map / planned wish list / Maybe
 Basically done, but who knows
-- Finish this readme? (Starting to doubt it)
+- Finish this readme?
 - Layout tweaks (always)
 - Other?
 
@@ -194,12 +196,13 @@ python main.py
 ```
 
 # INSTRUCTIONS
-(WIP - Not finished writing yet, sorry!  Atm these short instructions will have to do)
+Atm these short instructions will have to do
 
-In any case, I will suggest that you make 2 dummy test folders with unimportant files and folders in them, some of which are copies of each other's contents.
+## TL;DR
+### The "self tutorial"
+I suggest you make 2 dummy test folders with unimportant files and folders in them, some of which are copies of each other's contents.
 Add each folder to it's own left / right pane, and just play with the software to see how it works.
 
-(I think this will be my main instruction - the "self tutorial")
 
 ## **IMPORTANT NOTE ! (Again)**
 **Use this at your own risk!**
@@ -221,9 +224,9 @@ File listings depend on:
 - ### Compare Folders
   Basically, you set two "root" folders, one in each pane (left / right pane) view, and can compare their contents, copy / move files or folders between them, etc.
 
-  The entries in the drop-down history list above the file view can be deleted by hovering over them and press "DEL", or "Clear History" button under "Global Settings" - "Options", in Settings tab. You have to press "Save Settings" button in Setttings tab for this to be persistent, however. Otherwise the old contents can be reloaded on next program start, or next time you reload settings (Almost any setting is saved in the settings file, except the cache which use a SQL file)
+  The entries in the drop-down history list above the treeview can be deleted by hovering over them and press "DEL", or "Clear History" button under "Global Settings" - "Options", in Settings tab. You have to press "Save Settings" button in Setttings tab for this to be persistent. Otherwise the old contents can be reloaded on next program start, or next time you reload settings (Almost any setting is saved in the settings file, except the cache which use a SQL file)
 
-  You can also save a folder in a "Snapshot" file (similar to a cache), and later load it (To e.g. compare differences, but ofc any cut/copy/paste to/from a Snapshot isn't possible)
+  You can also save a folder in a "Snapshot" file (metadata only), and later load it (To e.g. compare differences, but ofc any cut/copy/paste to/from a Snapshot isn't possible)
 
 
 - ### Duplicate Finder
@@ -265,7 +268,7 @@ Each pane (left and right) shows files or folders in 2 different views
     **Note** It is implied that the files are compared to the same relative locations on the other pane / folder
  
    Most select buttons are **additive**, each select button adds to the current selection.
-   - Sometimes a button might not toggle back it's inset look.
+   - Sometimes a button might not toggle back it's outset look.
    If you want to select from a "blank slate" (nothing selected at first), then press Clear (in this group) first!
    This group differs slightly in the two main modes:
 
@@ -281,10 +284,10 @@ Each pane (left and right) shows files or folders in 2 different views
 
    ##### Common:
      Your basic Select All, Clear, Invert (selection) and a couple of auxillaries:
-     - All Parents - Select an items parents all the way up to the top of the pane's root folder
-     - All Childs - Replaces a selected folder with all files (and empty folders) inside it, at all levels. Same as pressing Item Childs repeatedly
      - Item Parent - Select an item's (file or folder) parent folder
+     - All Parents - Select an items parents all the way up to the top of the pane's root folder. Same as pressing Item Parent repeatedly
      - Item Childs - Replaces a selected folder with its content, one level down per press. Files and empty folders stay selected
+     - All Childs - Replaces a selected folder with all files (and empty folders) inside it, at all levels. Same as pressing Item Childs repeatedly
      - Hide selected - hides the selected items (a selected folder is hidden with everything inside it)
        - Similar to File Filter, it hides items from the pane's Treeview.
        - It's a separate hide mechanic, cleared when nothing is selected and the button toggles to "Unhide".
@@ -302,17 +305,18 @@ Each pane (left and right) shows files or folders in 2 different views
     - Copy--> - As above but copies it (Relative copy)
 
   - #### File Op
-    Self explanatory, rudimentary implemented for now.
-    - Right-click > File operations also has **Hash** / **Fingerprint** (skips files already hashed) and **Force rehash**, for the selected items or the folder you right-click in. Needs one of those two comparison types.
+    The basic New Folder, Rename, Dates (re-dates) and Delete.
+    - Right-click > File operations also has **Hash** / **Fingerprint** (skips files already hashed) and **Force rehash**, for the selected items or the folder you right-click in. Needs one of those two comparison types
 
   - #### Drag'n'drop
-    Drag from inside the selection to drag'n'drop it: within a pane it moves, to the other pane or another program it copies. Hold **Ctrl** to copy or **Shift** to move instead. A drag that starts outside the selection selects rows.
+    Drag from inside the selection to drag'n'drop it: within a pane it moves, to the other pane or another program it copies. Hold **Ctrl** to copy or **Shift** to move instead. A drag that starts outside the selection selects rows
 
   - #### Both Panes buttons
     Functions that act on both panes:
-    - Sync - A powerful button, be very careful!! That is, be **SURE** that the left and right folders should be copies of each other! Newest file wins if the same file exists in both panes.
-      - Older files are moved to the trash before being replaced. With "Overwrite files (no undo)" on (Settings -> Sync Settings, or in the Sync dialog), they are overwritten in place instead: needs less free space, but there is no undo.
-    - Swap - Just swaps left and right. If done in "Duplicate Finder", swaps the hidden right side with the visible left, for finding duplicate files.
+    - Sync - Make left pane equal to right pane
+      - Be very careful!! Be **SURE** that the left and right folders should be copies of each other! Newest file wins if the same file exists in both panes
+      - Older files are moved to the trash (or DirComp undo-folders, if set) before being replaced. With "Overwrite files (no undo)" on (Settings -> Sync Settings, or in the Sync dialog), they are overwritten in place instead: needs less free space, but there is no undo
+    - Swap - Just swaps left and right. If done in "Duplicate Finder", swaps in the hidden right pane to the left
     - Unhide both - Unhides any items previously hidden with the "Hide selected" button (both panes)
       - Does not clear the File Filter setting
       - This only shows items previously hidden by your selection
@@ -323,8 +327,8 @@ Each pane (left and right) shows files or folders in 2 different views
     #### This filters which files is shown in the Treeview, and thus also in Statistics View
     - Multiple entries are OR'ed together
     - Optionally invert the whole filter
-    - Clear button clears it.
-    - Also here, in every mode: Statistics View and Buttons (show or hide those parts) and 1-pane mode.
+    - Clear button clears it
+    - Also here in every mode: Statistics View, Buttons and 1-pane mode (show or hide parts)
 
   - ### Quick Options (lower right)
     This is just an excerpt from the Settings tab

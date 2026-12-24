@@ -1273,6 +1273,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             "filter_text": self.file_filter_entry.text() if hasattr(self, "file_filter_entry") else "",
             "invert_filter": self.invert_filter_cb.isChecked() if hasattr(self, "invert_filter_cb") else False,
             "ignore_case_filter": self.ignore_case_filter_cb.isChecked() if hasattr(self, "ignore_case_filter_cb") else True,
+            "include_path_filter": self.include_path_cb.isChecked() if hasattr(self, "include_path_cb") else True,
             # "Prefer names" (Duplicate Finder mode's excerpt): not saved in the
             # settings file, but kept across a rebuild of the window.
             "prefer_text": self.prefer_names_entry.text() if getattr(self, "prefer_names_entry", None) else "",
@@ -1362,6 +1363,10 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         self.ignore_case_filter_cb.blockSignals(True)
         self.ignore_case_filter_cb.setChecked(state.get("ignore_case_filter", True))
         self.ignore_case_filter_cb.blockSignals(False)
+
+        self.include_path_cb.blockSignals(True)
+        self.include_path_cb.setChecked(state.get("include_path_filter", True))
+        self.include_path_cb.blockSignals(False)
 
         if getattr(self, "prefer_names_entry", None) is not None:
             self.prefer_names_entry.setText(state.get("prefer_text", ""))
@@ -2127,16 +2132,24 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         self.ignore_case_filter_cb.stateChanged.connect(self.apply_filter)
         invert_apply_row.addSpacing(12)
         invert_apply_row.addWidget(self.ignore_case_filter_cb)
+        # Like Ignore case: on by default, not saved, not touched by Clear.
+        self.include_path_cb = QCheckBox("Include path")
+        self.include_path_cb.setChecked(True)
+        self.include_path_cb.setToolTip(
+            "Include path: the filter also looks at the names of the folders a file is in, not just the file's own.")
+        self.include_path_cb.stateChanged.connect(self.apply_filter)
+        invert_apply_row.addSpacing(12)
+        invert_apply_row.addWidget(self.include_path_cb)
         invert_apply_row.addStretch(1)
         invert_apply_row.addWidget(self.apply_filter_button)
         # In a narrow window the two checkboxes' texts are clipped (never
         # their boxes) instead of pushing Apply past the group's right edge.
         indicator = self.style().pixelMetric(QStyle.PM_IndicatorWidth) + 4
-        for cb in (self.invert_filter_cb, self.ignore_case_filter_cb):
+        for cb in (self.invert_filter_cb, self.ignore_case_filter_cb, self.include_path_cb):
             cb.setMinimumWidth(indicator)
             cb.setSizePolicy(QSizePolicy.Preferred, cb.sizePolicy().verticalPolicy())
         if not self.invert_filter_cb.toolTip():
-            self.invert_filter_cb.setToolTip("Invert: show only the names that do not match the filter.")
+            self.invert_filter_cb.setToolTip("Invert: show only what does not match the filter.")
         # Clear starts the row instead of having the drop-down's column to
         # itself: three more checkboxes to fit (_fill_filter_options).
         invert_apply_row.insertWidget(0, self.clear_filter_button)

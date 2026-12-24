@@ -212,7 +212,7 @@ Back up your files!
 ### NOTE!
 File listings depend on:
 - **Hidden items** made from selections (using the "Select" group **Hide** button)
-- **Global File Filter** (lower left) Names, wildcards, RegEx, hashes and groups; any selections are OR-ed, `not:` leaves out, optionally everything inverted
+- **Global File Filter** (lower left) Names, wildcards, RegEx, hashes and groups; any selections are OR-ed, `not:` leaves out, `and:` must match too, optionally everything inverted
 - **Recursive Folder Selections** (lower right or settings tab) Whether or not to scan inside non-expanded folders in the upper tree view
 
 **These can all be reset by the central "Show all" button in "Both Panes" button group**
@@ -333,6 +333,10 @@ Each pane (left and right) shows files or folders in 2 different views
       - `hash:3fa9c1` - the start (at least 4 characters) of a file's hash or fingerprint, whichever type is in use. Only finds files that are already hashed; the status line says how many aren't. 2-way Sync waits until all files are hashed.
       - `group:Images` - a group from the File Filter List
       - `not:*thumb*` - leaves out what matches, also with the other types: `not:re:...`, `not:hash:...`, `not:group:...`
+      - `and:*.jpg` - must match too: `photo / and:*.jpg` shows only the jpg files among the photo matches. Also works with the other types.
+      - `folder:test*` - looks at folder names only, and goes for everything in those folders. Also as `not:folder:...`, `folder:re:...` etc.
+    - Include path (on by default) - The terms also look at the names of the folders a file is in (below the pane's root folder): `not:*thumb*` leaves out everything in a folder "thumbs", and `photo` shows everything in "Photos 2024". Off: file names only, and folders without matching files are hidden.
+    - A folder is shown if something in it is shown, or if its own name passes the filter
     - The drop-down's entries come from the File Filter List in the Settings tab. A group is one entry there: `Images = *.jpg / *.png / *.gif`
       - Collate as group makes a new group of the selected entries, Split group adds a group's terms as entries of their own. Both leave the originals. Save Settings keeps the changes.
     - If a filter can't be used (a RegEx error, say) the field turns red, its tooltip says why, and the previous filter stays

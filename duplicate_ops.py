@@ -272,7 +272,8 @@ class DuplicateFinderMixin:
             self._update_prefer_field()
         if spec is None or not spec.terms:
             return None
-        return lambda node: spec.matches(node) ^ invert
+        folders_of = self._filter_folders_of(getattr(self, "left", None))
+        return lambda node: spec.matches(node, folders_of(node)) ^ invert
 
     def _update_prefer_field(self, typing: bool = False):
         """Prefer names' tooltip and red color, like the File Filter's field

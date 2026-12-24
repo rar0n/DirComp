@@ -3,15 +3,19 @@ NameFilterMixin: the Global File Filter's matching rules, in one place.
 
 What the text means -- terms, wildcards, re:, hash:, not:, group: -- is in
 filter_terms.py. Here: which files and folders of a pane pass (Invert flips
-the whole result), the field's error mark and tooltip, and the note about
+the whole result; "Include path" lets the terms look at the folders a file is
+in too), the field's error mark and tooltip, and the note about
 files a hash: term can't judge because they aren't hashed. Applies to file
 names and folder names alike.
 
 A text that can't be used (a RegEx error, an unknown group ...) turns the
 field red, and the filter that worked last stays in effect (_filter_spec).
 
-A folder row is kept when its own name passes OR something inside it
-passes, so the path down to every hit stays reachable:
+A folder row is kept when it passes itself OR something inside it does, so
+the path down to every hit stays reachable. With Include path on it passes by
+its own name and those of the folders it is in, just like a file -- so one
+that is left out takes everything in it with it, and one that matches brings
+it along. Off, it only passes itself through a folder: term. "Inside it" is:
   - Recursive Folder Selections on: looks through the whole folder tree
     (the snapshot).
   - Off: only looks inside folders that are currently expanded -- what is
@@ -36,6 +40,28 @@ from constants import CMP_HASH, FILTER_SEPARATOR, HASH_ALGORITHMS
 from filter_terms import FilterError, FilterSpec, groups_in
 from hash_compare import DIGEST_LENGTHS
 
+class _FolderNames:
+    """node -> the names of the folders it is in, below the first of `roots`
+    (normalized) that holds it."""
+
+    def __init__(self, roots):
+        self.roots = roots
+        self._known = {}  # folder path -> names
+
+    def __call__(self, node) -> tuple:
+        parent = os.path.dirname(node["full_path"])
+        names = self._known.get(parent)
+        if names is None:
+            norm, names = os.path.normpath(parent), ()
+            for root in self.roots:
+                base = root.rstrip(os.sep)
+                if norm == root or norm.startswith(base + os.sep):
+                    names = tuple(p for p in norm[len(base):].split(os.sep) if p)
+                    break
+            self._known[parent] = names
+        return names
+
+
 _NO_FILTER = FilterSpec("")
 _ERROR_BASE, _ERROR_TEXT = "#8B1A1A", "#FFFFFF"
 
@@ -44,11 +70,12 @@ class NameFilter:
     """One snapshot of the filter settings, built by
     NameFilterMixin._name_filter(). Cheap to make; make one per listing."""
 
-    def __init__(self, spec, invert, recursive, expanded_getter, memo, keeps=None, digest_of=None):
+    def __init__(self, spec, invert, recursive, expanded_getter, memo, folders_of, keeps=None, digest_of=None):
         self.spec = spec
         self.keeps = keeps
         self.terms = spec.terms
         self._digest_of = digest_of
+        self._folders_of = folders_of
         self.invert = invert
         self.recursive = recursive
         self._expanded_getter = expanded_getter
@@ -82,10 +109,14 @@ class NameFilter:
 
     def node_passes(self, node) -> bool:
         """Does the file or folder itself pass the filter (Invert applied).
-        True when the filter is empty."""
+        True when the filter is empty. With Include path off a folder only
+        passes by itself through a folder: term."""
         if not self.terms:
             return True
-        return self.spec.matches(node) ^ self.invert
+        folders = self._folders_of(node) if self.spec.uses_folders else ()
+        if node["is_dir"] and not self.spec.judges_folder(node, folders):
+            return False
+        return self.spec.matches(node, folders) ^ self.invert
 
     def _is_expanded(self, path: str) -> bool:
         if self._expanded is None:
@@ -105,12 +136,13 @@ class NameFilter:
         # they are remembered (the memo is dropped when the filter changes).
         memo = self._memo if self.recursive else None
         if memo is not None:
-            hit = memo.get(id(node))
+            key = (id(node), self._folders_of.roots)
+            hit = memo.get(key)
             if hit is not None and hit[0] is node:
                 return hit[1]
         result = self._has_passing_descendant(node)
         if memo is not None:
-            memo[id(node)] = (node, result)
+            memo[key] = (node, result)
         return result
 
     def _has_passing_descendant(self, node) -> bool:
@@ -181,12 +213,12 @@ class NameFilterMixin:
         the last one that worked (self._filter_error says why)."""
         entry = getattr(self, "file_filter_entry", None)
         text = entry.text() if entry is not None else ""
-        key = (text, self._filter_ignore_case(), tuple(self._file_filter_types))
+        key = (text, self._filter_ignore_case(), tuple(self._file_filter_types), self._filter_include_path())
         if getattr(self, "_filter_spec_key", None) != key:
             self._filter_spec_key = key
             self._filter_error = ""
             try:
-                self._filter_spec_now = FilterSpec(text, key[1], groups_in(key[2]), self._filter_digest)
+                self._filter_spec_now = FilterSpec(text, key[1], groups_in(key[2]), self._filter_digest, key[3])
             except FilterError as error:
                 self._filter_error = str(error)
                 self._filter_spec_now = getattr(self, "_filter_last_good", _NO_FILTER)
@@ -256,7 +288,7 @@ class NameFilterMixin:
         try:
             spec = self._filter_spec()
             self._show_term_field(entry, self._filter_error, spec,
-                                  "File Filter: show only names matching one of these terms",
+                                  "File Filter: show only what matches one of these terms",
                                   " The previous filter is still in use.")
         except RuntimeError:
             pass  # replaced by a UI rebuild
@@ -266,7 +298,8 @@ class NameFilterMixin:
         """Tooltip and color of a field with filter terms (the Global File
         Filter's and Prefer names)."""
         tip = (f"{what} (separated by {FILTER_SEPARATOR}; * and ? are wildcards, re: a RegEx, hash: the "
-               "start of a hash, group: a group from the File Filter List, not: leaves out what matches).")
+               "start of a hash, group: a group from the File Filter List, folder: folder names, not: leaves out what matches, "
+               "and: must match too).")
         if error:
             tip = f"{error}.{error_note}\n\n{tip}"
         elif spec is not None and spec.group_terms:
@@ -300,6 +333,20 @@ class NameFilterMixin:
     def _filter_ignore_case(self) -> bool:
         cb = getattr(self, "ignore_case_filter_cb", None)
         return cb.isChecked() if cb is not None else True
+
+    def _filter_include_path(self) -> bool:
+        cb = getattr(self, "include_path_cb", None)
+        return cb.isChecked() if cb is not None else True
+
+    def _filter_folders_of(self, pane=None) -> _FolderNames:
+        """For a filter on `pane` (None: either pane, the left one first)."""
+        panes = [pane] if pane is not None else [getattr(self, "left", None), getattr(self, "right", None)]
+        roots = tuple(os.path.normpath(p.snapshot_root["full_path"]) for p in panes
+                      if p is not None and p.snapshot_root is not None)
+        known = getattr(self, "_filter_folder_names", None)
+        if known is None or known.roots != roots:
+            known = self._filter_folder_names = _FolderNames(roots)
+        return known
 
     def _filter_invert(self) -> bool:
         cb = getattr(self, "invert_filter_cb", None)
@@ -340,4 +387,4 @@ class NameFilterMixin:
         if cache is None or cache[0] != key:
             cache = self._name_filter_memo = (key, {})
         return NameFilter(spec, invert, recursive, lambda: self._filter_expanded_paths(pane),
-                          cache[1], keeps, self._filter_digest)
+                          cache[1], self._filter_folders_of(pane), keeps, self._filter_digest)

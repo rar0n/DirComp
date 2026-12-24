@@ -44,13 +44,13 @@ class PanelVisibilityMixin:
 
     def _fill_filter_options(self):
         """Statistics View, Buttons and 1-pane mode in the Global File
-        Filter's second row, after Ignore case -- the same place in every
+        Filter's second row, after Include path -- the same place in every
         mode, in a group that stays when the buttons are hidden
         (2026-12-23)."""
         buttons_cb, stats_cb = self._visibility_copies()
         copies = (stats_cb, buttons_cb, self._mirror_checkbox(self.explorer_mode_cb))
         row = self._filter_options_row
-        index = row.indexOf(self.ignore_case_filter_cb) + 1
+        index = row.indexOf(self.include_path_cb) + 1
         for cb in copies:
             cb.setMinimumWidth(self.ignore_case_filter_cb.minimumWidth())
             cb.setSizePolicy(self.ignore_case_filter_cb.sizePolicy())

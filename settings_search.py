@@ -187,9 +187,20 @@ class SettingsSearchMixin:
         bar = self._settings_scroll.verticalScrollBar()
         if words and not before:
             self._settings_search_scroll = bar.value()
+        if before and not words and not rebuilt:
+            # Laying every group out again takes a moment (searching doesn't).
+            self._show_layout_busy(paint_now=True)
         page = self._settings_page
         targets, shown_blocks = [], 0
+        # The layouts rest until every group is shown or hidden: Qt re-arranges
+        # at each single change otherwise, a search for the best arrangement
+        # every time (clearing took 3 s). Now each section is arranged once,
+        # and for "everything" the arrangement it had before is still known.
+        layouts = [page.layout()] + [layout for _title, container, group in self._settings_sections
+                                     for layout in (container.layout(), group.layout())]
         page.setUpdatesEnabled(False)
+        for layout in layouts:
+            layout.setEnabled(False)
         try:
             for title, container, group in self._settings_sections:
                 whole = all(w in title.casefold() for w in words)
@@ -212,6 +223,10 @@ class SettingsSearchMixin:
                 container.layout().setContentsMargins(margins)
                 shown_blocks += shown_here
         finally:
+            for layout in reversed(layouts):  # the innermost first
+                layout.setEnabled(True)
+                layout.invalidate()
+            page.layout().activate()
             page.setUpdatesEnabled(True)
         self._settings_match_marks.set_targets(targets if words else [])
         self.settings_search_info.setText(

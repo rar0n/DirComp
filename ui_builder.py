@@ -1223,8 +1223,8 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
 
     def _show_layout_busy(self, paint_now: bool = False):
         """While the Settings tab re-arranges its sections (the window
-        resized while it is showing, or switching to it -- see
-        _on_tab_bar_clicked), the status-line bar and its Settings tab
+        resized while it is showing, switching to it -- see
+        _on_tab_bar_clicked -- or its search cleared), the status-line bar and its Settings tab
         copy show busy; they go back to idle once nothing has asked for
         a moment (the timer only fires when the event loop is idle again,
         i.e. after the relayout work is done). `paint_now` paints the
@@ -1240,7 +1240,8 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
                 bar.style().polish(bar)
                 bar.setRange(0, 0)
             if paint_now:
-                bar.repaint()
+                for widget in [bar] + list(getattr(bar, "_mirrors", [])):
+                    widget.repaint()
         except RuntimeError:
             return  # replaced by a UI rebuild
         timer = getattr(self, "_layout_busy_timer", None)

@@ -17,7 +17,7 @@ diff_engine.py         -  1021 - comparison types, hash pairing, diff tags (Diff
 dircomp_settings.json  -   n/a - your saved settings file (local copy, gitignored, not in the repo)
 dnd_widgets.py         - 1775 - drag-and-drop widgets: folder entry combo box, file list tree (incl. sticky scroll)
 duplicate_ops.py       -   822 - Duplicate Finder mode: duplicate groups, colors, the right-pane list (DuplicateFinderMixin)
-file_filter_tab.py     -   237 - File Filter List (Settings tab) behind the Global File Filter drop-down (FileFilterTabMixin)
+file_filter_tab.py     -   315 - File Filter List (Settings tab) behind the Global File Filter drop-down (FileFilterTabMixin)
 link_ops.py            -   270 - Linked folders: Link folders (Both Panes), following links on folder open, Settings tab table (LinkOpsMixin)
 hide_ops.py            -   300 - "Hide selected" / "Unhide" toggle (Select group) / "Show all" (Both Panes): per-pane hidden paths (HideOpsMixin)
 mirror_ops.py          -   179 - Synchronize Views: file operations done to the matching items in the other pane too, Delete warning (MirrorOpsMixin)

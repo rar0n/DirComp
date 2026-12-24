@@ -120,7 +120,7 @@ One entry per day, under that day's last version, naming the main features
              Indentation line for the top level too (click: scroll to the top).
              "File List View" is now called "Treeview".
              Item Childs, All Childs: the selected folders are replaced by their contents.
-2026.12.24.5 Startup: Cancel on the splash screen; the window is built once instead of
+2026.12.24.6 Startup: Cancel on the splash screen; the window is built once instead of
              up to three times.
              Right-click: Compare Hash / Fingerprint... checks a file against a pasted value.
              Settings tab: search line (highlight color and opacity in

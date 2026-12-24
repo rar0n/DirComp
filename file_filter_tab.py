@@ -20,16 +20,16 @@ Persistence itself (the "file_filter_types" key in the settings file) is in
 settings_ops.py, which calls the methods below.
 """
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QItemSelectionModel, Qt
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
-    QAbstractItemView, QGroupBox, QHBoxLayout, QListWidget, QListWidgetItem,
+    QAbstractItemView, QGroupBox, QHBoxLayout, QLineEdit, QListWidget, QListWidgetItem,
     QPushButton, QVBoxLayout,
 )
 
-from constants import DEFAULT_FILE_FILTER_TYPES
+from constants import DEFAULT_FILE_FILTER_TYPES, FILTER_SEPARATOR
 from custom_widgets import _bevel_button_stylesheet, set_wheel_needs_focus
-from filter_terms import clean_entries, entry_error, entry_label, entry_term, split_entry
+from filter_terms import clean_entries, entry_error, entry_label, entry_term, groups_in, split_entry, split_terms
 
 
 class FileFilterTabMixin:
@@ -49,7 +49,7 @@ class FileFilterTabMixin:
     def _build_file_filter_group(self) -> QGroupBox:
         """The File Filter List's frame for the Settings tab (Global Settings
         -> "File Filter List"; the caller wraps it in a titled block): the
-        list itself and its Add/Remove/Move/Sort/Defaults buttons.
+        list itself and its Add/Remove/Move/Collate/Split/Sort/Defaults buttons.
         Save Settings / Load Settings on the Settings tab commit / reload
         the list along with everything else."""
         group = QGroupBox("")
@@ -61,6 +61,7 @@ class FileFilterTabMixin:
 
         body = QHBoxLayout()
         self._file_filter_list = QListWidget()
+        self._ff_collate_button = self._ff_split_button = None  # not those from before a rebuild
         self._file_filter_list.setEditTriggers(
             QAbstractItemView.DoubleClicked | QAbstractItemView.EditKeyPressed
         )
@@ -79,22 +80,35 @@ class FileFilterTabMixin:
         buttons = QVBoxLayout()
         default_bg, default_fg = self._default_button_colors()
         uniform_w, uniform_h = self._uniform_button_size()
+        made = {}
         for text, tip, handler in (
             ("Add", "Add a new entry below the selection (or at the end) and edit it.", self._ff_add),
             ("Remove", "Remove the selected entries.", self._ff_remove),
             ("Move up", "Move the selected entries up one step.", lambda: self._ff_move(-1)),
             ("Move down", "Move the selected entries down one step.", lambda: self._ff_move(1)),
+            ("Collate as group",
+             "Collate as group: copy the selected entries into a new group below them, ready to be named.",
+             self._ff_collate),
+            ("Split group", "Split group: add each term of the selected groups as an entry of its own below the group.",
+             self._ff_split),
             ("Sort A-Z", "Sort the whole list alphabetically.", self._ff_sort),
             ("Defaults",
              "Defaults: put the list back to the built-in file types.",
              self._reset_file_filter_defaults),
         ):
             button = QPushButton(text)
-            button.setFixedSize(uniform_w, uniform_h)
             button.setStyleSheet(_bevel_button_stylesheet(default_bg, default_fg))
             button.setToolTip(tip)
             button.clicked.connect(lambda checked=False, h=handler: h())
             buttons.addWidget(button)
+            made[text] = button
+        # All as wide as the longest text needs, never narrower than usual.
+        width = max([uniform_w] + [b.sizeHint().width() for b in made.values()])
+        for button in made.values():
+            button.setFixedSize(width, uniform_h)
+        self._ff_collate_button, self._ff_split_button = made["Collate as group"], made["Split group"]
+        self._file_filter_list.itemSelectionChanged.connect(self._ff_update_group_buttons)
+        self._ff_update_group_buttons()
         buttons.addStretch(1)
         body.addLayout(buttons)
         group_layout.addLayout(body)
@@ -124,6 +138,8 @@ class FileFilterTabMixin:
             item.setToolTip(f"{entry}\n\n{error}." if error else entry)
         lst.blockSignals(blocked)
         lst.viewport().update()
+        if self._ff_split_button is not None:
+            self._ff_update_group_buttons()
 
     def _ff_make_item(self, text: str, row: int = -1) -> QListWidgetItem:
         item = QListWidgetItem(text)
@@ -177,6 +193,68 @@ class FileFilterTabMixin:
             lst.item(row + step).setSelected(True)
         lst.blockSignals(False)
         self._ff_sync_working()
+
+    def _ff_update_group_buttons(self):
+        """Collate needs a selection, Split a selected entry with terms to split."""
+        selected = [i.text() for i in self._file_filter_list.selectedItems()]
+        self._ff_collate_button.setEnabled(any(t.strip() for t in selected))
+        self._ff_split_button.setEnabled(any(self._ff_splittable(t) for t in selected))
+
+    @staticmethod
+    def _ff_splittable(entry: str) -> bool:
+        """A group, or several terms in one entry."""
+        name, terms = split_entry(entry)
+        return name is not None or len(split_terms(terms)) > 1
+
+    def _ff_collate(self):
+        """"Collate as group": the selected entries, in list order, as the
+        terms of a new group right below them (a group among them as
+        group:name), with its name open for editing. They stay selected."""
+        lst = self._file_filter_list
+        rows = sorted(lst.row(i) for i in lst.selectedItems() if i.text().strip())
+        if not rows:
+            return
+        taken = groups_in(lst.item(i).text() for i in range(lst.count()))
+        name, n = "groupname", 2
+        while name in taken:
+            name = f"groupname ({n})"
+            n += 1
+        terms = f" {FILTER_SEPARATOR} ".join(entry_term(lst.item(r).text().strip()) for r in rows)
+        lst.blockSignals(True)
+        item = self._ff_make_item(f"{name} = {terms}", rows[-1] + 1)
+        lst.blockSignals(False)
+        self._ff_sync_working()
+        lst.setCurrentItem(item, QItemSelectionModel.NoUpdate)
+        lst.editItem(item)
+        editor = lst.findChild(QLineEdit)
+        if editor is not None:
+            editor.setSelection(0, len(name))  # typing replaces the name only
+
+    def _ff_split(self):
+        """"Split group": each term of the selected groups as an entry of its
+        own, right below the group -- except those that are in the list
+        already (Save Settings would drop them). The groups stay as they are,
+        and selected."""
+        lst = self._file_filter_list
+        present = {lst.item(i).text().strip() for i in range(lst.count())}
+        added = skipped = 0
+        lst.blockSignals(True)
+        for group in [i for i in lst.selectedItems() if self._ff_splittable(i.text())]:
+            row = lst.row(group) + 1
+            for term in split_terms(split_entry(group.text())[1]):
+                if term in present:
+                    skipped += 1
+                    continue
+                present.add(term)
+                self._ff_make_item(term, row)
+                row += 1
+                added += 1
+        lst.blockSignals(False)
+        self._ff_sync_working()
+        message = f"Split group: {added} entr{'y' if added == 1 else 'ies'} added"
+        if skipped:
+            message += f", {skipped} already in the list"
+        self._set_settings_status(message + ".")
 
     def _ff_sort(self):
         self._ff_sync_working()

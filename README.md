@@ -330,10 +330,11 @@ Each pane (left and right) shows files or folders in 2 different views
       - `photo` - anywhere in the name
       - `*.jpg`, `img_??.*` - wildcards, for the whole name
       - `re:^IMG_\d{4}` - a RegEx, anywhere in the name (`regex:` works too)
-      - `hash:3fa9c1` - the start (at least 4 characters) of a file's hash, of the hash type in use. Only finds files that are already hashed; the status line says how many aren't. 2-way Sync waits until all files are hashed.
+      - `hash:3fa9c1` - the start (at least 4 characters) of a file's hash or fingerprint, whichever type is in use. Only finds files that are already hashed; the status line says how many aren't. 2-way Sync waits until all files are hashed.
       - `group:Images` - a group from the File Filter List
       - `not:*thumb*` - leaves out what matches, also with the other types: `not:re:...`, `not:hash:...`, `not:group:...`
     - The drop-down's entries come from the File Filter List in the Settings tab. A group is one entry there: `Images = *.jpg / *.png / *.gif`
+      - Collate as group makes a new group of the selected entries, Split group adds a group's terms as entries of their own. Both leave the originals. Save Settings keeps the changes.
     - If a filter can't be used (a RegEx error, say) the field turns red, its tooltip says why, and the previous filter stays
     - RegExes that take too long are stopped. This works best with the Python package `regex` (in `requirements.txt`); without it, some RegExes are refused.
     - Optionally invert the whole filter

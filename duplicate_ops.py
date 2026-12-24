@@ -241,7 +241,7 @@ class DuplicateFinderMixin:
 
     def _on_dup_survivor_changed(self, *_args):
         """"Extra copies keep:" changed."""
-        self._dup_survivor = self.extra_copies_keep_combo.currentIndex()
+        self._dup_survivor = self.extra_copies_keep_combo.currentData()
 
     def _dup_prefer_matcher(self):
         """The "Prefer names" entry (Duplicate Finder mode's Comparison

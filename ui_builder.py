@@ -326,7 +326,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             # SettingsMixin._record_folder_history).
             self._file_list_history_limit = 10
         if not hasattr(self, "_ctx_sep_spaces"):
-            # Settings tab -> Context Menu -> "Copy Treeview formatting"
+            # Settings tab -> Context Menu -> "Plain text formatting"
             # (see ContextMenuMixin._copy_flv_data). Plain attributes so
             # they survive a UI rebuild.
             self._ctx_sep_spaces = True    # False: tab-separated; True: spaces
@@ -599,6 +599,8 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         # Sticky scroll's "Room for up to N pinned rows" (Settings tab):
         # the lists may have been resized while the Settings tab was shown.
         self.tabs.currentChanged.connect(lambda _i: self._update_sticky_room_label())
+        # ... and hashes may have been stored since it was last shown.
+        self.tabs.currentChanged.connect(lambda _i: self._update_hash_cache_size_label())
         # Switching to the Settings tab can take a moment (its sections
         # re-arrange for the current width before it shows): the Main
         # tab's bar goes busy and is painted before the switch, and back
@@ -966,7 +968,8 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         The group reaches down beside the Global File Filter / Quick Options
         (see CenterSplitLayout's bottom cells)."""
         uniform_w, uniform_h = self._uniform_button_size()
-        group = QGroupBox("Both Panes")
+        # "Misc" in 1-pane mode, where there are no two panes (2026-12-24).
+        group = QGroupBox("Misc" if self._explorer_mode else "Both Panes")
         grid = QGridLayout(group)
         margins = grid.contentsMargins()
         # Top/bottom as in the side clusters' groups (their layouts get 9 px

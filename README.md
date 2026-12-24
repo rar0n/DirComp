@@ -307,6 +307,7 @@ Each pane (left and right) shows files or folders in 2 different views
   - #### File Op
     The basic New Folder, Rename, Dates (re-dates) and Delete.
     - Right-click > File operations also has **Hash** / **Fingerprint** (skips files already hashed) and **Force rehash**, for the selected items or the folder you right-click in. Needs one of those two comparison types
+    - **Compare Hash / Fingerprint...** (same menu) checks the file you right-click against a value you paste in, e.g. from a download page. Works with any comparison type
 
   - #### Drag'n'drop
     Drag from inside the selection to drag'n'drop it: within a pane it moves, to the other pane or another program it copies. Hold **Ctrl** to copy or **Shift** to move instead. A drag that starts outside the selection selects rows
@@ -347,6 +348,8 @@ Each pane (left and right) shows files or folders in 2 different views
 
 
 ## Settings tab
+The search line at the top shows only the groups with a setting that matches; Clear (or Esc) shows everything again.
+
 Sets Theme, lots of custom colors for highigths and other stuff. Basically a zillion-and-one settings there now :P (Lots of colors and theming)
 
 

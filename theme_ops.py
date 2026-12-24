@@ -275,6 +275,10 @@ class ThemeOpsMixin:
             # this bulk path instead and were leaving the label's old
             # colors in place until something else happened to trigger
             # a recount.
+            # (An empty pane has nothing counted: it keeps its plain "Total:
+            # 0 items" instead of rows of zeros.)
+            if not (pane.snapshot_root is not None or pane.entry.text()):
+                continue
             self.update_type_counts(pane)
             # Same reasoning, for tl_totals_label's own numeric-colored
             # "Files: X - Folders: Y" (see _numeric_span/Title Numeric
@@ -1078,7 +1082,7 @@ class ThemeOpsMixin:
         self._repaint_all_scrollbars()
 
     def _on_scrollbar_handle_style_toggled(self, style_id: int, checked: bool):
-        """Settings tab -> Treeview / Statistics View -> Scrollbar Tweaks -> "Scrollbar handle style"
+        """Settings tab -> Treeview / Statistics View -> Scrollbar -> "Scrollbar handle style"
         radio group (QButtonGroup.idToggled: fires for the button that
         just got checked AND the one that just got unchecked, so only
         the former is acted on). style_id indexes _SCROLLBAR_HANDLE_STYLES.

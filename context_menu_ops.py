@@ -6,15 +6,16 @@ ContextMenuMixin: the Treeview's right-click menu.
     ------------------
     Cut / Copy / Paste
     Clipboard special...  >  Copy flat, Copy --> (<-- Copy), Move --> (<-- Move),
-                             Relative Paste, Paste Folders only, Copy Metadata >
+                             Relative Paste, Paste Folders only, Metadata >
     ------------------
     File operations...  >  New Folder, Rename, Change dates...   (the File Op group's)
-                           | Hash / Fingerprint, Force rehash | Delete
+                           | Hash / Fingerprint, Force rehash
+                           | Compare Hash / Fingerprint... (the right-clicked file) | Delete
     ------------------
     Select all / Clear selection
     Select...  >  the rest of the Select group (Invert, Hide, Missing, ...)
     ------------------
-    Both Panes...  >  the Both Panes group's buttons but Cancel (Undo, Sync, ...)
+    Both Panes...  >  (1-pane mode: "Misc...") the Both Panes group's buttons but Cancel (Undo, Sync, ...)
     ------------------
     Properties
 
@@ -38,7 +39,7 @@ the pane's folder on empty space), however many items are selected.
 
 Right-clicking never changes the selection (2026-12-20): the menu acts on
 the current selection, and the right-clicked spot only decides where Paste
-and New Folder go (and whose hash / fingerprint Copy Metadata copies).
+and New Folder go (and whose hash / fingerprint the Metadata sub-menu copies).
 
 Hash / Fingerprint (2026-12-23; named after the comparison type, greyed out
 for the others) follows Paste's rule: a selected row = the whole selection,
@@ -287,7 +288,7 @@ class ContextMenuMixin:
         # Right-clicking never changes the selection (2026-12-20, his
         # choice): the menu acts on the current selection; the clicked
         # spot only decides where Paste and New Folder go (and whose
-        # hash / fingerprint Copy Metadata copies).
+        # hash / fingerprint the Metadata sub-menu copies).
         on_clicked = clicked is not None and not clicked.isSelected()
         selected = tree.selectedItems()
         # Plain strings from here on: a paste/refresh rebuilds the tree
@@ -321,7 +322,7 @@ class ContextMenuMixin:
         # lists the left pane's duplicates, so a snapshot counts.)
         can_select_all = bool(pane.entry.text()) or (
             self._duplicate_mode_active() and pane is self.right and pane.snapshot_root is not None)
-        # Copy Metadata: the right-clicked item's name, size and dates (as
+        # Metadata: the right-clicked item's name, size and dates (as
         # listed in the file list), and a file's stored hash / fingerprint,
         # as text. Each entry is enabled only if that value exists (the size
         # and the digests only for files; the digests only if already known).
@@ -332,7 +333,7 @@ class ContextMenuMixin:
         if is_file:
             file_digests = {kind: self._stored_digest_info(clicked_path, kind) for kind in (CMP_HASH, CMP_FINGERPRINT)}
 
-        copy_metadata = QMenu("Copy Metadata", menu)  # shown under Clipboard special
+        copy_metadata = QMenu("Metadata", menu)  # shown under Clipboard special
         # All selected rows' names, one per line -- the same rows (Recursive
         # Folder Selections, File Filter) as the list-data entries below.
         add(copy_metadata, "Copy File Name",
@@ -343,9 +344,9 @@ class ContextMenuMixin:
             add(copy_metadata, label, lambda k=kind, i=info: self._copy_digest(pane, clicked_path, k, i),
                 info is not None)
         copy_metadata.addSeparator()
-        add(copy_metadata, "Copy Treeview Data",
+        add(copy_metadata, "Copy as plain text",
             lambda: self._copy_flv_data(pane, False), bool(selected))
-        add(copy_metadata, "Copy Treeview Data + Hash / Fingerprint",
+        add(copy_metadata, "Copy as plain text + Hash / Fingerprint",
             lambda: self._copy_flv_data(pane, True),
             bool(selected) and selected_kind in (CMP_HASH, CMP_FINGERPRINT))
         add(menu, "Open", lambda: self._open_paths(paths), has_sel)
@@ -365,7 +366,7 @@ class ContextMenuMixin:
             lambda: self.paste_from_clipboard(pane, list(targets), keep_path=False), paste_ok)
         # Clipboard special: the Clipboard group's other buttons -- Copy
         # flat, Copy/Move to the other pane (arrows pointing there),
-        # Relative Paste, Paste Folders only -- and Copy Metadata.
+        # Relative Paste, Paste Folders only -- and Metadata.
         special = menu.addMenu("Clipboard special...")
         add(special, "Copy flat", lambda: self.copy_flat_to_clipboard(pane), has_sel)
         other_pane = self.right if pane is self.left else self.left
@@ -416,6 +417,10 @@ class ContextMenuMixin:
         add(file_ops, f"Force rehash {hash_what}".strip(),
             lambda: self._hash_paths(pane, hash_roots, rehash=True), hash_ok)
         file_ops.addSeparator()
+        # The right-clicked file, whatever is selected (HashCompareMixin).
+        add(file_ops, "Compare Hash / Fingerprint...", lambda: self._compare_hash_dialog(pane, clicked_path),
+            is_file and not getattr(pane, "snapshot_file", None))
+        file_ops.addSeparator()
         add(file_ops, "Delete", lambda: self.delete_selected(pane), has_sel)
         menu.addSeparator()
 
@@ -430,7 +435,7 @@ class ContextMenuMixin:
         # in the group's order; each entry presses its button, so it works
         # (and is enabled) as the button is -- also while Settings ->
         # Buttons hides it.
-        both = menu.addMenu("Both Panes...")
+        both = menu.addMenu("Misc..." if self._explorer_mode else "Both Panes...")
         for button in getattr(self, "_both_panes_buttons", ()):
             if button is getattr(self, "cancel_button", None):
                 continue
@@ -474,7 +479,7 @@ class ContextMenuMixin:
             entry(plain.get(key))
 
     # ------------------------------------------------------------------
-    # Copy Treeview Data
+    # Copy as plain text
     # ------------------------------------------------------------------
     def _copy_flv_data(self, pane, with_digests: bool, names_only: bool = False):
         """(names_only: just the names, one per line, no indentation.)
@@ -607,7 +612,7 @@ class ContextMenuMixin:
 
     def _format_flv_records(self, records, right_cols=frozenset({1}), header=None) -> list:
         """Lay out (depth, columns) records as text lines per Settings ->
-        Context Menu -> Copy Treeview formatting: tab-separated with no
+        Context Menu -> Plain text formatting: tab-separated with no
         indentation, or spaces (folder indentation per depth, column
         separation spaces, optionally padded so the columns line up, the Size column right-aligned)."""
         if not getattr(self, "_ctx_sep_spaces", False):

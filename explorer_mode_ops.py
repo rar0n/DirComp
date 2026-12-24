@@ -21,7 +21,7 @@ Main tab layout, below the pane (ExplorerBottomLayout): the button groups
 without what needs a second pane, Quick Options right-aligned beside them,
 under those the Global File Filter (with the Statistics View / Buttons / 1-pane
 mode options, see PanelVisibilityMixin._fill_filter_options) and the
-status line, and at the lower right Both Panes: Undo, Show all, Cancel.
+status line, and at the lower right Misc (Both Panes in the other modes): Undo, Show all, Cancel.
 
 Window width: switching halves / doubles it. Each mode keeps a width of its
 own once it was resized to something else; both are saved with the settings.

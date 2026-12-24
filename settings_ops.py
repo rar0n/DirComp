@@ -85,12 +85,10 @@ _COLOR_SET_KEYS = (
 )
 
 
-def _read_startup_raw() -> tuple:
-    """(theme, raw): the saved theme and the "_raw" part of the settings
-    file, read before the app exists -- the saved settings, or
-    default_settings.json on a first run ({} if neither can be read)."""
-    theme = "dark"
-    raw = {}
+def _read_startup_data() -> dict:
+    """The settings file as load_settings' startup load will read it: the
+    saved settings, or default_settings.json on a first run ({} if it can't
+    be read)."""
     program_dir = os.path.dirname(os.path.abspath(__file__))
     for name in (_SETTINGS_FILENAME, _DEFAULTS_FILENAME):
         path = os.path.join(program_dir, name)
@@ -98,10 +96,18 @@ def _read_startup_raw() -> tuple:
             continue
         try:
             with open(path, "r", encoding="utf-8") as f:
-                raw = json.load(f).get("_raw") or {}
-        except (OSError, ValueError, AttributeError):
-            raw = {}
-        break
+                data = json.load(f)
+        except (OSError, ValueError):
+            return {}
+        return data if isinstance(data, dict) else {}
+    return {}
+
+
+def _read_startup_raw() -> tuple:
+    """(theme, raw): the saved theme and the "_raw" part of the settings
+    file, read before the app exists (see _read_startup_data)."""
+    theme = "dark"
+    raw = _read_startup_data().get("_raw") or {}
     if not isinstance(raw, dict):
         raw = {}
     if raw.get("theme") in _THEMES:
@@ -154,6 +160,31 @@ def read_startup_colors() -> dict:
 
 
 class SettingsMixin:
+    def _preload_startup_look(self):
+        """Before the first _build_ui: the saved values that would otherwise
+        make load_settings rebuild the window it was only just built
+        (Symmetrical (ish) GUI; the theme, its GUI colors and default button
+        colors -- see _apply_raw_settings_state's needs_rebuild). Startup
+        used to build the window up to three times over (2026-12-24).
+        load_settings still applies everything; anything missing or odd here
+        only means that it rebuilds, as before."""
+        self._theme, raw = _read_startup_raw()
+        symmetrical = _read_startup_data().get("symmetrical_buttons")
+        if isinstance(symmetrical, bool):
+            self._symmetrical_buttons = symmetrical
+        self._gui_colors = {t: None for t in _THEMES}
+        self._custom_default_button_colors = None
+        try:
+            for t, pair in (raw.get("gui_colors") or {}).items():
+                if t in _THEMES and pair:
+                    self._gui_colors[t] = (pair[0], pair[1])
+            color_set = (raw.get("color_sets") or {}).get(self._theme) or {}
+            custom = color_set.get("custom_default_button_colors")
+            if custom:
+                self._custom_default_button_colors = (custom[0], custom[1])
+        except (AttributeError, IndexError, KeyError, TypeError):
+            pass
+
     def _settings_widgets(self) -> dict:
         """name -> widget for every control Save/Load Settings persists.
         Names are stable identifiers for the JSON file, not tied to the
@@ -768,8 +799,8 @@ class SettingsMixin:
                 continue
             try:
                 model = combo.model()
-                for index in (4, 5):
-                    item = model.item(index) if index < combo.count() else None
+                for survivor in (4, 5):  # the entries' ids
+                    item = model.item(combo.findData(survivor))
                     if item is not None:
                         item.setEnabled(sizes_differ)
             except RuntimeError:

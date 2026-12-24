@@ -31,7 +31,7 @@ from constants import (
 import dateformat
 from custom_widgets import (
     _DEFAULT_SELECT_COLORS, _INVERT_BUTTON_COLORS, _SCROLLBAR_COLORS, _SCROLLBAR_HANDLE_STYLES,
-    _SCROLLBAR_STYLE, FlowLayout,
+    _SCROLLBAR_STYLE, FlowLayout, busy_tick,
     _SELECT_KEY_TO_TAG_COLOR_KEYS, _bevel_button_stylesheet, _press_blend,
     SliderDoubleSpinBox, SliderSpinBox, SpinSlider,
     spin_slider_inline, set_wheel_needs_focus, set_tooltips_enabled,
@@ -184,6 +184,7 @@ class SettingsTabMixin:
         very first title on the page (Global Settings) goes without. `bands`:
         how many title-heights of empty band (Level 1 uses 2: its own
         blank line plus one more, to set the sections clearly apart)."""
+        busy_tick()  # each block built: the splash moves on, answers Cancel
         container = QWidget()
         layout = QVBoxLayout(container)
         title_font = QFont(self.font())
@@ -193,6 +194,7 @@ class SettingsTabMixin:
         layout.setSpacing(4)
         header = QLabel(title)
         header.setStyleSheet(style)
+        header.setProperty("dircomp_settings_title", True)  # see settings_search
         if header_right is None:
             layout.addWidget(header)
         else:
@@ -215,10 +217,12 @@ class SettingsTabMixin:
         contents, constructed with QGroupBox(""); the returned container
         is a drop-in substitute for `group` at whichever addWidget call
         adds it."""
-        return self._settings_titled_block(
+        container = self._settings_titled_block(
             title, group, self._l1_title_pt, self._title_style(self._l1_title_pt), space_above, bands=2,
             header_right=header_right,
         )
+        self._settings_sections.append((title, container, group))
+        return container
 
     def _settings_subsection(self, title: str, group: QGroupBox, space_above: bool = True) -> QWidget:
         """Level 2 (_SUBTITLE_STYLE): an individual table or group of
@@ -336,6 +340,9 @@ class SettingsTabMixin:
         # (block, group, width class) of every Level 2 block that takes part
         # in the width grid -- see _l2_block / _apply_l2_widths.
         self._l2_blocks = []
+        # (title, container, frame) of every Level 1 section, for the search
+        # line (SettingsSearchMixin).
+        self._settings_sections = []
         self._l2_base_block = None
         # Label/spin box pairs whose labels share one width (Comparison
         # Options, Context Menu, Sync Settings -- the two-thirds class).
@@ -776,6 +783,11 @@ class SettingsTabMixin:
             "Clear cache: delete every stored hash, on disk and in memory.")
         clear_cache_button.clicked.connect(self._on_clear_hash_cache)
         cache_row.addWidget(clear_cache_button)
+        cache_row.addSpacing(8)
+        self.hash_cache_size_label = QLabel()
+        self.hash_cache_size_label.setToolTip("Cache size: how much disk space the stored hashes take.")
+        cache_row.addWidget(self.hash_cache_size_label)
+        self._update_hash_cache_size_label()
         cache_row.addStretch(1)
         comparison_grid.addLayout(cache_row, 19, 0, 1, 7)
         self.cache_hashed_folders_cb.toggled.connect(self._on_cache_hashed_folders_toggled)
@@ -787,9 +799,12 @@ class SettingsTabMixin:
         keep_row.addSpacing(20)
         keep_row.addWidget(QLabel("Extra copies keep:"))
         self.extra_copies_keep_combo = QComboBox()
-        self.extra_copies_keep_combo.addItems(
-            ["Shortest path", "Oldest", "Newest", "First in tree order", "Largest", "Smallest"])
-        self.extra_copies_keep_combo.setCurrentIndex(self._dup_survivor)
+        # Each entry's id is what the settings store and _dup_survivor_node
+        # goes by, so the order here is free (his order, 2026-12-24).
+        for text, survivor in (("First in tree order", 3), ("Shortest path", 0), ("Newest", 2),
+                               ("Oldest", 1), ("Smallest", 5), ("Largest", 4)):
+            self.extra_copies_keep_combo.addItem(text, survivor)
+        self.extra_copies_keep_combo.setCurrentIndex(self.extra_copies_keep_combo.findData(self._dup_survivor))
         self.extra_copies_keep_combo.setToolTip(
             "Extra copies keep: which copy in a set of duplicates the \"Extra copies\" button leaves unselected."
         )
@@ -1387,7 +1402,7 @@ class SettingsTabMixin:
         scrollbar_style_row = QHBoxLayout()
         scrollbar_style_row.setContentsMargins(0, 0, 0, 0)
         scrollbar_style_row.addWidget(QLabel("Scrollbar handle style:"))
-        # Parented to the Scrollbar Tweaks box so it goes away with it on
+        # Parented to the Scrollbar box so it goes away with it on
         # a UI rebuild instead of piling up on the main window.
         self.scrollbar_handle_style_group = QButtonGroup(flv_scrollbar_group)
         for style_id, text, tip in (
@@ -1485,7 +1500,7 @@ class SettingsTabMixin:
         flv_scrollbar_outer.addLayout(marker_luma_row)
 
         # Duplicate File Colors (built above) closes the Default / Misc colors block.
-        flv_scrollbar_block = self._l2_block("Scrollbar Tweaks", flv_scrollbar_group, "two_thirds")
+        flv_scrollbar_block = self._l2_block("Scrollbar", flv_scrollbar_group, "two_thirds")
         flv_dup_colors_block = self._l2_block("Duplicate File Colors", dup_group, "two_thirds")
         self._aligned_option_rows.append((self.scrollbar_track_opacity_label, self.scrollbar_track_opacity_spin))
         self._aligned_option_rows.append((self.scrollbar_marker_luma_label, self.scrollbar_marker_luma_spin))
@@ -2133,7 +2148,7 @@ class SettingsTabMixin:
         # views share. "General": the Treeview share -- the same ratio
         # the draggable handle between the two views (Main tab) controls;
         # dragging that handle updates this spin box and vice versa (see
-        # _set_file_list_ratio). "Scrollbar Tweaks" (built with the File
+        # _set_file_list_ratio). "Scrollbar" (built with the File
         # List View section above) and "Misc colors" (the scrollbar
         # colors): every scrollbar on the Main tab -- both views'. ----
         split_section_group = QGroupBox("")
@@ -2155,7 +2170,7 @@ class SettingsTabMixin:
             SpinSlider(self.file_list_ratio_spin),
         ), 0, Qt.AlignVCenter)
         split_row.addStretch(1)
-        # Lines up with Scrollbar Tweaks (and every other aligned row).
+        # Lines up with Scrollbar (and every other aligned row).
         self._aligned_option_rows.append((self.file_list_ratio_label, self.file_list_ratio_spin))
 
         # Misc colors: same Item | Fg | Bg table as Treeview ->
@@ -2779,8 +2794,10 @@ class SettingsTabMixin:
         tab_container = QWidget()
         tab_layout = QVBoxLayout(tab_container)
         tab_layout.setContentsMargins(0, 0, 0, 0)
+        tab_layout.addWidget(self._build_settings_search_row())
         tab_layout.addWidget(scroll, stretch=1)
         tab_layout.addWidget(save_load_row)
+        self._init_settings_search(page)
         return tab_container
 
     def _build_settings_progress_bar(self) -> QProgressBar:
@@ -2864,8 +2881,8 @@ class SettingsTabMixin:
         return group
 
     def _build_context_menu_group(self) -> QGroupBox:
-        """Global Settings -> Context Menu: "Copy Treeview formatting",
-        how the Treeview's "Copy Treeview Data" entries lay
+        """Global Settings -> Context Menu: "Plain text formatting",
+        how the Treeview's "Copy as plain text" entries lay
         out their text -- tab-separated (for spreadsheets), or padded with
         spaces (and optionally lined up in columns)."""
         group = QGroupBox("")
@@ -2928,7 +2945,7 @@ class SettingsTabMixin:
         for w in space_widgets:
             w.setEnabled(self._ctx_sep_spaces)
 
-        outer.addWidget(self._settings_subsubsection("Copy Treeview formatting", box, space_above=False))
+        outer.addWidget(self._settings_subsubsection("Plain text formatting", box, space_above=False))
         return group
 
     @staticmethod
@@ -3165,6 +3182,7 @@ class SettingsTabMixin:
     def _on_binary_sizes_toggled(self, checked):
         self._binary_sizes = bool(checked)
         self._apply_binary_sizes(checked)
+        self._update_hash_cache_size_label()
         for pane in (self.left, self.right):
             timeline = getattr(pane, "timeline", None)
             if timeline is not None:

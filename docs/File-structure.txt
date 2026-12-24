@@ -17,7 +17,7 @@ diff_engine.py         -  1021 - comparison types, hash pairing, diff tags (Diff
 dircomp_settings.json  -   n/a - your saved settings file (local copy, gitignored, not in the repo)
 dnd_widgets.py         - 1775 - drag-and-drop widgets: folder entry combo box, file list tree (incl. sticky scroll)
 duplicate_ops.py       -   823 - Duplicate Finder mode: duplicate groups, colors, the right-pane list (DuplicateFinderMixin)
-file_filter_tab.py     -   315 - File Filter List (Settings tab) behind the Global File Filter drop-down (FileFilterTabMixin)
+file_filter_tab.py     -   350 - File Filter List (Settings tab) behind the Global File Filter drop-down (FileFilterTabMixin)
 link_ops.py            -   270 - Linked folders: Link folders (Both Panes), following links on folder open, Settings tab table (LinkOpsMixin)
 hide_ops.py            -   300 - "Hide selected" / "Unhide" toggle (Select group) / "Show all" (Both Panes): per-pane hidden paths (HideOpsMixin)
 mirror_ops.py          -   179 - Synchronize Views: file operations done to the matching items in the other pane too, Delete warning (MirrorOpsMixin)
@@ -51,7 +51,7 @@ theme_ops.py           - 1848 - color/theme handlers, palette, color sets (Theme
 transfer_ops.py        - 1,368 - Clipboard group, Move/Copy, New Folder, transfers and the central progress bar (TransferMixin)
 trash_restore.py       -   190 - finding where Delete put items in the trash and putting them back, for Undo (TrashWatch, restore; no Qt)
 trash_compat.py        -    15 - optional send2trash shim for Delete
-ui_builder.py          -  2648 - window skeleton, status line, filter and global options (UiBuilderMixin)
+ui_builder.py          -  2666 - window skeleton, status line, filter and global options (UiBuilderMixin)
 undo_folders.py        -   190 - per-drive undo folders: overwritten items kept for Undo (UndoStash), restore, cleanup (no Qt)
 undo_journal.py        -   200 - undo history on disk: one JSON file per entry in Undo/ (UndoJournal), no Qt
 undo_ops.py            -   330 - Undo button (Both Panes), its right-click history, Ctrl+Z, F2 rename, Undo settings (UndoOpsMixin)

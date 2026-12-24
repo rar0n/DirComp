@@ -263,6 +263,41 @@ class FileFilterTabMixin:
         )
         self._ff_fill_list(self._file_filter_working)
 
+    # --------------------------------------------- The Main tab's +List
+
+    def _update_filter_to_list_button(self):
+        """+List needs a filter to add."""
+        button = getattr(self, "filter_to_list_button", None)
+        if button is not None:
+            button.setEnabled(self._any_folder_set() and bool(self.file_filter_entry.text().strip()))
+
+    def _add_filter_to_list(self):
+        """+List: the filter field's text as a new entry last in the File
+        Filter List, saved right away -- without committing other edits of
+        the list that are waiting for Save Settings."""
+        entry = (clean_entries([self.file_filter_entry.text()]) or [""])[0]
+        if not entry:
+            return
+        error = entry_error(entry, self._file_filter_types)
+        if error:
+            self._update_filter_field()  # red, with the reason
+            self._set_secondary_status(self.left, f"Not added to the File Filter List: {error}")
+            return
+        known = self._file_filter_types + [entry_term(e) for e in self._file_filter_types]
+        if len(clean_entries(known + [entry])) == len(clean_entries(known)):
+            self._set_secondary_status(self.left, f"Already in the File Filter List: {entry}")
+            return
+        self._ff_sync_working()
+        self._file_filter_types = self._file_filter_types + [entry]
+        if entry not in self._file_filter_working:
+            self._file_filter_working.append(entry)
+        self._ff_fill_list(self._file_filter_working)
+        self._refresh_file_type_dropdown()
+        self._refresh_filter_metric_panes()
+        saved = self.save_settings(quiet=True)
+        self._set_secondary_status(self.left, f"Added to the File Filter List: {entry}"
+                                   + ("" if saved else " (but the settings file could not be saved)"))
+
     # ------------------------------------------ Commit / load / defaults
 
     def _file_filter_commit(self):

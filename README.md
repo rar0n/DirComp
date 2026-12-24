@@ -339,6 +339,7 @@ Each pane (left and right) shows files or folders in 2 different views
     - A folder is shown if something in it is shown, or if its own name passes the filter
     - The drop-down's entries come from the File Filter List in the Settings tab. A group is one entry there: `Images = *.jpg / *.png / *.gif`
       - Collate as group makes a new group of the selected entries, Split group adds a group's terms as entries of their own. Both leave the originals. Save Settings keeps the changes.
+    - +List adds the filter as a new entry in the File Filter List and saves the settings. Give it a name there to make it a group: `Name = ...`
     - If a filter can't be used (a RegEx error, say) the field turns red, its tooltip says why, and the previous filter stays
     - RegExes that take too long are stopped. This works best with the Python package `regex` (in `requirements.txt`); without it, some RegExes are refused.
     - Optionally invert the whole filter

@@ -1008,6 +1008,7 @@ class SettingsTabMixin:
             ("mode_pressed", "Mode switch (pressed)"),
             ("filter_clear", "File Filter: Clear"),
             ("filter_clear_active", "File Filter: Clear (active)"),
+            ("filter_to_list", "File Filter: +List"),
             ("filter_apply", "File Filter: Apply"),
             ("refresh", "Refresh (global)"),
             ("cancel", "Cancel"),

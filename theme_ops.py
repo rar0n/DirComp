@@ -1467,6 +1467,7 @@ class ThemeOpsMixin:
             # Folder-history drop-down text (Misc Colors): live folders
             # and snapshot (.fss) files. Fg only.
             "status_warning_color": "#C00000" if theme == "light" else "#FF5050",
+            "search_highlight_color": SELECTION_HIGHLIGHT_COLOR,
             "group_border_color": "#5A5A5A" if theme == "light" else "#8C8C8C",
             # Misc Colors -> "Tooltip" [fg, bg], for every tooltip: Qt's own
             # tooltip look by default (2026-12-18).
@@ -1546,6 +1547,7 @@ class ThemeOpsMixin:
             "status_selected_color": self._status_selected_color,
             "status_unselected_color": self._status_unselected_color,
             "status_warning_color": self._status_warning_color,
+            "search_highlight_color": self._search_highlight_color,
             "group_border_color": self._group_border_color,
             "tooltip_colors": list(self._tooltip_colors),
             "dropdown_colors": {g: {part: (list(v) if v else None) for part, v in parts.items()}
@@ -1668,6 +1670,7 @@ class ThemeOpsMixin:
         self._status_selected_color = cs.get("status_selected_color", "#F5D400")
         self._status_unselected_color = cs.get("status_unselected_color")
         self._status_warning_color = cs.get("status_warning_color", "#FF5050")
+        self._search_highlight_color = cs.get("search_highlight_color", SELECTION_HIGHLIGHT_COLOR)
         self._group_border_color = cs.get("group_border_color", "#8C8C8C")
         tooltip = cs.get("tooltip_colors") or _DEFAULT_TOOLTIP_COLORS
         self._tooltip_colors = (tooltip[0] or _DEFAULT_TOOLTIP_COLORS[0],

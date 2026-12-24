@@ -131,7 +131,7 @@ class BatchRenameDialog(QDialog):
         self.date_format_combo.addItem("Custom", dateformat.CUSTOM)
         self.date_format_combo.setCurrentIndex(max(0, self.date_format_combo.findData(rules.date_format_id)))
         self.date_format_combo.setToolTip(
-            "Date format: how <date> is written; characters a file name can't have become -.")
+            "Date format: how <date> is written; characters a file name can't have become - (a colon becomes ;).")
         self.date_format_edit = QLineEdit(rules.date_custom)
         self.date_format_edit.setToolTip(
             "Custom pattern: yyyy / yy = year, MM / M = month (MMM / MMMM = name), dd / d = day, "

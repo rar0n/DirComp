@@ -532,6 +532,12 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             self._status_selected_color = "#F5D400"
         if not hasattr(self, "_status_unselected_color"):
             self._status_unselected_color = None
+        if not hasattr(self, "_search_highlight_color"):
+            # Misc Colors -> "Settings search highlight" and its opacity in %
+            # (SettingsSearchMixin). Both per theme: the color in the color
+            # set, the opacity as a persisted widget.
+            self._search_highlight_color = SELECTION_HIGHLIGHT_COLOR
+            self._search_highlight_opacity = 10
         if not hasattr(self, "_status_warning_color"):
             # Misc Colors -> "Status line warning": e.g. a loaded snapshot
             # that cannot be compared by hash.

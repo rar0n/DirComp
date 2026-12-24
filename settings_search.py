@@ -24,9 +24,10 @@ from PySide6.QtWidgets import (
     QAbstractButton, QComboBox, QHBoxLayout, QLabel, QLineEdit, QPushButton, QTableWidget, QWidget,
 )
 
-from custom_widgets import FlowLayout, SELECTION_HIGHLIGHT_COLOR
+from custom_widgets import FlowLayout
 
 _DELAY_MS = 200  # after the last key, before the groups are re-arranged
+_OUTLINE_STRENGTH = 4.5  # a mark's outline is this much stronger than its fill
 
 
 class _SearchEdit(QLineEdit):
@@ -44,8 +45,10 @@ class _MatchMarks(QWidget):
     clicks; the places are looked up when painting, so it follows any
     re-arrangement."""
 
-    def __init__(self, page: QWidget):
+    def __init__(self, page: QWidget, look):
+        """`look()`: (color hex, opacity in %) to paint with."""
         super().__init__(page)
+        self._look = look
         self.setAttribute(Qt.WA_TransparentForMouseEvents, True)
         self._targets = []  # (widget, table item or None)
         page.installEventFilter(self)
@@ -69,10 +72,11 @@ class _MatchMarks(QWidget):
         page = self.parentWidget()
         painter = QPainter(self)
         painter.setRenderHint(QPainter.Antialiasing)
-        color = QColor(SELECTION_HIGHLIGHT_COLOR)
-        color.setAlpha(120)
+        color_hex, opacity = self._look()
+        color = QColor(color_hex)
+        color.setAlphaF(min(1.0, opacity / 100 * _OUTLINE_STRENGTH))
         painter.setPen(QPen(color, 1))
-        color.setAlpha(26)
+        color.setAlphaF(opacity / 100)
         painter.setBrush(color)
         for widget, item in self._targets:
             try:
@@ -170,7 +174,8 @@ class SettingsSearchMixin:
     def _init_settings_search(self, page: QWidget):
         """The page is complete: a search that was on when the window was
         rebuilt (a theme change, ...) goes on."""
-        self._settings_match_marks = _MatchMarks(page)
+        self._settings_match_marks = _MatchMarks(
+            page, lambda: (self._search_highlight_color, self._search_highlight_opacity))
         if self.settings_search_edit.text().strip():
             self._apply_settings_search(rebuilt=True)
 
@@ -221,6 +226,18 @@ class SettingsSearchMixin:
             # laid out again.
             pos = getattr(self, "_settings_search_scroll", 0)
             QTimer.singleShot(0, bar, lambda: bar.setValue(pos))
+
+    def _on_search_highlight_color_changed(self, hex_color: str):
+        """Misc Colors -> "Settings search highlight"."""
+        self._search_highlight_color = hex_color
+        self._settings_match_marks.update()
+
+    def _on_search_highlight_opacity_changed(self, value: int):
+        """Misc Colors -> "Search highlight opacity"."""
+        self._search_highlight_opacity = int(value)
+        marks = getattr(self, "_settings_match_marks", None)
+        if marks is not None:
+            marks.update()
 
     @staticmethod
     def _settings_block_matches(block, words) -> list:

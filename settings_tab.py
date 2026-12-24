@@ -896,6 +896,11 @@ class SettingsTabMixin:
              lambda: self._tooltip_colors[0], lambda: self._tooltip_colors[1],
              lambda hexc: self._on_tooltip_color_changed(True, hexc),
              lambda hexc: self._on_tooltip_color_changed(False, hexc)),
+            # The marks on what the Settings tab's search found (Fg only);
+            # its opacity is below the table.
+            ("Settings search highlight",
+             lambda: self._search_highlight_color, None,
+             self._on_search_highlight_color_changed, None),
         ]
         default_colors_table = QTableWidget(len(_DEFAULT_COLOR_ROWS), 3)
         self._style_table_widget(default_colors_table, ["Item", "Fg", "Bg"])
@@ -919,6 +924,8 @@ class SettingsTabMixin:
                 "Group border: color of the edge around the Main tab's groups.",
             "Tooltip":
                 "Tooltip: text and background color of every tooltip.",
+            "Settings search highlight":
+                "Settings search highlight: color of the boxes around the settings a search finds.",
         }
         for i, row in enumerate(_DEFAULT_COLOR_ROWS):
             tip = _default_color_tips.get(row[0])
@@ -937,6 +944,24 @@ class SettingsTabMixin:
         default_colors_group = QGroupBox("")
         default_colors_group_outer = QVBoxLayout(default_colors_group)
         default_colors_group_outer.addWidget(default_colors_table)
+        # Its title has a line of its own: this block is too narrow for
+        # title, spin box and slider together (his layout, 2026-12-24).
+        highlight_opacity_label = QLabel("Search highlight opacity:")
+        self.search_highlight_opacity_spin = SliderSpinBox()
+        self.search_highlight_opacity_spin.setRange(0, 100)
+        self.search_highlight_opacity_spin.setSuffix("%")
+        self.search_highlight_opacity_spin.setValue(self._search_highlight_opacity)
+        self.search_highlight_opacity_spin.setToolTip(
+            "Search highlight opacity: how strongly the settings a search finds are marked (0% = not at all).")
+        highlight_opacity_label.setToolTip(self.search_highlight_opacity_spin.toolTip())
+        self.search_highlight_opacity_spin.valueChanged.connect(self._on_search_highlight_opacity_changed)
+        highlight_opacity_row = QHBoxLayout()
+        highlight_opacity_row.setContentsMargins(20, 0, 0, 0)
+        highlight_opacity_row.addWidget(self.search_highlight_opacity_spin)
+        highlight_opacity_row.addSpacing(8)
+        highlight_opacity_row.addWidget(SpinSlider(self.search_highlight_opacity_spin, min_width=40), 1)
+        default_colors_group_outer.addWidget(highlight_opacity_label)
+        default_colors_group_outer.addLayout(highlight_opacity_row)
 
         # Level 2 blocks of Global Settings: Theme, Options, Comparison Options, Misc Colors.
         options_block = self._l2_block("Options", global_group, "full")

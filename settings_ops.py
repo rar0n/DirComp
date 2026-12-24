@@ -232,6 +232,7 @@ class SettingsMixin:
             "panel_button_font_size": getattr(self, "panel_button_font_size_spin", None),
             "compact_panel_buttons": getattr(self, "compact_panel_buttons_cb", None),
             "file_list_history_limit": getattr(self, "file_list_history_limit_spin", None),
+            "search_highlight_opacity": getattr(self, "search_highlight_opacity_spin", None),
             # Sticky scroll: per theme (not in _SHARED_WIDGET_KEYS).
             "sticky_scroll": getattr(self, "sticky_scroll_cb", None),
             "sticky_scroll_mode": getattr(self, "sticky_scroll_mode_group", None),

@@ -181,9 +181,9 @@ def format_date(pattern: str, dt: datetime, ignore_windows: bool = False) -> str
     time and 'text' in quotes as it is; not every field has to be there. A
     pattern with a % in it is taken as Python strftime codes instead.
 
-    What can't be in a file name becomes "-", so 31/12/2026 is written
-    31-12-2026: always "/", and unless `ignore_windows` the characters
-    Windows won't accept (the : of a time)."""
+    What can't be in a file name is replaced: "/" always, so 31/12/2026 is
+    written 31-12-2026, and unless `ignore_windows` the characters Windows
+    won't accept -- ":" by its look-alike ";" (14;07), others by "-"."""
     if "%" in pattern:
         text = dt.strftime(pattern)
     else:
@@ -194,7 +194,7 @@ def format_date(pattern: str, dt: datetime, ignore_windows: bool = False) -> str
             return dt.strftime(_TIME_CODES[code]) if code in _TIME_CODES else dateformat._token_text(dt, code)
         text = _DATE_RE.sub(token, pattern)
     bad = {"/", os.sep} if ignore_windows and not IS_WINDOWS else _WIN_BAD_CHARS
-    return "".join("-" if ch in bad else ch for ch in text)
+    return "".join((";" if ch == ":" else "-") if ch in bad else ch for ch in text)
 
 
 def _fill(pattern: str, values: dict) -> str:

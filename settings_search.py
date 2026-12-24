@@ -70,8 +70,9 @@ class _MatchMarks(QWidget):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.Antialiasing)
         color = QColor(SELECTION_HIGHLIGHT_COLOR)
-        painter.setPen(QPen(color, 1.5))
-        color.setAlpha(60)
+        color.setAlpha(120)
+        painter.setPen(QPen(color, 1))
+        color.setAlpha(26)
         painter.setBrush(color)
         for widget, item in self._targets:
             try:

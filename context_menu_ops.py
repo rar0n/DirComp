@@ -336,7 +336,7 @@ class ContextMenuMixin:
         copy_metadata = QMenu("Metadata", menu)  # shown under Clipboard special
         # All selected rows' names, one per line -- the same rows (Recursive
         # Folder Selections, File Filter) as the list-data entries below.
-        add(copy_metadata, "Copy File Name",
+        add(copy_metadata, "Copy File Name only",
             lambda: self._copy_flv_data(pane, False, names_only=True), bool(selected))
         selected_kind = getattr(self, "_cmp_type", None)
         for kind, label in ((CMP_HASH, "Copy Hash"), (CMP_FINGERPRINT, "Copy Fingerprint")):
@@ -344,7 +344,7 @@ class ContextMenuMixin:
             add(copy_metadata, label, lambda k=kind, i=info: self._copy_digest(pane, clicked_path, k, i),
                 info is not None)
         copy_metadata.addSeparator()
-        add(copy_metadata, "Copy as plain text",
+        add(copy_metadata, "Copy as plain text list",
             lambda: self._copy_flv_data(pane, False), bool(selected))
         add(copy_metadata, "Copy as plain text + Hash / Fingerprint",
             lambda: self._copy_flv_data(pane, True),
@@ -479,7 +479,7 @@ class ContextMenuMixin:
             entry(plain.get(key))
 
     # ------------------------------------------------------------------
-    # Copy as plain text
+    # Copy as plain text list
     # ------------------------------------------------------------------
     def _copy_flv_data(self, pane, with_digests: bool, names_only: bool = False):
         """(names_only: just the names, one per line, no indentation.)

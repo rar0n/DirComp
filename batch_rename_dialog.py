@@ -12,6 +12,7 @@ reason), or while nothing would change.
 from __future__ import annotations
 
 import os
+from datetime import datetime
 
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QColor, QBrush
@@ -22,6 +23,7 @@ from PySide6.QtWidgets import (
 )
 
 import batch_rename as br
+import dateformat
 
 KIND_FILES, KIND_FOLDERS, KIND_BOTH = 0, 1, 2
 _PROBLEM_FG = QColor("#E04040")
@@ -117,13 +119,30 @@ class BatchRenameDialog(QDialog):
         self.date_source_combo = QComboBox()
         self.date_source_combo.addItems(["Modified", "Accessed", "Created" if os.name == "nt" else "Changed"])
         self.date_source_combo.setCurrentIndex(rules.date_source)
-        self.date_format_edit = QLineEdit(rules.date_format)
-        self.date_format_edit.setToolTip("Date format: Python strftime codes, e.g. %Y-%m-%d or %Y%m%d_%H%M%S.")
+        # The Settings tab's Date format choices, shown as they come out in a
+        # file name (no slashes, see br.format_date).
+        sample = datetime(2026, 12, 31)
+        self.date_format_combo = QComboBox()
+        self.date_format_combo.addItem(
+            f"System locale ({br.format_date(dateformat.locale_pattern(), sample)})", dateformat.LOCALE)
+        for format_id, (_label, pattern) in dateformat.PRESETS.items():
+            shown = br.format_date(pattern, sample)
+            self.date_format_combo.addItem(f"{shown}  ({pattern.replace('/', '-')})", format_id)
+        self.date_format_combo.addItem("Custom", dateformat.CUSTOM)
+        self.date_format_combo.setCurrentIndex(max(0, self.date_format_combo.findData(rules.date_format_id)))
+        self.date_format_combo.setToolTip(
+            "Date format: how <date> is written; characters a file name can't have become -.")
+        self.date_format_edit = QLineEdit(rules.date_custom)
+        self.date_format_edit.setToolTip(
+            "Custom pattern: yyyy / yy = year, MM / M = month (MMM / MMMM = name), dd / d = day, "
+            "HH mm ss = time, 'text' = as it is; or Python codes such as %Y%m%d.")
         date_row.addWidget(self.date_source_combo)
         date_row.addWidget(QLabel("format"))
-        date_row.addWidget(self.date_format_edit)
-        date_row.addStretch(1)
+        date_row.addWidget(self.date_format_combo)
+        date_row.addWidget(self.date_format_edit, 1)
         pg.addLayout(date_row, 4, 1)
+        self.date_format_combo.currentIndexChanged.connect(lambda _i: self._sync_date_format())
+        self._sync_date_format()
         lay.addWidget(pat_box)
 
         # 3. Case.
@@ -184,7 +203,8 @@ class BatchRenameDialog(QDialog):
         for edit in (self.find_edit, self.replace_edit, self.name_pattern_edit, self.ext_pattern_edit,
                      self.date_format_edit):
             edit.textChanged.connect(self._changed)
-        for combo in (self.find_mode_combo, self.find_part_combo, self.date_source_combo, self.case_combo,
+        for combo in (self.find_mode_combo, self.find_part_combo, self.date_source_combo, self.date_format_combo,
+                      self.case_combo,
                       self.case_part_combo):
             combo.currentIndexChanged.connect(self._changed)
         for spin in (self.counter_start_spin, self.counter_step_spin, self.counter_digits_spin):
@@ -206,6 +226,15 @@ class BatchRenameDialog(QDialog):
 
     # ------------------------------------------------------------ values
 
+    def _date_pattern(self) -> str:
+        format_id = self.date_format_combo.currentData()
+        if format_id == dateformat.CUSTOM:
+            return self.date_format_edit.text()  # freer than the Settings tab's: see br.format_date
+        return dateformat.pattern_for(format_id)
+
+    def _sync_date_format(self):
+        self.date_format_edit.setEnabled(self.date_format_combo.currentData() == dateformat.CUSTOM)
+
     def rules(self) -> br.Rules:
         return br.Rules(
             find=self.find_edit.text(), replace=self.replace_edit.text(),
@@ -214,7 +243,9 @@ class BatchRenameDialog(QDialog):
             name_pattern=self.name_pattern_edit.text(), ext_pattern=self.ext_pattern_edit.text(),
             counter_start=self.counter_start_spin.value(), counter_step=self.counter_step_spin.value(),
             counter_digits=self.counter_digits_spin.value(),
-            date_source=self.date_source_combo.currentIndex(), date_format=self.date_format_edit.text(),
+            date_source=self.date_source_combo.currentIndex(),
+            date_format_id=self.date_format_combo.currentData(), date_custom=self.date_format_edit.text(),
+            date_format=self._date_pattern(),
             case=self.case_combo.currentIndex(), case_part=self.case_part_combo.currentIndex(),
             ignore_windows=self.ignore_windows_cb.isChecked(),
         )

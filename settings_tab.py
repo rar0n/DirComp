@@ -2882,7 +2882,7 @@ class SettingsTabMixin:
 
     def _build_context_menu_group(self) -> QGroupBox:
         """Global Settings -> Context Menu: "Plain text formatting",
-        how the Treeview's "Copy as plain text" entries lay
+        how the Treeview's "Copy as plain text list" entries lay
         out their text -- tab-separated (for spreadsheets), or padded with
         spaces (and optionally lined up in columns)."""
         group = QGroupBox("")

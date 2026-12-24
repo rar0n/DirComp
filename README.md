@@ -326,6 +326,24 @@ Each pane (left and right) shows files or folders in 2 different views
 
   - ### Global File Filter (lower left)
     #### This filters which files is shown in the Treeview, and thus also in Statistics View
+    **Quick how-to:** Type in the field, or pick an entry from the drop-down, and press Enter or Apply. Clear shows everything again.
+
+    To show...
+    - names with "photo" in them: `photo`
+    - only jpg and png files: `*.jpg / *.png`
+    - everything except temporary files: `not:*.tmp`
+    - jpg files, but no thumbnails: `*.jpg / not:*thumb*`
+    - jpg files with "2024" in the name: `*.jpg / and:2024`
+    - only what is in the folders named "Holiday something": `folder:Holiday*`
+    - only the jpg files in those folders: `*.jpg / and:folder:Holiday*`
+    - names that start with 4 digits: `re:^\d{4}`
+    - files with a known hash (hash them first): `hash:3fa9c1`
+
+    With Path ticked (it is by default), names of the folders a file is in count too: `photo` also shows everything in a "Photos" folder.
+
+    To use a filter often, press +List and pick it from the drop-down later. To give several file types one name, add an entry like `Images = *.jpg / *.png` to the File Filter List in the Settings tab, save the settings, and use `group:Images`.
+
+    **All the details:**
     - Terms are separated by `/`, and a file is shown if any of them matches:
       - `photo` - anywhere in the name
       - `*.jpg`, `img_??.*` - wildcards, for the whole name

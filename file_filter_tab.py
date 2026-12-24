@@ -13,33 +13,23 @@ It becomes the committed list on Save Settings; Load Settings and Load
 Defaults replace both. The drop-down is only reloaded at those moments
 and at startup, never while the list is being edited.
 
+An entry is a filter term, several of them, or a named group of terms
+("Images = *.jpg / *.png") -- see filter_terms.py.
+
 Persistence itself (the "file_filter_types" key in the settings file) is in
 settings_ops.py, which calls the methods below.
 """
 
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QAbstractItemView, QGroupBox, QHBoxLayout, QListWidget, QListWidgetItem,
     QPushButton, QVBoxLayout,
 )
 
-from constants import DEFAULT_FILE_FILTER_TYPES, FILTER_SEPARATOR
+from constants import DEFAULT_FILE_FILTER_TYPES
 from custom_widgets import _bevel_button_stylesheet, set_wheel_needs_focus
-
-
-def _clean_types(types) -> list:
-    """The entries as search terms: surrounding spaces removed, no blanks,
-    no repeats (case-insensitive, first spelling wins), order kept. An
-    entry is used exactly as written, so it cannot contain the filter's
-    separator."""
-    seen = set()
-    result = []
-    for raw in types:
-        term = str(raw).strip()
-        if term and FILTER_SEPARATOR not in term and term.lower() not in seen:
-            seen.add(term.lower())
-            result.append(term)
-    return result
+from filter_terms import clean_entries, entry_error, entry_label, entry_term, split_entry
 
 
 class FileFilterTabMixin:
@@ -65,7 +55,8 @@ class FileFilterTabMixin:
         group = QGroupBox("")
         group_layout = QVBoxLayout(group)
         list_tip = (
-            "File Filter List: the entries of the Global File Filter's drop-down; double-click one to edit it."
+            "File Filter List: the entries of the Global File Filter's drop-down, single terms or groups like "
+            "\"Images = *.jpg / *.png\" (double-click one to edit it)."
         )
 
         body = QHBoxLayout()
@@ -118,6 +109,21 @@ class FileFilterTabMixin:
         for ext in types:
             self._ff_make_item(ext)
         lst.blockSignals(False)
+        self._ff_mark_items()
+
+    def _ff_mark_items(self):
+        """Entries that can't be used are red, with the reason as tooltip;
+        other tooltips show the whole entry."""
+        lst = self._file_filter_list
+        entries = [lst.item(i).text() for i in range(lst.count())]
+        blocked = lst.blockSignals(True)
+        for i, entry in enumerate(entries):
+            item = lst.item(i)
+            error = entry_error(entry, entries) if entry.strip() else ""
+            item.setData(Qt.ForegroundRole, QColor("#E04040") if error else None)
+            item.setToolTip(f"{entry}\n\n{error}." if error else entry)
+        lst.blockSignals(blocked)
+        lst.viewport().update()
 
     def _ff_make_item(self, text: str, row: int = -1) -> QListWidgetItem:
         item = QListWidgetItem(text)
@@ -134,6 +140,7 @@ class FileFilterTabMixin:
         self._file_filter_working = [
             self._file_filter_list.item(i).text() for i in range(self._file_filter_list.count())
         ]
+        self._ff_mark_items()
 
     def _ff_add(self):
         lst = self._file_filter_list
@@ -174,7 +181,7 @@ class FileFilterTabMixin:
     def _ff_sort(self):
         self._ff_sync_working()
         self._file_filter_working = sorted(
-            _clean_types(self._file_filter_working), key=str.lower
+            clean_entries(self._file_filter_working), key=str.lower
         )
         self._ff_fill_list(self._file_filter_working)
 
@@ -185,21 +192,23 @@ class FileFilterTabMixin:
         (cleaned), the widget is redrawn with the cleaned list, and the
         Main tab's drop-down is reloaded from it."""
         self._ff_sync_working()
-        self._file_filter_types = _clean_types(self._file_filter_working)
+        self._file_filter_types = clean_entries(self._file_filter_working)
         self._file_filter_working = list(self._file_filter_types)
         self._ff_fill_list(self._file_filter_working)
         self._refresh_file_type_dropdown()
         self._refresh_filter_metric_panes()
+        self._filter_groups_changed()
 
     def _file_filter_set(self, types):
         """Load Settings / Load Defaults / startup: replace both copies
         and reload the drop-down."""
-        self._file_filter_types = _clean_types(types)
+        self._file_filter_types = clean_entries(types)
         self._file_filter_working = list(self._file_filter_types)
         if self._file_filter_list is not None:
             self._ff_fill_list(self._file_filter_working)
         self._refresh_file_type_dropdown()
         self._refresh_filter_metric_panes()
+        self._filter_groups_changed()
 
     def _reset_file_filter_defaults(self):
         """"Defaults" button under the File Filter List. Not saved until Save Settings."""
@@ -218,6 +227,11 @@ class FileFilterTabMixin:
             combo.blockSignals(True)
             combo.clear()
             combo.addItem("")
-            combo.addItems(self._file_filter_types)
+            for entry in self._file_filter_types:
+                # A group shows as its name, and goes in the field as group:name.
+                combo.addItem(entry_label(entry), entry_term(entry))
+                group, terms = split_entry(entry)
+                if group:
+                    combo.setItemData(combo.count() - 1, f"{group}: {terms}", Qt.ToolTipRole)
             combo.setCurrentIndex(0)
             combo.blockSignals(False)

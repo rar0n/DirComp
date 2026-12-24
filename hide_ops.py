@@ -366,5 +366,6 @@ class HideOpsMixin:
     def _note_filter_applied(self):
         """Remember whether the File Filter just applied filters anything
         (any search terms), for the Clear button's highlight."""
-        self._filter_applied_active = bool(self._filter_terms())
+        self._filter_applied_active = bool(self._filter_spec().terms)
+        self._update_filter_field()
         self._update_hide_controls()

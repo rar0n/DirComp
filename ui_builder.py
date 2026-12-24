@@ -1423,6 +1423,8 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             if widget is not None:
                 self._set_widget_value(widget, value)
         self._sync_global_filter_enabled()
+        self._update_filter_field()
+        self._update_prefer_field()
 
         # Settings tab scroll position -- deferred a beat via
         # QTimer.singleShot(0, ...) since the freshly-built scroll area's
@@ -2098,8 +2100,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         # nothing) plus the column stretch below makes the entry the one
         # that grows/narrows with the window.
         self.file_filter_entry.setMinimumWidth(40)
-        self.file_filter_entry.setToolTip(
-            f"File Filter: show only names matching one of these terms (separated by {FILTER_SEPARATOR}; * and ? are wildcards).")
+        self.file_filter_entry.textChanged.connect(lambda _text: self._on_filter_text_edited())
         self.file_filter_entry.returnPressed.connect(self.apply_filter)
         grid.addWidget(self.file_filter_entry, 0, 1)
         grid.setColumnStretch(1, 1)
@@ -2144,6 +2145,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
 
         self._sync_global_filter_enabled()
         self._update_hide_controls()
+        self._update_filter_field()
         return frame
 
     def _any_folder_set(self) -> bool:
@@ -2567,7 +2569,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         QTimer.singleShot(0, lambda: self.update_listings(rescan_disk=False))
 
     def add_file_type(self, index):
-        selected_type = self.file_type_dropdown.currentText()
+        selected_type = self.file_type_dropdown.currentData()
         if not selected_type:
             return
         current = self.file_filter_entry.text().strip()

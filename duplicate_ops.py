@@ -39,8 +39,8 @@ import os
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import QApplication
 
-from constants import DUP_SUMMARY_TYPES, FILTER_SEPARATOR, IS_DIR_ROLE, PATH_ROLE, TAG_COLORS
-from name_filter_ops import _compile_term
+from constants import DUP_SUMMARY_TYPES, IS_DIR_ROLE, PATH_ROLE, TAG_COLORS
+from filter_terms import FilterError, FilterSpec, groups_in
 
 
 class DuplicateFinderMixin:
@@ -51,14 +51,16 @@ class DuplicateFinderMixin:
 
     # ------------------------------------------------------------- Scope
 
-    def _dup_file_passes_filter(self, node) -> bool:
+    def _dup_file_passes_filter(self, node, to_hash: bool = False) -> bool:
         """The file filter / List Files rules ListingMixin._build_entries
         applies to a file row -- Hide selected included, so duplicates are
-        only looked for among the files that are shown."""
+        only looked for among the files that are shown. `to_hash`: also the
+        files a hash: term can only judge once they are hashed."""
         list_files = getattr(self, "list_files_cb", None)
         if list_files is not None and not list_files.isChecked():
             return False
-        return self._name_filter(getattr(self, "left", None)).file_passes(node)
+        name_filter = self._name_filter(getattr(self, "left", None))
+        return name_filter.file_to_hash(node) if to_hash else name_filter.file_passes(node)
 
     def _dup_freeze_scope(self, pane, refresh=False):
         """The expanded folders (normalized paths) a non-recursive scan
@@ -103,7 +105,7 @@ class DuplicateFinderMixin:
             self.left._dup_frozen_expanded = None
             QTimer.singleShot(0, lambda: self.update_listings(rescan_disk=False))
 
-    def _dup_scope_files(self, pane) -> list:
+    def _dup_scope_files(self, pane, to_hash: bool = False) -> list:
         """File nodes the duplicate search covers, in display order (folders
         first when "Sort Directories First" is on, names case-insensitive)."""
         root = pane.snapshot_root
@@ -131,14 +133,14 @@ class DuplicateFinderMixin:
                 if recursive or (expanded is not None and os.path.normpath(child["full_path"]) in expanded):
                     stack.extend(reversed(display_kids(child)))
             elif (not child.get("placeholder") and not self._ignored_kind(child)
-                    and self._dup_file_passes_filter(child)):
+                    and self._dup_file_passes_filter(child, to_hash)):
                 files.append(child)
         return files
 
     def _dup_hash_nodes(self, pane) -> list:
         """The files the Hash button should hash in Duplicate Finder mode:
         those in scope whose size another file in scope shares."""
-        files = self._dup_scope_files(pane)
+        files = self._dup_scope_files(pane, to_hash=True)
         if not getattr(self, "_hash_same_size", True):
             return files
         counts = {}
@@ -245,27 +247,49 @@ class DuplicateFinderMixin:
 
     def _dup_prefer_matcher(self):
         """The "Prefer names" entry (Duplicate Finder mode's Comparison
-        Options excerpt) as a predicate on a file name, or None while the
-        entry is empty. Same rules as the Global File Filter: terms
-        separated by FILTER_SEPARATOR, a name matching any of them passes,
-        wildcards, Invert, Ignore case. Compiled once per set of settings."""
+        Options excerpt) as a predicate on a file node, or None while the
+        entry is empty or can't be used (it is red then). Same rules as the
+        Global File Filter (filter_terms.py), with its own Invert and Ignore
+        case. Compiled once per set of settings."""
         entry = getattr(self, "prefer_names_entry", None)
         try:
-            text = entry.text() if entry is not None else ""
+            text = entry.text().strip() if entry is not None else ""
             invert = self.prefer_invert_cb.isChecked()
             ignore_case = self.prefer_ignore_case_cb.isChecked()
         except (AttributeError, RuntimeError):
             return None  # not in Duplicate Finder mode (or the UI was rebuilt)
-        terms = tuple(t.strip() for t in text.split(FILTER_SEPARATOR) if t.strip())
-        if not terms:
+        key = (text, ignore_case, tuple(self._file_filter_types))
+        if getattr(self, "_dup_prefer_key", None) != key:
+            self._dup_prefer_key, self._dup_prefer_error = key, ""
+            try:
+                self._dup_prefer_spec = FilterSpec(text, ignore_case, groups_in(key[2]), self._filter_digest)
+            except FilterError as error:
+                self._dup_prefer_spec, self._dup_prefer_error = None, str(error)
+        spec = self._dup_prefer_spec
+        if spec is not None and spec.failed:
+            self._dup_prefer_spec, spec = None, None
+            self._dup_prefer_error = "The RegEx takes too long on these names"
+            self._update_prefer_field()
+        if spec is None or not spec.terms:
             return None
-        key = (terms, invert, ignore_case)
-        cached = getattr(self, "_dup_prefer_cache", None)
-        if cached is None or cached[0] != key:
-            matchers = [_compile_term(t, ignore_case) for t in terms]
-            cached = self._dup_prefer_cache = (
-                key, lambda name: any(match(name) for match in matchers) ^ invert)
-        return cached[1]
+        return lambda node: spec.matches(node) ^ invert
+
+    def _update_prefer_field(self, typing: bool = False):
+        """Prefer names' tooltip and red color, like the File Filter's field
+        (`typing`: don't turn red yet)."""
+        entry = getattr(self, "prefer_names_entry", None)
+        if entry is None:
+            return
+        try:
+            self._dup_prefer_matcher()
+            error = self._dup_prefer_error
+            if typing and error and not entry.property("dircomp_filter_error"):
+                return
+            self._show_term_field(entry, error, self._dup_prefer_spec,
+                                  "Prefer names: copies whose name matches one of these terms are kept first",
+                                  " No names are preferred.")
+        except (AttributeError, RuntimeError):
+            pass  # not built yet, or replaced by a UI rebuild
 
     def _dup_survivor_node(self, nodes):
         """The copy in a group "Extra copies" leaves alone (nodes are in tree
@@ -275,7 +299,7 @@ class DuplicateFinderMixin:
         keep" then picks among the competitors."""
         prefer = self._dup_prefer_matcher()
         if prefer is not None:
-            preferred = [n for n in nodes if prefer(n["name"])]
+            preferred = [n for n in nodes if prefer(n)]
             if preferred:
                 nodes = preferred
         mode = getattr(self, "_dup_survivor", 0)

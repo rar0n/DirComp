@@ -329,8 +329,6 @@ class ComparisonCopyMixin:
         self.prefer_names_entry = QLineEdit()
         self.prefer_names_entry.setMinimumWidth(40)
         self.prefer_names_entry.setPlaceholderText("Prefer names")
-        self.prefer_names_entry.setToolTip(
-            f"Prefer names: copies whose name matches one of these terms (separated by {FILTER_SEPARATOR}) are kept first.")
         grid.addWidget(self.prefer_names_entry, 0, entry_col)
         grid.setColumnStretch(entry_col, 1)
 
@@ -366,6 +364,9 @@ class ComparisonCopyMixin:
         self._keep_lead_spacer = lead_spacer
         self._keep_options_layout = options
         self._keep_mirrored = mirrored
+        self.prefer_names_entry.textChanged.connect(lambda _text: self._update_prefer_field(typing=True))
+        self.prefer_names_entry.editingFinished.connect(self._update_prefer_field)
+        self._update_prefer_field()
         keep_label = QLabel("Keep:")
         self.extra_copies_keep_copy = self._mirror_combo(self.extra_copies_keep_combo)
         self.extra_copies_keep_copy.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
@@ -415,7 +416,7 @@ class ComparisonCopyMixin:
         """A File Filter List entry picked in the Prefer names drop-down:
         appended to the entry, like the Global File Filter's drop-down."""
         combo = self.prefer_names_dropdown
-        selected = combo.currentText()
+        selected = combo.currentData()
         if not selected:
             return
         current = self.prefer_names_entry.text().strip()
@@ -423,6 +424,7 @@ class ComparisonCopyMixin:
         combo.blockSignals(True)
         combo.setCurrentIndex(0)
         combo.blockSignals(False)
+        self._update_prefer_field()
 
     def _fill_quick_options(self):
         """Duplicate Finder mode's Quick Options: one column -- Recursive

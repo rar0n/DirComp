@@ -33,12 +33,3 @@ Views and statistics (extends the Statistics View):
 
 - Copy FLV entries (filename, size, date, + hash / fingerprint values if existing and type of hash.
   - multi-select copies several lines of FLV entries as plain text.
-
-
-- Change File Filter input box to also use general file name filtering, not just file extensions.
-
-New tab: "Fle Filter" for File Filter settings.
-- Editable field with list of file filter extensions drop-down list
-- Simple matching wildcars (Asterisks, question-mark? Others?)
-- Later: RegEx?
-

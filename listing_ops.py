@@ -298,6 +298,7 @@ class ListingMixin:
         finally:
             self._update_listings_pending = False
         self._update_link_button()  # Link folders follows what is loaded
+        self._after_filtered_listing()
 
     def _update_listings_impl(self, initiating_pane: "DirectoryPane | None", rescan_disk: bool, rescan_panes=None):
         self._update_free_space_label(self.left)
@@ -399,6 +400,7 @@ class ListingMixin:
             # should actually be shown of them; without this check a
             # filter edit against an otherwise-untouched directory took
             # the retag_only path and silently had no visible effect.
+            self._prepare_hash_filter()
             current_filter_state = self._listing_filter_state()
             left_unchanged = (left_valid and left_dir == prev_left_dir
                                and getattr(self.left, "_last_listed_filter_state", None) == current_filter_state
@@ -587,8 +589,11 @@ class ListingMixin:
         the tree at all, even though it did immediately affect
         anything reading straight from the snapshot instead (the
         Statistics view's own file-mode bins, in particular)."""
+        spec = self._filter_spec()
         return (
-            self.file_filter_entry.text(),
+            # A new object each time a hash: term is in use: what it matches
+            # changes with the hashes, so always list anew.
+            object() if spec.uses_hash else spec,
             self.invert_filter_cb.isChecked(),
             self._filter_ignore_case(),
             getattr(self, "_folder_counts_include_subfolders", False),

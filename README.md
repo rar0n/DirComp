@@ -212,7 +212,7 @@ Back up your files!
 ### NOTE!
 File listings depend on:
 - **Hidden items** made from selections (using the "Select" group **Hide** button)
-- **Global File Filter** (lower left) Any selections are OR-ed, optionally everything inverted
+- **Global File Filter** (lower left) Names, wildcards, RegEx, hashes and groups; any selections are OR-ed, `not:` leaves out, optionally everything inverted
 - **Recursive Folder Selections** (lower right or settings tab) Whether or not to scan inside non-expanded folders in the upper tree view
 
 **These can all be reset by the central "Show all" button in "Both Panes" button group**
@@ -326,7 +326,16 @@ Each pane (left and right) shows files or folders in 2 different views
 
   - ### Global File Filter (lower left)
     #### This filters which files is shown in the Treeview, and thus also in Statistics View
-    - Multiple entries are OR'ed together
+    - Terms are separated by `/`, and a file is shown if any of them matches:
+      - `photo` - anywhere in the name
+      - `*.jpg`, `img_??.*` - wildcards, for the whole name
+      - `re:^IMG_\d{4}` - a RegEx, anywhere in the name (`regex:` works too)
+      - `hash:3fa9c1` - the start (at least 4 characters) of a file's hash, of the hash type in use. Only finds files that are already hashed; the status line says how many aren't. 2-way Sync waits until all files are hashed.
+      - `group:Images` - a group from the File Filter List
+      - `not:*thumb*` - leaves out what matches, also with the other types: `not:re:...`, `not:hash:...`, `not:group:...`
+    - The drop-down's entries come from the File Filter List in the Settings tab. A group is one entry there: `Images = *.jpg / *.png / *.gif`
+    - If a filter can't be used (a RegEx error, say) the field turns red, its tooltip says why, and the previous filter stays
+    - RegExes that take too long are stopped. This works best with the Python package `regex` (in `requirements.txt`); without it, some RegExes are refused.
     - Optionally invert the whole filter
     - Clear button clears it
     - Also here in every mode: Statistics View, Buttons and 1-pane mode (show or hide parts)

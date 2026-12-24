@@ -318,6 +318,21 @@ class HashOpsMixin:
                     stack.extend((node["children"] or {}).values())
                 elif not self._ignored_kind(node):
                     nodes.append(node)
+        elif self._filter_spec().uses_hash:
+            # Files a hash: term leaves out for want of a hash aren't in the
+            # list: take them from the folders that are open.
+            name_filter = self._name_filter(pane)
+            expanded = self._filter_expanded_paths(pane)
+            stack = [pane.snapshot_root]
+            while stack:
+                for child in (stack.pop()["children"] or {}).values():
+                    if not progress.tick():
+                        return nodes
+                    if child["is_dir"]:
+                        if os.path.normpath(child["full_path"]) in expanded:
+                            stack.append(child)
+                    elif not self._ignored_kind(child) and name_filter.file_to_hash(child):
+                        nodes.append(child)
         else:
             from constants import IS_DIR_ROLE, PATH_ROLE
             for item in self._iter_visible_items(pane.tree):
@@ -344,7 +359,7 @@ class HashOpsMixin:
         found = {}
 
         def add(node):
-            if self._ignored_kind(node) or node.get("placeholder") or not name_filter.file_passes(node):
+            if self._ignored_kind(node) or node.get("placeholder") or not name_filter.file_to_hash(node):
                 return
             if dup_right:
                 node = self._snapshot_lookup(node["full_path"], self.left)
@@ -618,7 +633,7 @@ class HashOpsMixin:
     def _hash_cache_enabled(self) -> bool:
         """The persistent cache is read and written: "Cache hashed folders"
         is on and a hash type is selected (Name, size and date never
-        touches it)."""
+        touches it, except to read it for a File Filter with hash: terms)."""
         return bool(getattr(self, "_cache_hashed_folders", False)) and self._hash_type_selected()
 
     def _flush_hash_rows(self, pending, exclusive: bool = False) -> bool:
@@ -663,12 +678,14 @@ class HashOpsMixin:
             return len(gone)
         return 0
 
-    def _load_hash_cache_for(self, directory) -> int:
+    def _load_hash_cache_for(self, directory, for_filter: bool = False) -> int:
         """Read the persistent cache rows below `directory` into the RAM
         cache, once per folder root (a folder inside an already loaded
         root is covered). Returns how many files were added. Reads only;
-        nothing is created or written."""
-        if not directory or not self._hash_cache_enabled():
+        nothing is created or written. `for_filter`: whatever the comparison
+        type (see NameFilterMixin._prepare_hash_filter)."""
+        enabled = self._hash_cache_enabled() or (for_filter and getattr(self, "_cache_hashed_folders", False))
+        if not directory or not enabled:
             return 0
         root = os.path.normpath(directory)
         loaded = self.__dict__.setdefault("_hash_cache_roots", set())
@@ -689,13 +706,13 @@ class HashOpsMixin:
                     mem[2].setdefault(k, d)
         return added
 
-    def _ensure_hash_cache_loaded(self):
+    def _ensure_hash_cache_loaded(self, for_filter: bool = False):
         """Load the cache for both panes' folders (e.g. right after the
         setting or the comparison type was switched on)."""
         for pane in (getattr(self, "left", None), getattr(self, "right", None)):
             if pane is None or getattr(pane, "snapshot_file", None) or pane.snapshot_root is None:
                 continue
-            self._load_hash_cache_for(pane.snapshot_root["full_path"])
+            self._load_hash_cache_for(pane.snapshot_root["full_path"], for_filter)
 
     def _reattach_cached_hashes(self) -> int:
         """Give the already built snapshots' files the cached digest for

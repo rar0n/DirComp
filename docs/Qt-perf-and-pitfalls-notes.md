@@ -133,6 +133,9 @@ Also: restore the scroll position after a rebuild (`scroll_value` captured befor
 
 - **Testing pop-up menus headless**: patching `QMenu.exec` hung. Start a `QTimer` first and act on `QApplication.activePopupWidget()` from it.
 
+- **A user's RegEx can freeze the GUI**: Python's `re` can't be interrupted, and "(a|a)+$" on a 60-character name practically never ends. The `regex` package takes a `timeout` per match; also cap the total over all names (`filter_terms._Clock`).
+- **Coloring one input field** (an error, say): give it its own `QPalette` with Base/Text and reset with `setPalette(QPalette())`. A stylesheet would also change its frame and height.
+
 ## 4. Linux file-manager features
 
 - Clipboard interop: MIME type `x-special/gnome-copied-files` (`copy\n` or `cut\n` plus `file://` URIs) plus `text/uri-list`.

@@ -46,7 +46,7 @@ from PySide6.QtWidgets import QAbstractItemView
 
 from panes import DirectoryPane
 from binning import CategoryAxis
-from name_filter_ops import _compile_term
+from filter_terms import entry_label, entry_specs
 from constants import PATH_ROLE, IS_DIR_ROLE, TIMELINE_SCROLLBAR_RANGE, METRIC_DATE_FIELDS
 from custom_widgets import _SelectionMarkerScrollBar
 
@@ -326,19 +326,17 @@ class TimelineOpsMixin:
         Filter list, in list order (the entries the Main tab's drop-down
         shows). Returns (records, CategoryAxis). Each record is a copy of
         a visible node tagged with the index of an entry its name matches
-        (same matching as the filter: wildcards, "Ignore case"),
-        so a name matching several entries is counted in each of their
+        (same matching as the filter, "Ignore case" included; a group is
+        one entry), so a name matching several entries is counted in each of their
         bins; a name matching none is not plotted."""
-        terms = list(getattr(self, "_file_filter_types", []))
-        ignore_case = self._filter_ignore_case()
-        matchers = [_compile_term(t, ignore_case) for t in terms]
+        entries = list(getattr(self, "_file_filter_types", []))
+        specs = entry_specs(entries, self._filter_ignore_case(), self._filter_digest)
         records = []
         for node in nodes:
-            name = node["name"]
-            for i, match in enumerate(matchers):
-                if match(name):
+            for i, spec in enumerate(specs):
+                if spec is not None and spec.matches(node):
                     records.append({**node, "_bin": i})
-        return records, CategoryAxis(terms)
+        return records, CategoryAxis([entry_label(e) for e in entries])
 
     def _refresh_filter_metric_panes(self):
         """The File Filter list (or what its terms match) changed: redo the

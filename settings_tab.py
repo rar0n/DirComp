@@ -987,7 +987,7 @@ class SettingsTabMixin:
         # File Filter List: the entries of the Main tab's Global File Filter
         # drop-down (this used to be the File Filter tab).
         global_settings_flow.addWidget(
-            self._l2_block("File Filter List", self._build_file_filter_group(), "third")
+            self._l2_block("File Filter List", self._build_file_filter_group(), "half")
         )
         global_settings_flow.addWidget(self._l2_block("Misc Colors", default_colors_group, "third"))
 

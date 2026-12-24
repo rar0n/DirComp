@@ -17,7 +17,7 @@ Back up your files! (And also your folders!)
 
 ### Compare Folders (My Dark based colorful theme)
 
-<img width="1777" height="1130" alt="image" src="https://github.com/user-attachments/assets/3a47b54f-0b46-46f6-9d24-147ff17c65cf" />
+<img width="1650" height="1085" alt="image" src="https://github.com/user-attachments/assets/1b866c08-97e7-45ab-9a49-74d5400bf2eb" />
 
 
 ### Duplicate Finder  (Gloaming Grey theme)

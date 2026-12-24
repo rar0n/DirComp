@@ -1,11 +1,12 @@
 # DirComp - Directory Compare and Duplicate Finder
-(And file explorer ish)
+File structure overview and sync utility
 
-Python app for Windows and Linux (Tested Windows 10 and Linux Mint 21.3 + 22.3)
+Python app for Windows and Linux.
 
-## Three modes
+## 2 main modes, 1 extra
 - Compare Folders
 - Duplicate Finder
+#### and
 - 1-pane mode (File explorer-like)
 
 
@@ -49,10 +50,17 @@ Back up your files! (And also your folders!)
   - Timeline
   - Filesize
   - Filename filter (filename extensions etc.)
+- File Filter
+  - Wildcards
+  - RegEx (Regular expressions)
+  - File filter groups (groups several as one item)
+  - Some booleans for terms (and, not, or is implied unless others used)
+  - Invert the whole thing
 
 ### Nice-to-have
 - **1-pane mode** (File Explorer ish, basically half of "Compare Folders")
 - **Undo** (It may take space and some use trash, so if you empty it = only partial undo)
+- **Settings search**
 - Lots of customization
   - Hide Statistics View
   - Hide Buttons panel

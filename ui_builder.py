@@ -1758,7 +1758,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
     def _main_button_color_for(self, key: str) -> tuple[str, str]:
         """(bg, fg) for one of Clipboard's Copy/Cut/Paste/Paste Folders/
         Copy -->/Move -->, File Op's Rename/New Folder/Delete, Refresh, or
-        the Treeview's Up one folder/Select Directory/Clear view/
+        the Treeview's Up one folder/Select Directory/Empty view/
         Expand/Collapse. An explicit self._main_button_colors[key] (list,
         not None) always wins; failing that, _DEFAULT_MAIN_BUTTON_COLORS
         [key]'s fixed design color for the ones that have one, or
@@ -1867,7 +1867,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         return self._uniform_button_dims
 
     def _view_button_width(self) -> int:
-        """Shared width of the Treeview's "Clear view" and the
+        """Shared width of the Treeview's "Empty view" and the
         Statistics View's "Reset view" buttons, which sit one above the
         other at the pane's outer edge: the wider of the two labels plus
         the usual bevel and one-average-character padding. Cached --
@@ -1875,7 +1875,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         if not hasattr(self, "_view_button_w"):
             fm, compact = self._other_button_metrics()
             self._view_button_w = max(
-                fm.horizontalAdvance("Clear view"), fm.horizontalAdvance("Reset view")
+                fm.horizontalAdvance("Empty view"), fm.horizontalAdvance("Reset view")
             ) + (12 if compact else 14 + fm.averageCharWidth())
         return self._view_button_w
 
@@ -2087,7 +2087,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         self.filter_frame_group = frame
         grid = QGridLayout(frame)
 
-        uniform_w, uniform_h = self._uniform_button_size()
+        _uniform_w, uniform_h = self._uniform_button_size()
 
         self.clear_filter_button = QPushButton("Clear")
         # Same size as Quick Options' Refresh button.
@@ -2112,8 +2112,8 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         grid.setColumnStretch(1, 1)
 
         self.apply_filter_button = QPushButton("Apply")
-        self.apply_filter_button.setFixedSize(uniform_w, uniform_h)
         self.apply_filter_button.setStyleSheet(_bevel_button_stylesheet(*self._main_button_color_for("filter_apply")))
+        self.apply_filter_button.setFixedSize(self.apply_filter_button.sizeHint().width(), uniform_h)
         self.apply_filter_button.clicked.connect(self.apply_filter)
 
         self.filter_to_list_button = QPushButton("+List")
@@ -2622,7 +2622,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
     # ------------------------------------------------------------ Listings
 
     def clear_pane_view(self, pane: DirectoryPane):
-        """"Clear view": empty this pane's directory entry, file list, and
+        """"Empty view": empty this pane's directory entry, file list, and
         embedded timeline entirely -- the same blank state a pane starts
         in before any folder's ever been opened. The other pane's own
         folder stays put; only its diff coloring resets to plain, the

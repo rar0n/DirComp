@@ -21,7 +21,7 @@ never be selected. The Sync button leaves hidden items alone (sync_ops).
 The hidden paths are stored on the DirectoryPane (pane.hidden_paths,
 pane.hide_root), so they survive Refresh, filter changes and UI rebuilds;
 they are dropped when the pane's root folder changes (another folder is
-opened, Up one folder, Clear view) and go along with Swap.
+opened, Up one folder, Empty view) and go along with Swap.
 
 Show all (show_all) removes every kind of filtering at once: unhides both
 panes, clears the File Filter, and turns Recursive Folder Selections on

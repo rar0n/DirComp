@@ -575,7 +575,8 @@ class SettingsMixin:
         line message either way (success or failure) -- used for the
         automatic saves _record_folder_history/_on_clear_folder_history
         trigger, which shouldn't spam "Settings saved to ..." on every
-        folder open the way an explicit Save Settings click should."""
+        folder open the way an explicit Save Settings click should.
+        Returns whether the file was written."""
         data = {}
         if not quiet:
             # Explicit Save Settings: this is what makes a dropdown DEL
@@ -619,9 +620,10 @@ class SettingsMixin:
         except OSError as exc:
             if not quiet:
                 self._set_settings_status(f"Could not save settings: {exc}")
-            return
+            return False
         if not quiet:
             self._set_settings_status(f"Settings saved to {path}")
+        return True
 
     def load_settings(self, quiet: bool = False):
         """Apply every value found in the settings file to its matching

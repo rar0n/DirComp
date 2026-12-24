@@ -240,7 +240,7 @@ _THEME_DEFAULT_MAIN_BUTTON_KEYS = (
     "rename", "dates", "copy_across", "move_across", "refresh",
     "up", "select_dir", "clear_view", "expand_all", "collapse_all", "hash", "pane_refresh", "save_snapshot",
     "mode_unpressed", "swap_pane", "sync", "dup_list_unpressed",
-    "filter_clear", "filter_apply", "undo", "show_all", "prefer_clear", "link",
+    "filter_clear", "filter_to_list", "filter_apply", "undo", "show_all", "prefer_clear", "link",
     "cancel_continue",
 )
 

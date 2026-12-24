@@ -46,7 +46,7 @@ from PySide6.QtWidgets import QAbstractItemView
 
 from panes import DirectoryPane
 from binning import CategoryAxis
-from name_filter_ops import _compile_term
+from filter_terms import entry_label, entry_specs
 from constants import PATH_ROLE, IS_DIR_ROLE, TIMELINE_SCROLLBAR_RANGE, METRIC_DATE_FIELDS
 from custom_widgets import _SelectionMarkerScrollBar
 
@@ -110,7 +110,7 @@ class TimelineOpsMixin:
         metric = combo.currentData() if combo is not None else None
         return METRIC_DATE_FIELDS.get(metric or "modified", "mtime")
 
-    def _snapshot_node_visible(self, node) -> bool:
+    def _snapshot_node_visible(self, node, name_filter) -> bool:
         """Whether `node` would actually be listed in the tree at all --
         List Files/List Directories and the name filter (+
         Invert, Ignore case), the exact same checks ListingMixin._build_entries
@@ -123,15 +123,14 @@ class TimelineOpsMixin:
         Recursive Folder Selections being on meant the timeline (and
         its totals) silently ignored every one of these filters,
         showing files the file list itself was hiding."""
-        name_filter = self._name_filter()
         if node["is_dir"]:
             return self.list_directories_cb.isChecked() and name_filter.dir_passes(node)
         if not self.list_files_cb.isChecked():
             return False
         return name_filter.file_passes(node)
 
-    def _flatten_files(self, node):
-        """Yield every file (non-directory) node in `node`'s subtree
+    def _flatten_files(self, pane):
+        """Yield every file (non-directory) node in `pane`'s snapshot
         that would actually be listed in the tree (see
         _snapshot_node_visible), depth-first -- `node` itself if it's a
         visible file, otherwise just recursion into its children
@@ -150,18 +149,20 @@ class TimelineOpsMixin:
         whatever stack Qt's own signal dispatch already has at the
         moment this runs (a checkbox toggle, a Refresh click, ...). An
         explicit stack has no such limit, however deep the tree goes."""
+        node = pane.snapshot_root
         if node is None:
             return
+        name_filter = self._name_filter(pane)
         stack = [node]
         while stack:
             current = stack.pop()
             if not current["is_dir"]:
-                if self._snapshot_node_visible(current):
+                if self._snapshot_node_visible(current, name_filter):
                     yield current
                 continue
             stack.extend((current["children"] or {}).values())
 
-    def _flatten_folders(self, node):
+    def _flatten_folders(self, pane):
         """Yield every directory node in `node`'s subtree that would
         actually be listed in the tree (see _snapshot_node_visible),
         excluding `node` itself. Folder-mode counterpart of
@@ -183,14 +184,16 @@ class TimelineOpsMixin:
         uninformative outlier rather than a real data point.
 
         Iterative, same reasoning as _flatten_files -- see there."""
+        node = pane.snapshot_root
         if node is None:
             return
+        name_filter = self._name_filter(pane)
         stack = list((node["children"] or {}).values())
         while stack:
             current = stack.pop()
             if not current["is_dir"]:
                 continue
-            if self._snapshot_node_visible(current):
+            if self._snapshot_node_visible(current, name_filter):
                 yield current
             stack.extend((current["children"] or {}).values())
 
@@ -222,8 +225,8 @@ class TimelineOpsMixin:
         folder_mode = pane.tl_folder_mode
         if self._recursive_folder_contents_enabled():
             if folder_mode:
-                return list(self._flatten_folders(pane.snapshot_root))
-            return list(self._flatten_files(pane.snapshot_root))
+                return list(self._flatten_folders(pane))
+            return list(self._flatten_files(pane))
         records = []
         index = pane.snapshot_index or {}
         for item in self._iter_visible_items(pane.tree):
@@ -246,7 +249,7 @@ class TimelineOpsMixin:
         if pane.snapshot_root is None:
             return 0
         if self._recursive_folder_contents_enabled():
-            return sum(1 for _ in self._flatten_folders(pane.snapshot_root))
+            return sum(1 for _ in self._flatten_folders(pane))
         return sum(
             1 for item in self._iter_visible_items(pane.tree)
             if item.data(0, IS_DIR_ROLE)
@@ -257,7 +260,7 @@ class TimelineOpsMixin:
         if pane.snapshot_root is None:
             return 0
         if self._recursive_folder_contents_enabled():
-            return sum(1 for _ in self._flatten_files(pane.snapshot_root))
+            return sum(1 for _ in self._flatten_files(pane))
         return sum(
             1 for item in self._iter_visible_items(pane.tree)
             if not item.data(0, IS_DIR_ROLE)
@@ -308,7 +311,7 @@ class TimelineOpsMixin:
         records = self._pane_timeline_records(pane)
         axis = None
         if metric == "file_filter":
-            records, axis = self._filter_metric_records(records)
+            records, axis = self._filter_metric_records(pane, records)
         timeline.set_records(
             records,
             metric=metric,
@@ -321,24 +324,25 @@ class TimelineOpsMixin:
         self._update_statistics_bin_size_label(pane)
         self._update_timeline_totals_label(pane)
 
-    def _filter_metric_records(self, nodes: list):
+    def _filter_metric_records(self, pane, nodes: list):
         """The "File Filter types" metric: one bin per entry of the File
         Filter list, in list order (the entries the Main tab's drop-down
         shows). Returns (records, CategoryAxis). Each record is a copy of
         a visible node tagged with the index of an entry its name matches
-        (same matching as the filter: wildcards, "Ignore case"),
-        so a name matching several entries is counted in each of their
+        (same matching as the filter, "Ignore case" and "Include path" included; a group is
+        one entry), so a name matching several entries is counted in each of their
         bins; a name matching none is not plotted."""
-        terms = list(getattr(self, "_file_filter_types", []))
-        ignore_case = self._filter_ignore_case()
-        matchers = [_compile_term(t, ignore_case) for t in terms]
+        entries = list(getattr(self, "_file_filter_types", []))
+        specs = entry_specs(entries, self._filter_ignore_case(), self._filter_digest,
+                            self._filter_include_path())
+        folders_of = self._filter_folders_of(pane)
         records = []
         for node in nodes:
-            name = node["name"]
-            for i, match in enumerate(matchers):
-                if match(name):
+            folders = folders_of(node)
+            for i, spec in enumerate(specs):
+                if spec is not None and spec.matches(node, folders):
                     records.append({**node, "_bin": i})
-        return records, CategoryAxis(terms)
+        return records, CategoryAxis([entry_label(e) for e in entries])
 
     def _refresh_filter_metric_panes(self):
         """The File Filter list (or what its terms match) changed: redo the

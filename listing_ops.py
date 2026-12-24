@@ -298,6 +298,7 @@ class ListingMixin:
         finally:
             self._update_listings_pending = False
         self._update_link_button()  # Link folders follows what is loaded
+        self._after_filtered_listing()
 
     def _update_listings_impl(self, initiating_pane: "DirectoryPane | None", rescan_disk: bool, rescan_panes=None):
         self._update_free_space_label(self.left)
@@ -399,6 +400,7 @@ class ListingMixin:
             # should actually be shown of them; without this check a
             # filter edit against an otherwise-untouched directory took
             # the retag_only path and silently had no visible effect.
+            self._prepare_hash_filter()
             current_filter_state = self._listing_filter_state()
             left_unchanged = (left_valid and left_dir == prev_left_dir
                                and getattr(self.left, "_last_listed_filter_state", None) == current_filter_state
@@ -587,8 +589,11 @@ class ListingMixin:
         the tree at all, even though it did immediately affect
         anything reading straight from the snapshot instead (the
         Statistics view's own file-mode bins, in particular)."""
+        spec = self._filter_spec()
         return (
-            self.file_filter_entry.text(),
+            # A new object each time a hash: term is in use: what it matches
+            # changes with the hashes, so always list anew.
+            object() if spec.uses_hash else spec,
             self.invert_filter_cb.isChecked(),
             self._filter_ignore_case(),
             getattr(self, "_folder_counts_include_subfolders", False),
@@ -644,7 +649,7 @@ class ListingMixin:
         # all, so its empty-state message follows *this pane's* own state
         # ("Drag a folder ... to begin" until a folder's open here,
         # "No files in view" only once one is, and back again after
-        # "Clear view") rather than whether set_records() has ever been
+        # "Empty view") rather than whether set_records() has ever been
         # called -- see TimelineWidget.set_folder_open. Set before
         # _refresh_pane_timeline so its own repaint already sees it.
         timeline = getattr(pane, "timeline", None)
@@ -1232,7 +1237,7 @@ class ListingMixin:
             # Restore whatever was selected before this rebuild threw the
             # old items away -- a full repopulate (this always does one)
             # would otherwise silently drop the selection on every
-            # Refresh/Clear view/transfer/new-folder-open, even for a
+            # Refresh/Empty view/transfer/new-folder-open, even for a
             # pane whose own directory didn't change and was only
             # rebuilt to re-diff against the other side. select_subtree
             # off restores exactly the same set that was selected before

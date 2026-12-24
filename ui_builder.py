@@ -37,7 +37,7 @@ from PySide6.QtGui import QColor, QFont, QPalette, QFontMetrics
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QLabel, QLineEdit, QPushButton, QCheckBox,
     QComboBox, QGroupBox, QStyle, QSplitter, QFileDialog, QProgressBar, QSpinBox, QTabWidget, QButtonGroup, QSizePolicy,
-    QBoxLayout,
+    QBoxLayout, QSpacerItem,
     QApplication,
 )
 
@@ -1273,6 +1273,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             "filter_text": self.file_filter_entry.text() if hasattr(self, "file_filter_entry") else "",
             "invert_filter": self.invert_filter_cb.isChecked() if hasattr(self, "invert_filter_cb") else False,
             "ignore_case_filter": self.ignore_case_filter_cb.isChecked() if hasattr(self, "ignore_case_filter_cb") else True,
+            "include_path_filter": self.include_path_cb.isChecked() if hasattr(self, "include_path_cb") else True,
             # "Prefer names" (Duplicate Finder mode's excerpt): not saved in the
             # settings file, but kept across a rebuild of the window.
             "prefer_text": self.prefer_names_entry.text() if getattr(self, "prefer_names_entry", None) else "",
@@ -1363,6 +1364,10 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         self.ignore_case_filter_cb.setChecked(state.get("ignore_case_filter", True))
         self.ignore_case_filter_cb.blockSignals(False)
 
+        self.include_path_cb.blockSignals(True)
+        self.include_path_cb.setChecked(state.get("include_path_filter", True))
+        self.include_path_cb.blockSignals(False)
+
         if getattr(self, "prefer_names_entry", None) is not None:
             self.prefer_names_entry.setText(state.get("prefer_text", ""))
             self.prefer_invert_cb.setChecked(state.get("prefer_invert", False))
@@ -1423,6 +1428,8 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             if widget is not None:
                 self._set_widget_value(widget, value)
         self._sync_global_filter_enabled()
+        self._update_filter_field()
+        self._update_prefer_field()
 
         # Settings tab scroll position -- deferred a beat via
         # QTimer.singleShot(0, ...) since the freshly-built scroll area's
@@ -1751,7 +1758,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
     def _main_button_color_for(self, key: str) -> tuple[str, str]:
         """(bg, fg) for one of Clipboard's Copy/Cut/Paste/Paste Folders/
         Copy -->/Move -->, File Op's Rename/New Folder/Delete, Refresh, or
-        the Treeview's Up one folder/Select Directory/Clear view/
+        the Treeview's Up one folder/Select Directory/Empty view/
         Expand/Collapse. An explicit self._main_button_colors[key] (list,
         not None) always wins; failing that, _DEFAULT_MAIN_BUTTON_COLORS
         [key]'s fixed design color for the ones that have one, or
@@ -1784,9 +1791,10 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
                     button.setStyleSheet(self._cancel_button_stylesheet())
                 except RuntimeError:
                     pass  # replaced by a UI rebuild
-        button = getattr(self, "apply_filter_button", None)
-        if button is not None:
-            button.setStyleSheet(_bevel_button_stylesheet(*self._main_button_color_for("filter_apply")))
+        for attr, key in (("apply_filter_button", "filter_apply"), ("filter_to_list_button", "filter_to_list")):
+            button = getattr(self, attr, None)
+            if button is not None:
+                button.setStyleSheet(_bevel_button_stylesheet(*self._main_button_color_for(key)))
         # The Settings tab's Save / Load Settings and Reload Defaults.
         for attr, key in (("save_settings_button", "settings_save"),
                           ("load_settings_button", "settings_load"),
@@ -1859,7 +1867,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         return self._uniform_button_dims
 
     def _view_button_width(self) -> int:
-        """Shared width of the Treeview's "Clear view" and the
+        """Shared width of the Treeview's "Empty view" and the
         Statistics View's "Reset view" buttons, which sit one above the
         other at the pane's outer edge: the wider of the two labels plus
         the usual bevel and one-average-character padding. Cached --
@@ -1867,7 +1875,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         if not hasattr(self, "_view_button_w"):
             fm, compact = self._other_button_metrics()
             self._view_button_w = max(
-                fm.horizontalAdvance("Clear view"), fm.horizontalAdvance("Reset view")
+                fm.horizontalAdvance("Empty view"), fm.horizontalAdvance("Reset view")
             ) + (12 if compact else 14 + fm.averageCharWidth())
         return self._view_button_w
 
@@ -2079,7 +2087,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         self.filter_frame_group = frame
         grid = QGridLayout(frame)
 
-        uniform_w, uniform_h = self._uniform_button_size()
+        _uniform_w, uniform_h = self._uniform_button_size()
 
         self.clear_filter_button = QPushButton("Clear")
         # Same size as Quick Options' Refresh button.
@@ -2098,16 +2106,23 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         # nothing) plus the column stretch below makes the entry the one
         # that grows/narrows with the window.
         self.file_filter_entry.setMinimumWidth(40)
-        self.file_filter_entry.setToolTip(
-            f"File Filter: show only names matching one of these terms (separated by {FILTER_SEPARATOR}; * and ? are wildcards).")
+        self.file_filter_entry.textChanged.connect(lambda _text: self._on_filter_text_edited())
         self.file_filter_entry.returnPressed.connect(self.apply_filter)
         grid.addWidget(self.file_filter_entry, 0, 1)
         grid.setColumnStretch(1, 1)
 
         self.apply_filter_button = QPushButton("Apply")
-        self.apply_filter_button.setFixedSize(uniform_w, uniform_h)
         self.apply_filter_button.setStyleSheet(_bevel_button_stylesheet(*self._main_button_color_for("filter_apply")))
+        self.apply_filter_button.setFixedSize(self.apply_filter_button.sizeHint().width(), uniform_h)
         self.apply_filter_button.clicked.connect(self.apply_filter)
+
+        self.filter_to_list_button = QPushButton("+List")
+        self.filter_to_list_button.setStyleSheet(_bevel_button_stylesheet(*self._main_button_color_for("filter_to_list")))
+        self.filter_to_list_button.setFixedSize(self.filter_to_list_button.sizeHint().width(), uniform_h)
+        self.filter_to_list_button.setToolTip(
+            "+List: add the filter as a new entry in the File Filter List (Settings tab), and save the settings.")
+        self.filter_to_list_button.clicked.connect(self._add_filter_to_list)
+        self.file_filter_entry.textChanged.connect(lambda _text: self._update_filter_to_list_button())
 
         # Row 2, directly below the text entry: Invert on the left, Apply
         # right-aligned at the entry's right edge.
@@ -2119,32 +2134,49 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         invert_apply_row.addWidget(self.invert_filter_cb)
         # On by default, and a plain per-session choice like Invert: not
         # saved in the settings file. Not touched by Clear either.
-        self.ignore_case_filter_cb = QCheckBox("Ignore case")
+        self.ignore_case_filter_cb = QCheckBox("Ig. case")
         self.ignore_case_filter_cb.setChecked(True)
         self.ignore_case_filter_cb.setToolTip(
-            "On: 'Photo' also finds photo, PHOTO ...; off: capitalisation must match.")
+            "Ignore case: 'Photo' also finds photo, PHOTO ...; off, capitalisation must match.")
         self.ignore_case_filter_cb.stateChanged.connect(self.apply_filter)
-        invert_apply_row.addSpacing(12)
+        invert_apply_row.addSpacerItem(self._filter_row_gap())
         invert_apply_row.addWidget(self.ignore_case_filter_cb)
+        # Like Ignore case: on by default, not saved, not touched by Clear.
+        self.include_path_cb = QCheckBox("Path")
+        self.include_path_cb.setChecked(True)
+        self.include_path_cb.setToolTip(
+            "Include path: the filter also looks at the names of the folders a file is in, not just the file's own.")
+        self.include_path_cb.stateChanged.connect(self.apply_filter)
+        invert_apply_row.addSpacerItem(self._filter_row_gap())
+        invert_apply_row.addWidget(self.include_path_cb)
+        # What hides parts of the GUI goes in here, at the right (see
+        # _fill_filter_options).
         invert_apply_row.addStretch(1)
+        invert_apply_row.addWidget(self.filter_to_list_button)
         invert_apply_row.addWidget(self.apply_filter_button)
         # In a narrow window the two checkboxes' texts are clipped (never
         # their boxes) instead of pushing Apply past the group's right edge.
         indicator = self.style().pixelMetric(QStyle.PM_IndicatorWidth) + 4
-        for cb in (self.invert_filter_cb, self.ignore_case_filter_cb):
+        for cb in (self.invert_filter_cb, self.ignore_case_filter_cb, self.include_path_cb):
             cb.setMinimumWidth(indicator)
             cb.setSizePolicy(QSizePolicy.Preferred, cb.sizePolicy().verticalPolicy())
         if not self.invert_filter_cb.toolTip():
-            self.invert_filter_cb.setToolTip("Invert: show only the names that do not match the filter.")
+            self.invert_filter_cb.setToolTip("Invert: show only what does not match the filter.")
         # Clear starts the row instead of having the drop-down's column to
         # itself: three more checkboxes to fit (_fill_filter_options).
         invert_apply_row.insertWidget(0, self.clear_filter_button)
-        invert_apply_row.insertSpacing(1, 12)
+        invert_apply_row.insertSpacerItem(1, self._filter_row_gap())
         grid.addLayout(invert_apply_row, 1, 0, 1, 2)
 
         self._sync_global_filter_enabled()
         self._update_hide_controls()
+        self._update_filter_field()
         return frame
+
+    @staticmethod
+    def _filter_row_gap() -> QSpacerItem:
+        """A gap in the filter's second row; it gives way in a narrow window."""
+        return QSpacerItem(12, 0, QSizePolicy.Maximum, QSizePolicy.Minimum)
 
     def _any_folder_set(self) -> bool:
         """True if at least one pane's directory entry holds an existing
@@ -2180,6 +2212,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
                 if child not in toggles:
                     child.setEnabled(enabled)
             frame.setToolTip("" if enabled else "Available once a folder is loaded.")
+            self._update_filter_to_list_button()
         except RuntimeError:
             pass  # the frame from before a UI rebuild, already deleted
 
@@ -2567,7 +2600,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         QTimer.singleShot(0, lambda: self.update_listings(rescan_disk=False))
 
     def add_file_type(self, index):
-        selected_type = self.file_type_dropdown.currentText()
+        selected_type = self.file_type_dropdown.currentData()
         if not selected_type:
             return
         current = self.file_filter_entry.text().strip()
@@ -2589,7 +2622,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
     # ------------------------------------------------------------ Listings
 
     def clear_pane_view(self, pane: DirectoryPane):
-        """"Clear view": empty this pane's directory entry, file list, and
+        """"Empty view": empty this pane's directory entry, file list, and
         embedded timeline entirely -- the same blank state a pane starts
         in before any folder's ever been opened. The other pane's own
         folder stays put; only its diff coloring resets to plain, the

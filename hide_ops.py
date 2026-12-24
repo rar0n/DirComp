@@ -21,7 +21,7 @@ never be selected. The Sync button leaves hidden items alone (sync_ops).
 The hidden paths are stored on the DirectoryPane (pane.hidden_paths,
 pane.hide_root), so they survive Refresh, filter changes and UI rebuilds;
 they are dropped when the pane's root folder changes (another folder is
-opened, Up one folder, Clear view) and go along with Swap.
+opened, Up one folder, Empty view) and go along with Swap.
 
 Show all (show_all) removes every kind of filtering at once: unhides both
 panes, clears the File Filter, and turns Recursive Folder Selections on
@@ -366,5 +366,6 @@ class HideOpsMixin:
     def _note_filter_applied(self):
         """Remember whether the File Filter just applied filters anything
         (any search terms), for the Clear button's highlight."""
-        self._filter_applied_active = bool(self._filter_terms())
+        self._filter_applied_active = bool(self._filter_spec().terms)
+        self._update_filter_field()
         self._update_hide_controls()

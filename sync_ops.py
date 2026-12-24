@@ -49,13 +49,13 @@ _BANNER_RED = "#8B1A1A"  # the warning banners' background
 _MAX_DETAIL_LINES = 400
 
 
-def _ignored_item_count(root, keeps=None, name_passes=None) -> int:
+def _ignored_item_count(root, keeps=None, node_passes=None) -> int:
     """Items under `root` (a snapshot tree) that Sync ignores because they
     are hidden: hidden with Hide selected (`keeps(path)` False -- the item
-    and everything inside it), or files the File Filter (`name_passes`)
+    and everything inside it), or files the File Filter (`node_passes`)
     leaves out. Collapsed folders are not hidden: their contents count as
     shown. The root itself is never counted."""
-    if root is None or (keeps is None and name_passes is None):
+    if root is None or (keeps is None and node_passes is None):
         return 0
     count = 0
     stack = list((root.get("children") or {}).values())
@@ -70,14 +70,24 @@ def _ignored_item_count(root, keeps=None, name_passes=None) -> int:
             continue
         if node["is_dir"]:
             stack.extend((node.get("children") or {}).values())
-        elif name_passes is not None and not name_passes(node["name"]):
+        elif node_passes is not None and not node_passes(node):
             count += 1
     return count
 
 
-def build_sync_plan(left_root, right_root, name_passes=None, left_keeps=None, right_keeps=None):
+def _shown_nodes(root, keeps):
+    """Every node under `root` that isn't hidden with Hide selected."""
+    stack = list((root["children"] or {}).values())
+    while stack:
+        node = stack.pop()
+        if keeps is None or keeps(node["full_path"]):
+            yield node
+            stack.extend((node["children"] or {}).values())
+
+
+def build_sync_plan(left_root, right_root, node_passes=None, left_keeps=None, right_keeps=None):
     """Plan syncing two snapshot trees (see DiffEngineMixin._build_snapshot).
-    `name_passes(file_name) -> bool` is the File Filter (None = no filter).
+    `node_passes(file node) -> bool` is the File Filter (None = no filter).
     `left_keeps`/`right_keeps(path) -> bool`: is the path shown in that pane
     as far as Hide selected goes (None = nothing hidden there).
 
@@ -95,11 +105,11 @@ def build_sync_plan(left_root, right_root, name_passes=None, left_keeps=None, ri
     plan = {"ops": [], "mkdirs": [], "conflicts": [], "filtered": 0, "hidden": 0,
             "left_total": 0, "right_total": 0, "left_only": 0, "right_only": 0}
     ops, conflicts = plan["ops"], plan["conflicts"]
-    filter_active = name_passes is not None
+    filter_active = node_passes is not None
     hiding_active = left_keeps is not None or right_keeps is not None
 
-    def passes(name):
-        return name_passes(name) if filter_active else True
+    def passes(node):
+        return node_passes(node) if filter_active else True
 
     def shown(path, keeps):
         return keeps is None or keeps(path)
@@ -110,7 +120,7 @@ def build_sync_plan(left_root, right_root, name_passes=None, left_keeps=None, ri
         return shown(src_path, src_keeps) and shown(dest_path, dest_keeps)
 
     def add_op(src_node, dest_path, kind, direction, scoped=True, dest_size=0):
-        if not passes(src_node["name"]):
+        if not passes(src_node):
             plan["filtered"] += 1
             return
         if not scoped:
@@ -126,7 +136,7 @@ def build_sync_plan(left_root, right_root, name_passes=None, left_keeps=None, ri
             current, dest = stack.pop()
             scoped = in_scope(current["full_path"], dest, direction)
             if not current["is_dir"]:
-                if passes(current["name"]) and scoped:
+                if passes(current) and scoped:
                     side = "left" if direction == _LR else "right"
                     plan[side + "_total"] += 1
                     plan[side + "_only"] += 1
@@ -162,7 +172,7 @@ def build_sync_plan(left_root, right_root, name_passes=None, left_keeps=None, ri
                     conflicts.append((l_node["full_path"], "A file on one side, a folder on the other"))
             else:
                 scoped = in_scope(l_node["full_path"], r_node["full_path"], _LR)
-                if passes(name) and scoped:
+                if (passes(l_node) or passes(r_node)) and scoped:
                     plan["left_total"] += 1
                     plan["right_total"] += 1
                 l_time, r_time = int(l_node["mtime"]), int(r_node["mtime"])
@@ -253,11 +263,25 @@ class FolderSyncMixin:
                     QMessageBox.warning(self, "Sync", "A folder could not be read.")
                 return
             name_filter = self._name_filter(hiding=False)
-            plan = build_sync_plan(left_root, right_root, name_filter.name_passes if name_filter.active else None,
+            unhashed = 0
+            if name_filter.spec.uses_hash:
+                self._prepare_hash_filter()
+                for root, pane in ((left_root, self.left), (right_root, self.right)):
+                    unhashed += self._unhashed_count(_shown_nodes(root, self._keep_predicate(pane)))
+            plan = build_sync_plan(left_root, right_root, name_filter.node_passes if name_filter.active else None,
                                    self._keep_predicate(self.left), self._keep_predicate(self.right))
         finally:
             self._finish_transfer_progress()
 
+        if unhashed:
+            QMessageBox.warning(
+                self, "Sync", f"The File Filter has a hash: term, and {unhashed} file"
+                f"{'s are' if unhashed != 1 else ' is'} not hashed, so it can't tell which files to sync.\n\n"
+                "Hash both panes first (Hash button), or clear the filter.")
+            return
+        if name_filter.spec.failed:
+            QMessageBox.warning(self, "Sync", "The File Filter's RegEx takes too long on these names.")
+            return
         if not self._sync_confirm(plan, left_dir, right_dir, name_filter, left_root, right_root):
             return
         self._sync_execute(plan)
@@ -321,7 +345,7 @@ class FolderSyncMixin:
             except OSError:
                 free = None
             hidden = _ignored_item_count(src_root, self._keep_predicate(src_pane),
-                                         name_filter.name_passes if name_filter.active else None)
+                                         name_filter.node_passes if name_filter.active else None)
             directions.append(dict(title=title, dest_dir=dest_dir, share=share, only=only, total=total,
                                    new=new, upd=upd, folders=_plan_new_dirs(plan, direction),
                                    free=free, hidden=hidden))

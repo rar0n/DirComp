@@ -987,7 +987,7 @@ class SettingsTabMixin:
         # File Filter List: the entries of the Main tab's Global File Filter
         # drop-down (this used to be the File Filter tab).
         global_settings_flow.addWidget(
-            self._l2_block("File Filter List", self._build_file_filter_group(), "third")
+            self._l2_block("File Filter List", self._build_file_filter_group(), "half")
         )
         global_settings_flow.addWidget(self._l2_block("Misc Colors", default_colors_group, "third"))
 
@@ -1008,6 +1008,7 @@ class SettingsTabMixin:
             ("mode_pressed", "Mode switch (pressed)"),
             ("filter_clear", "File Filter: Clear"),
             ("filter_clear_active", "File Filter: Clear (active)"),
+            ("filter_to_list", "File Filter: +List"),
             ("filter_apply", "File Filter: Apply"),
             ("refresh", "Refresh (global)"),
             ("cancel", "Cancel"),
@@ -2111,7 +2112,7 @@ class SettingsTabMixin:
         flv_buttons_group = self._main_button_color_table([
             ("up", "Up one folder"), ("select_dir", "Select Directory"),
             ("save_snapshot", "Save Snapshot"),
-            ("hash", "Hash new"), ("pane_refresh", "Refresh"), ("clear_view", "Clear View"), ("expand_all", "Expand (+)"),
+            ("hash", "Hash new"), ("pane_refresh", "Refresh"), ("clear_view", "Empty view"), ("expand_all", "Expand (+)"),
             ("collapse_all", "Collapse (-)"),
         ])
         flv_buttons_block = self._l2_block("Button Colors", flv_buttons_group, "third")

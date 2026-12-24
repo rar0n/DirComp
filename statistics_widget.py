@@ -96,7 +96,6 @@ MARGIN_LEFT = 55  # fallback width before there's any data to size against - see
 #: the view's left edge with small counts / a small font, while larger
 #: counts still widen it as needed.
 MARGIN_LEFT_MIN = 50
-MARGIN_RIGHT = 20
 MARGIN_TOP = 24
 # Tick labels are drawn at 45 degrees below their tick marks, which eats
 # more vertical space than horizontal text did - leave room for that.
@@ -108,12 +107,6 @@ TICK_LABEL_ANGLE_DEG = 45
 # left edge, now that it's flush with the axis labels' own inset instead
 # (see _paint).
 HOVER_READOUT_X_OFFSET = 4
-# Mirror of the above for the selected-count readout, which now sits in
-# its own right-aligned slot (see _paint) instead of sharing the hover
-# text's left-aligned spot -- keeps it off the plot's right edge (and
-# clear of MARGIN_RIGHT's tick labels) the same way the offset above
-# keeps hover text off the left edge.
-SELECTED_READOUT_X_MARGIN = 6
 
 BAR_COLOR = QColor(70, 130, 220)
 SELECTION_FILL = QColor(255, 200, 60, 90)
@@ -290,7 +283,7 @@ class TimelineWidget(QWidget):
         #: set_records([]) for a pane with no folder too -- which is
         #: what made a pane with nothing open say "No files in view"
         #: as soon as the *other* pane loaded something, and left that
-        #: same message sitting there after "Clear view".
+        #: same message sitting there after "Empty view".
         self._folder_open: Optional[bool] = None
         self.metric_name: str = "modified"
         self.axis: BinAxis = TimeAxis()
@@ -1408,20 +1401,15 @@ class TimelineWidget(QWidget):
         return max(MARGIN_LEFT_MIN, self._y_axis_label_left_pad() + text_w + HOVER_READOUT_X_OFFSET)
 
     def _plot_rect(self) -> QRectF:
-        axis_margin = self._y_axis_margin_left()
-        if self._mirrored:
-            # The y-axis column on the right (see self._mirrored).
-            return QRectF(
-                MARGIN_RIGHT,
-                MARGIN_TOP,
-                max(1.0, self.width() - axis_margin - MARGIN_RIGHT),
-                max(1.0, self.height() - MARGIN_TOP - self._margin_bottom),
-            )
-        margin_left = axis_margin
+        """The bars' area. Both side margins are as wide as the y-axis
+        label column, whichever side that is on (see self._mirrored), so
+        the x-axis line is centered in the widget and the labels at
+        either end of it have the same room to reach into."""
+        margin = self._y_axis_margin_left()
         return QRectF(
-            margin_left,
+            margin,
             MARGIN_TOP,
-            max(1.0, self.width() - margin_left - MARGIN_RIGHT),
+            max(1.0, self.width() - 2 * margin),
             max(1.0, self.height() - MARGIN_TOP - self._margin_bottom),
         )
 
@@ -2116,13 +2104,13 @@ class TimelineWidget(QWidget):
             sel_w = fm.horizontalAdvance(selection_label) if selection_label else 0
             if self._mirrored:
                 # Line is right-aligned to the widget's right edge; the
-                # selection readout sits at the plot's left edge.
+                # selection readout sits at its left edge.
                 line_start = self.width() - left_pad - line_w
-                limit = (rect.left() + SELECTED_READOUT_X_MARGIN + sel_w + gap) if sel_w else left_pad
+                limit = (left_pad + sel_w + gap) if sel_w else left_pad
                 overlaps = line_start < limit
             else:
                 line_end = left_pad + line_w
-                limit = (rect.right() - SELECTED_READOUT_X_MARGIN - sel_w - gap) if sel_w else (self.width() - left_pad)
+                limit = (self.width() - left_pad - sel_w - gap) if sel_w else (self.width() - left_pad)
                 overlaps = line_end > limit
             if not overlaps:
                 segments.append(hover_segment)
@@ -2156,11 +2144,7 @@ class TimelineWidget(QWidget):
         if label is not None:
             painter.setPen(self.selection_info_color)
             selected_align = Qt.AlignLeft if self._mirrored else Qt.AlignRight
-            selected_rect = (
-                QRectF(rect.left() + SELECTED_READOUT_X_MARGIN, 2, rect.width() - SELECTED_READOUT_X_MARGIN, 18) if self._mirrored
-                else QRectF(rect.left(), 2, rect.width() - SELECTED_READOUT_X_MARGIN, 18)
-            )
-            painter.drawText(selected_rect, selected_align, label)
+            painter.drawText(readout_rect, selected_align, label)
 
     def _selection_readout_label(self) -> Optional[str]:
         """"X files, Y / Z total" -- the text of the upper-right

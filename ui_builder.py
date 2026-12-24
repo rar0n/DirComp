@@ -2125,15 +2125,15 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         invert_apply_row.addWidget(self.invert_filter_cb)
         # On by default, and a plain per-session choice like Invert: not
         # saved in the settings file. Not touched by Clear either.
-        self.ignore_case_filter_cb = QCheckBox("Ignore case")
+        self.ignore_case_filter_cb = QCheckBox("Ig. case")
         self.ignore_case_filter_cb.setChecked(True)
         self.ignore_case_filter_cb.setToolTip(
-            "On: 'Photo' also finds photo, PHOTO ...; off: capitalisation must match.")
+            "Ignore case: 'Photo' also finds photo, PHOTO ...; off, capitalisation must match.")
         self.ignore_case_filter_cb.stateChanged.connect(self.apply_filter)
         invert_apply_row.addSpacing(12)
         invert_apply_row.addWidget(self.ignore_case_filter_cb)
         # Like Ignore case: on by default, not saved, not touched by Clear.
-        self.include_path_cb = QCheckBox("Include path")
+        self.include_path_cb = QCheckBox("Path")
         self.include_path_cb.setChecked(True)
         self.include_path_cb.setToolTip(
             "Include path: the filter also looks at the names of the folders a file is in, not just the file's own.")

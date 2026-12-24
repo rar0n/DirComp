@@ -40,15 +40,16 @@ class PanelVisibilityMixin:
         """New (Buttons, Statistics View) checkboxes for the Main tab, kept in
         step with the Settings tab's (see ComparisonCopyMixin._mirror_checkbox)."""
         return (self._mirror_checkbox(self.show_buttons_cb),
-                self._mirror_checkbox(self.show_statistics_view_cb))
+                self._mirror_checkbox(self.show_statistics_view_cb, "Stat. View"))
 
     def _fill_filter_options(self):
         """Statistics View, Buttons and 1-pane mode in the Global File
         Filter's second row, after Include path -- the same place in every
         mode, in a group that stays when the buttons are hidden
-        (2026-12-23)."""
+        (2026-12-23). The row's texts are short so they fit; the tooltips
+        have the full names."""
         buttons_cb, stats_cb = self._visibility_copies()
-        copies = (stats_cb, buttons_cb, self._mirror_checkbox(self.explorer_mode_cb))
+        copies = (stats_cb, buttons_cb, self._mirror_checkbox(self.explorer_mode_cb, "1-pane"))
         row = self._filter_options_row
         index = row.indexOf(self.include_path_cb) + 1
         for cb in copies:

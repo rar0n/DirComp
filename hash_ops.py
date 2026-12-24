@@ -28,7 +28,7 @@ import time
 from PySide6.QtCore import QEvent, QObject
 from PySide6.QtWidgets import QAbstractItemView, QScrollBar, QApplication, QMessageBox
 
-from constants import CMP_FINGERPRINT, CMP_HASH, HASH_ALGORITHMS, PATH_ROLE
+from constants import CMP_FINGERPRINT, CMP_HASH, HASH_ALGORITHMS, PATH_ROLE, format_bytes
 from hash_cache_store import HashCacheStore
 
 _CHUNK = 1024 * 1024
@@ -232,21 +232,24 @@ class _HashLive:
 
 
 class HashOpsMixin:
-    def _hash_cost(self, size: int) -> int:
+    def _hash_cost(self, size: int, key=None) -> int:
         """Bytes that actually get read from a file of `size` bytes under
-        the current comparison type (Fingerprint reads only two chunks)."""
-        if getattr(self, "_cmp_type", 0) == CMP_FINGERPRINT:
-            return min(size, (self._cmp_chunk_start_kb + self._cmp_chunk_end_kb) * 1024)
+        the current comparison type (Fingerprint reads only two chunks), or
+        under comparison key `key`."""
+        key = key or self._comparison_key()
+        if key[0] == CMP_FINGERPRINT:
+            return min(size, (key[2] + key[3]) * 1024)
         return size
 
-    def _compute_file_hash(self, path: str, size: int, on_bytes=None):
+    def _compute_file_hash(self, path: str, size: int, on_bytes=None, key=None):
         """Hex digest of the file at `path` under the current comparison
-        settings, or None if it can't be read or `on_bytes` (called with
+        settings (or those of comparison key `key`), or None if it can't be read or `on_bytes` (called with
         each chunk's size) returned False, i.e. the operation was
         cancelled. Hash value: the whole file. Fingerprint: the file size,
         then the first and last chunk -- or the whole file if it is not
         larger than the two chunks together."""
-        digest = _ALGORITHM_FACTORIES[HASH_ALGORITHMS[self._cmp_algorithm]]()
+        key = key or self._comparison_key()
+        digest = _ALGORITHM_FACTORIES[HASH_ALGORITHMS[key[1]]]()
 
         def feed(f, count):
             while count > 0:
@@ -261,8 +264,8 @@ class HashOpsMixin:
 
         try:
             with open(path, "rb") as f:
-                if self._cmp_type == CMP_FINGERPRINT:
-                    start, end = self._cmp_chunk_start_kb * 1024, self._cmp_chunk_end_kb * 1024
+                if key[0] == CMP_FINGERPRINT:
+                    start, end = key[2] * 1024, key[3] * 1024
                     digest.update(size.to_bytes(8, "little"))
                     if size <= start + end:
                         ok = feed(f, size)
@@ -494,9 +497,13 @@ class HashOpsMixin:
 
     def _remember_hash(self, node, key, digest, replace: bool = False):
         """Put a freshly computed digest on its node and into the RAM
-        caches (by path, and by inode so a renamed file keeps it)."""
-        node["hash"] = (key, digest)
-        node.pop("changed", None)
+        caches (by path, and by inode so a renamed file keeps it). The node
+        only holds a digest of the comparison type in use."""
+        if key == self._comparison_key():
+            node["hash"] = (key, digest)
+            node.pop("changed", None)
+        elif replace:
+            node.pop("hash", None)
         cache = self.__dict__.setdefault("_hash_cache", {})
         by_inode = self.__dict__.setdefault("_hash_cache_by_inode", {})
         norm = os.path.normpath(node["full_path"])
@@ -542,8 +549,49 @@ class HashOpsMixin:
                 return key, digest
         return None
 
+    def _stored_digest_for_key(self, path, key):
+        """The digest already known for the file at `path` under comparison
+        key `key` -- only while the file on disk still has the size and date
+        it was made for. None if there is none (see HashCompareMixin)."""
+        node = self._snapshot_lookup(path)
+        try:
+            st = os.stat(path)
+        except OSError:
+            return None
+        if node is not None and (node["size"], int(node["mtime"])) == (st.st_size, int(st.st_mtime)):
+            stored = node.get("hash")
+            if stored and stored[0] == key:
+                return stored[1]
+        entry = self.__dict__.get("_hash_cache", {}).get(os.path.normpath(path))
+        if entry and (entry[0], entry[1]) == (st.st_size, int(st.st_mtime)):
+            return entry[2].get(key)
+        return None
+
+    def _digest_file_now(self, path, key, on_bytes):
+        """Hash one file under comparison key `key` and store the result
+        like any other hash (see HashCompareMixin). Returns (digest or None,
+        whether the file's row in the panes is affected). When a stored
+        digest turns out wrong, everything stored for the file goes."""
+        try:
+            before = os.stat(path)
+        except OSError:
+            return None, False
+        stored = self._stored_digest_for_key(path, key)
+        digest = self._compute_file_hash(path, before.st_size, on_bytes, key)
+        if digest is None:
+            return None, False
+        node = self._snapshot_lookup(path)
+        size, mtime = before.st_size, int(before.st_mtime)
+        if node is None or (node["size"], int(node["mtime"])) != (size, mtime):
+            return digest, False  # changed since it was listed: nothing to attach it to
+        replace = stored is not None and stored != digest
+        self._remember_hash(node, key, digest, replace=replace)
+        if getattr(self, "_cache_hashed_folders", False):
+            self._hash_store().put_many([(os.path.normpath(path), key, size, mtime, digest)], exclusive=replace)
+        return digest, replace or key == self._comparison_key()
+
     def _copy_text(self, pane, path, text, what):
-        """Context menu "Copy Metadata" entry: `text` to the clipboard, and
+        """Context menu "Metadata" entry: `text` to the clipboard, and
         a note on the pane's secondary status line."""
         QApplication.clipboard().setText(text)
         self._set_secondary_status(pane, f"Copied {what} of {os.path.basename(path)}")
@@ -710,6 +758,7 @@ class HashOpsMixin:
         if answer != QMessageBox.Yes:
             return
         removed = self._hash_store().clear()
+        self._update_hash_cache_size_label()
         self.__dict__["_hash_cache"] = {}
         self.__dict__["_hash_cache_by_inode"] = {}
         self.__dict__["_hash_cache_roots"] = set()
@@ -725,6 +774,18 @@ class HashOpsMixin:
         for pane in (self.left, self.right):
             self._set_secondary_status(pane, "Hash cache cleared" if pane.snapshot_root is not None else "")
         self._set_settings_status(f"Hash cache cleared ({removed} file{'s' if removed != 1 else ''} had entries).")
+
+    def _update_hash_cache_size_label(self):
+        """Settings > Comparison Options: the cache's size on disk, beside
+        "Clear cache"."""
+        label = getattr(self, "hash_cache_size_label", None)
+        if label is None:
+            return
+        size = self._hash_store().size_on_disk()
+        try:
+            label.setText(f"Size: {' '.join(format_bytes(size).split())}" if size else "Size: 0 (no cache file)")
+        except RuntimeError:
+            pass  # the label of a Settings tab that is being rebuilt
 
     # ---------- Keeping the cache right when DirComp itself changes files
 

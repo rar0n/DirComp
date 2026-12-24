@@ -43,6 +43,11 @@ implementation in `rar0n/DirComp` when you need one.
   exposed and painted (one pass only showed an empty outline on a compositing
   desktop), then only `repaint()` it while the main window is built, so that
   window's posted events aren't delivered early. Keep it up at least ~0.6 s.
+  A Cancel button at the top right quits at once; how to make it clickable
+  safely during the build is in the pitfalls notes (§1f).
+- **Settings that would rebuild the window** (theme, GUI colors) are read from
+  the settings file before it is built (`_preload_startup_look`), so startup
+  builds it only once.
 - Split by concern early. DirComp composes the main window from mixins (one
   file per concern, mixins listed before `QMainWindow` in the bases). Don't
   let a builder file grow to thousands of lines; split it before that happens
@@ -237,6 +242,16 @@ Level 2 blocks come in fixed width classes so they stack in tidy columns
   copy): one widget is the real one, the copy mirrors it both ways under
   `blockSignals` (`_link_checkboxes`, `_link_spinboxes`). Only the real one is
   persisted.
+
+### 3.5 Search line
+A search field above the scroll area, always visible (`settings_search.py`):
+- It shows only the groups with a match, whole groups and not single options,
+  under their section's title, and marks the matching words. The highlight's
+  color and opacity are per-theme settings; keep the default faint (10%).
+- The Clear button or Esc shows everything again, at the scroll position from
+  before the search, with the busy bar on while the page is laid out.
+- Switch the layouts off while groups are shown and hidden (pitfalls notes §3,
+  Layout), or each change costs a full arrangement search.
 
 ## 4. Settings persistence
 

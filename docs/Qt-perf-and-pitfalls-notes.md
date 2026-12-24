@@ -2,7 +2,7 @@
 
 Stack: PySide6 6.11, Python 3.10, Linux Mint 21.3. Most items come from comments in `listing_ops.py`, `selection_ops.py`, `pane_builder.py` and `theme_ops.py`.
 
-Updated 2026-12-06. For GUI conventions (theming, the Settings tab layout, wheel guard, persistence) see `New-project-GUI-conventions.md`; for workflow and git see `New-project-workflow-and-git.md`.
+Updated 2026-12-24. For GUI conventions (theming, the Settings tab layout, wheel guard, persistence) see `New-project-GUI-conventions.md`; for workflow and git see `New-project-workflow-and-git.md`.
 
 ## 1. Big trees (QTreeWidget) - speed
 
@@ -80,6 +80,13 @@ So selections, expand/collapse, filters and metric changes never re-read the dis
 3. Cache derived results and invalidate them with the snapshot.
 4. Keep widgets thin: rows are built lazily from the snapshot.
 
+## 1f. Startup and the splash (`splash.py`, `main.py`)
+- **Read settings that force a window rebuild before the window is built.** Building with defaults and then loading the settings rebuilt the whole window once or twice at every start. `settings_ops._preload_startup_look` now reads those values (Symmetrical GUI, theme, GUI colors, default button colors) ahead: rebuilds went from 1-2 to 0, and building the window from 4.0 s to 1.6 s (headless Linux). A new setting that triggers a rebuild belongs there too.
+- A removed rebuild can have been hiding something. Here it had also refreshed the empty panes, which then showed rows of zero counts (guarded in `theme_ops._refresh_color_dependent_widgets`). Compare screenshots and a dump of the settings before and after.
+- **A clickable Cancel during a build that runs on the GUI thread** needs the event loop, but running it also delivers the half-built window's own timers, layout requests and input. `_HoldBack`, an app-wide event filter installed only during those brief `processEvents` calls, eats these for everything but the splash. The click reaches the splash's native `QWindow` before its widgets, so let that object through as well.
+- Call `custom_widgets.busy_tick()` from inside long build steps, otherwise a click waits for the whole step.
+- **Quit from there with `os._exit(0)`** (after flushing stdout/stderr, which are `None` under `pythonw`). `sys.exit` raises an exception, which doesn't get out of a Qt signal handler. This is only safe while nothing has been written or opened and no threads or child processes run.
+
 ## 2. The hard segfaults (tree teardown)
 
 Symptom: a hard crash, with no Python exception, when navigating or refreshing. It was intermittent, and worse with deeply auto-expanded trees and with a live selection.
@@ -114,6 +121,8 @@ Also: restore the scroll position after a rebuild (`scroll_value` captured befor
 - Resize-driven layouts re-arrange the same widgets, never rebuild them. (DirComp's old narrow/wide switch is gone: `responsive_layout.py` now picks, per pane width, the group arrangement and column counts with the least height. That one is DirComp-specific; the Settings tab's `FlowLayout` is the general version.)
 - **Height-for-width layouts**: `sizeHint().height()` through nested `QVBoxLayout`/`QGroupBox` chains is unreliable (it gave too-big gaps under titles). Ask `heightForWidth()` at the width actually being tried, and let a reflowable block narrow to the space left beside its neighbor instead of only placing it at full width or wrapping it whole.
 - **Qt invalidates a layout far more often than its items change size** (whenever something inside it is moved or re-polished). A layout with a costly arrangement step (the Settings tab's FlowLayout search) should key its cache on the items' actual sizes, not clear it in `invalidate()`. Opening the Settings tab otherwise ran the same search three times.
+- **Showing or hiding many widgets in such a layout: switch the layouts off meanwhile.** Every `setVisible()` made Qt re-arrange the section at once, for a set of blocks that only existed until the next call: clearing the settings search ran 53 arrangement searches and took 3 s. `page.setUpdatesEnabled(False)` stops only the painting, not this. Call `layout.setEnabled(False)` on every layout involved, make all the changes, then `setEnabled(True)` and `invalidate()` from the innermost layout outward, and `activate()` the outermost one (in a `finally`). It now takes under 0.1 s, as the full arrangement is still in the cache (`settings_search._apply_settings_search`).
+- **A busy bar can't move while the GUI thread is blocked.** Paint it with `repaint()` before the work starts (`_show_layout_busy(paint_now=True)`), including any mirrored copy on the tab that is showing. If the wait is still noticeable, profile it (`cProfile` around the one call) before polishing the bar.
 - **An exception inside a Qt layout callback (`heightForWidth`, `setGeometry`) can segfault the whole app**, not just print a traceback. Keep those methods exception-proof, and when patching one in a test script, match its signature exactly.
 
 **Input**
@@ -121,6 +130,8 @@ Also: restore the scroll position after a rebuild (`scroll_value` captured befor
 - App-wide event filters (wheel guard, tooltip wrapper) go on the `QApplication` right after creating it, before any window is built, so every widget is polished through them.
 - A table that should show everything: size it to its contents and turn its scrollbars off, so it has nothing to scroll and the wheel passes to the page.
 - **Testing wheel behavior headless**: `QApplication.sendEvent(widget, QWheelEvent(...))` is not spontaneous, so an ignored event does NOT bubble to the parent and the page seems not to scroll. Use `QTest.wheelEvent(window.windowHandle(), pos, QPoint(0, -120))`, which goes through the window system like a real wheel.
+
+- **Testing pop-up menus headless**: patching `QMenu.exec` hung. Start a `QTimer` first and act on `QApplication.activePopupWidget()` from it.
 
 ## 4. Linux file-manager features
 
@@ -137,5 +148,6 @@ Also: restore the scroll position after a rebuild (`scroll_value` captured befor
 
 ## Also noted from the remaining files
 - `statistics_ops.py`: `_on_tree_expand_collapse_for_timeline` skips work when recursive, or when `_tree_rebuild_pending` or `_bulk_expand_pending` is set. `_maybe_refresh_pane_timeline_throttled` (0.2 s) is used inside bulk walks, with one unthrottled refresh at the end. `_sync_timeline_selection` skips under `_bulk_select_guard` and during rebuilds. `_scroll_tree_to_first_selected` uses `_iter_visible_items`. `QTreeWidgetItemIterator` crashed reliably when a tree was rebuilt right after the search. `scrollToItem` silently expands collapsed ancestors, so only scroll to rows that are already visible.
+- `hash_cache_store.py`: SQLite in WAL mode keeps data in a `-wal` file beside the database. Count it (and `-shm`) in a shown size, and run a WAL checkpoint after clearing, or the space isn't given back.
 - `binning.py`: pure-float bin-axis strategies with no file or Qt knowledge, so it is reusable. Bins snap to calendar or decade grids so panning never changes bin width. It has a log mode for size.
 - `panes.py`: a plain state bag per pane (no Qt parent tree). Keep per-pane state there, so a cosmetic UI rebuild doesn't lose it.

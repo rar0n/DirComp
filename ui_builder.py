@@ -326,7 +326,7 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             # SettingsMixin._record_folder_history).
             self._file_list_history_limit = 10
         if not hasattr(self, "_ctx_sep_spaces"):
-            # Settings tab -> Context Menu -> "Copy Treeview formatting"
+            # Settings tab -> Context Menu -> "Plain text formatting"
             # (see ContextMenuMixin._copy_flv_data). Plain attributes so
             # they survive a UI rebuild.
             self._ctx_sep_spaces = True    # False: tab-separated; True: spaces
@@ -532,6 +532,12 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
             self._status_selected_color = "#F5D400"
         if not hasattr(self, "_status_unselected_color"):
             self._status_unselected_color = None
+        if not hasattr(self, "_search_highlight_color"):
+            # Misc Colors -> "Settings search highlight" and its opacity in %
+            # (SettingsSearchMixin). Both per theme: the color in the color
+            # set, the opacity as a persisted widget.
+            self._search_highlight_color = SELECTION_HIGHLIGHT_COLOR
+            self._search_highlight_opacity = 10
         if not hasattr(self, "_status_warning_color"):
             # Misc Colors -> "Status line warning": e.g. a loaded snapshot
             # that cannot be compared by hash.
@@ -599,6 +605,8 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         # Sticky scroll's "Room for up to N pinned rows" (Settings tab):
         # the lists may have been resized while the Settings tab was shown.
         self.tabs.currentChanged.connect(lambda _i: self._update_sticky_room_label())
+        # ... and hashes may have been stored since it was last shown.
+        self.tabs.currentChanged.connect(lambda _i: self._update_hash_cache_size_label())
         # Switching to the Settings tab can take a moment (its sections
         # re-arrange for the current width before it shows): the Main
         # tab's bar goes busy and is painted before the switch, and back
@@ -966,7 +974,8 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
         The group reaches down beside the Global File Filter / Quick Options
         (see CenterSplitLayout's bottom cells)."""
         uniform_w, uniform_h = self._uniform_button_size()
-        group = QGroupBox("Both Panes")
+        # "Misc" in 1-pane mode, where there are no two panes (2026-12-24).
+        group = QGroupBox("Misc" if self._explorer_mode else "Both Panes")
         grid = QGridLayout(group)
         margins = grid.contentsMargins()
         # Top/bottom as in the side clusters' groups (their layouts get 9 px
@@ -1214,8 +1223,8 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
 
     def _show_layout_busy(self, paint_now: bool = False):
         """While the Settings tab re-arranges its sections (the window
-        resized while it is showing, or switching to it -- see
-        _on_tab_bar_clicked), the status-line bar and its Settings tab
+        resized while it is showing, switching to it -- see
+        _on_tab_bar_clicked -- or its search cleared), the status-line bar and its Settings tab
         copy show busy; they go back to idle once nothing has asked for
         a moment (the timer only fires when the event loop is idle again,
         i.e. after the relayout work is done). `paint_now` paints the
@@ -1231,7 +1240,8 @@ class UiBuilderMixin(SettingsTabMixin, ThemeOpsMixin, PaneBuilderMixin, Responsi
                 bar.style().polish(bar)
                 bar.setRange(0, 0)
             if paint_now:
-                bar.repaint()
+                for widget in [bar] + list(getattr(bar, "_mirrors", [])):
+                    widget.repaint()
         except RuntimeError:
             return  # replaced by a UI rebuild
         timer = getattr(self, "_layout_busy_timer", None)

@@ -28,7 +28,9 @@ from PySide6.QtWidgets import QApplication, QMainWindow, QGroupBox
 from panes import DirectoryPane
 from progress import _CancellableProgress
 from diff_engine import DiffEngineMixin
+from settings_search import SettingsSearchMixin
 from hash_ops import HashOpsMixin
+from hash_compare import HashCompareMixin
 from duplicate_ops import DuplicateFinderMixin
 from snapshot_ops import SnapshotOpsMixin
 from listing_ops import ListingMixin
@@ -53,7 +55,7 @@ from context_menu_ops import ContextMenuMixin
 from undo_ops import UndoOpsMixin
 from date_ops import DateOpsMixin
 from ui_builder import UiBuilderMixin, PANE_TIMELINE_HEIGHT
-from custom_widgets import install_spinbox_wheel_guard
+from custom_widgets import install_spinbox_wheel_guard, set_busy_hook
 from constants import APP_AUTHOR, APP_NAME, APP_SHORT_NAME, APP_VERSION
 from splash import StartupSplash
 
@@ -74,10 +76,12 @@ class DirectoryComparisonApp(
     ComparisonCopyMixin,
     DiffEngineMixin,
     HashOpsMixin,
+    HashCompareMixin,
     DuplicateFinderMixin,
     SnapshotOpsMixin,
     TimelineOpsMixin,
     SettingsMixin,
+    SettingsSearchMixin,
     FileFilterTabMixin,
     NameFilterMixin,
     HideOpsMixin,
@@ -152,8 +156,10 @@ class DirectoryComparisonApp(
         # this default, which it normally doesn't. Setting the palette
         # first means the very first _build_ui() already computes every
         # color from the right palette, so nothing downstream needs to
-        # correct itself later.
-        self._theme = "dark"
+        # correct itself later. The saved theme and the few other saved
+        # values a later change of which means a rebuild are read ahead of
+        # the rest, so the window is built once.
+        self._preload_startup_look()
         self._init_file_filter_state()
         self._apply_theme_palette(self._theme)
 
@@ -182,6 +188,7 @@ def main():
     splash = StartupSplash(APP_SHORT_NAME, f"(C) {APP_AUTHOR}  {APP_VERSION}", _STARTUP_STEPS,
                            read_startup_colors())
     splash.show_centered()
+    set_busy_hook(splash.tick)  # long work inside a step moves the bar, answers Cancel
     window = DirectoryComparisonApp(splash)
     # print(QApplication.style().objectName())
     splash.step("Opening window")

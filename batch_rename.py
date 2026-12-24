@@ -14,7 +14,7 @@ The rules, always in this order, each one optional:
        <n>       a counter: start, step and digits from the dialog,
                  counted in Treeview order
        <date>    the item's date (Modified, Accessed or Changed/Created)
-                 in the dialog's strftime format, e.g. %Y-%m-%d
+                 in the dialog's date format (see format_date)
        <parent>  the name of the folder the item is in
 3. Case -- lower, UPPER or Title, on the name, the extension or both.
 
@@ -37,9 +37,11 @@ import fnmatch
 import os
 import re
 import sys
-import time
 import uuid
 from dataclasses import dataclass, field
+from datetime import datetime
+
+import dateformat
 
 IS_WINDOWS = sys.platform.startswith("win")
 
@@ -52,6 +54,8 @@ _WIN_BAD_CHARS = set('<>:"/\\|?*') | {chr(i) for i in range(32)}
 _WIN_RESERVED = {"CON", "PRN", "AUX", "NUL"} | {f"COM{i}" for i in range(1, 10)} | {f"LPT{i}" for i in range(1, 10)}
 _WIN_MAX_PATH = 259  # MAX_PATH (260) less the terminating NUL
 _TOKEN_RE = re.compile(r"<(name|ext|n|date|parent)>", re.IGNORECASE)
+_DATE_RE = re.compile(r"'([^']*)'|yyyy|yy|MMMM|MMM|MM|M|dd|d|HH|mm|ss")
+_TIME_CODES = {"HH": "%H", "mm": "%M", "ss": "%S"}
 
 
 @dataclass
@@ -67,7 +71,9 @@ class Rules:
     counter_step: int = 1
     counter_digits: int = 1
     date_source: int = DATE_MODIFIED
-    date_format: str = "%Y-%m-%d"
+    date_format_id: int = dateformat.ISO  # the drop-down's choice, ids as in dateformat
+    date_custom: str = "yyyy-MM-dd"       # the pattern typed in for Custom
+    date_format: str = "yyyy-MM-dd"       # the pattern in use
     case: int = CASE_NONE
     case_part: int = PART_NAME
     ignore_windows: bool = False
@@ -169,6 +175,28 @@ def _item_date(path: str, source: int) -> float:
     return st.st_mtime
 
 
+def format_date(pattern: str, dt: datetime, ignore_windows: bool = False) -> str:
+    """`dt` as <date> writes it. The pattern is in the Settings tab's Date
+    format notation (dateformat: yyyy, MM, dd ...), plus HH, mm, ss for the
+    time and 'text' in quotes as it is; not every field has to be there. A
+    pattern with a % in it is taken as Python strftime codes instead.
+
+    What can't be in a file name is replaced: "/" always, so 31/12/2026 is
+    written 31-12-2026, and unless `ignore_windows` the characters Windows
+    won't accept -- ":" by its look-alike ";" (14;07), others by "-"."""
+    if "%" in pattern:
+        text = dt.strftime(pattern)
+    else:
+        def token(m):
+            if m.group(1) is not None:
+                return m.group(1)
+            code = m.group(0)
+            return dt.strftime(_TIME_CODES[code]) if code in _TIME_CODES else dateformat._token_text(dt, code)
+        text = _DATE_RE.sub(token, pattern)
+    bad = {"/", os.sep} if ignore_windows and not IS_WINDOWS else _WIN_BAD_CHARS
+    return "".join((";" if ch == ":" else "-") if ch in bad else ch for ch in text)
+
+
 def _fill(pattern: str, values: dict) -> str:
     return _TOKEN_RE.sub(lambda m: values[m.group(1).lower()], pattern)
 
@@ -187,9 +215,10 @@ def new_name_for(item: Item, index: int, rules: Rules, rx) -> str:
               "date": ""}
     if "<date>" in (rules.name_pattern + rules.ext_pattern).lower():
         try:
-            values["date"] = time.strftime(rules.date_format or "%Y-%m-%d",
-                                           time.localtime(_item_date(item.path, rules.date_source)))
-        except (OSError, ValueError):
+            values["date"] = format_date(rules.date_format or "yyyy-MM-dd",
+                                         datetime.fromtimestamp(_item_date(item.path, rules.date_source)),
+                                         rules.ignore_windows)
+        except (OSError, OverflowError, ValueError):
             values["date"] = ""
     stem = _fill(rules.name_pattern, values)
     # A folder has no extension of its own: its ext pattern is unused.

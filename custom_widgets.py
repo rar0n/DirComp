@@ -767,7 +767,7 @@ _DEFAULT_SCROLLBAR_TRACK_OPACITY_PCT = 0
 # on a dark track stays visible. 0 = off.
 _DEFAULT_SCROLLBAR_MARKER_LUMA_THRESHOLD = 0
 # How the FLV scrollbar handle shows the selection markers beneath it
-# (Settings tab -> Treeview / Statistics View -> Scrollbar Tweaks -> "Scrollbar handle style"). Unlike
+# (Settings tab -> Treeview / Statistics View -> Scrollbar -> "Scrollbar handle style"). Unlike
 # the two opacities above this is a per-theme widget value (saved inside each
 # theme's set under "widgets"; see settings_ops._per_theme_widgets). The index of a name here is also
 # its radio button's id in that Settings-tab QButtonGroup, and what gets
@@ -2139,6 +2139,22 @@ def is_unnatural_scrolling_enabled() -> bool:
     separate self._ flag, since the filter's install state already is
     that flag."""
     return _unnatural_scrolling_enabled
+
+
+# The startup splash's tick() while it is up (see main.py): long work in a
+# startup step calls busy_tick() now and then, which moves its bar and
+# answers Cancel. None: busy_tick() does nothing.
+_busy_hook = None
+
+
+def set_busy_hook(fn) -> None:
+    global _busy_hook
+    _busy_hook = fn
+
+
+def busy_tick() -> None:
+    if _busy_hook is not None:
+        _busy_hook()
 
 
 class FlowLayout(QLayout):

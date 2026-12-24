@@ -92,6 +92,17 @@ class HashCacheStore:
     def exists(self) -> bool:
         return any(os.path.exists(os.path.join(f, DB_NAME)) for f in self._candidates)
 
+    def size_on_disk(self) -> int:
+        """Bytes the database takes: the file and its write-ahead log (rows
+        written but not yet moved into the file). 0 if there is none."""
+        total = 0
+        for suffix in ("", "-wal"):
+            try:
+                total += os.path.getsize(self.path() + suffix)
+            except OSError:
+                pass
+        return total
+
     # ----------------------------------------------------------- connection
 
     def _connect(self, create: bool):
@@ -362,6 +373,9 @@ class HashCacheStore:
             if conn is not None:
                 try:
                     conn.execute("VACUUM")
+                    # The emptied file is still only in the write-ahead log:
+                    # bring it over now, so both really shrink on disk.
+                    conn.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchall()
                 except sqlite3.Error:
                     pass
         return before
